@@ -1,0 +1,47 @@
+package dev.zen.feature.liminal.domain
+
+import dev.zen.core.audio.BellCatalog
+import dev.zen.core.common.AudioOutput
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+
+/** Night protocols (plan 0002 §1.1). */
+enum class LiminalMode { PASSIVE_TLR, WBTB_CANWILD }
+
+/** Where the phone spends the night (plan 0002 §1.2). */
+enum class PlacementMode { MATTRESS_PILLOW, NIGHTSTAND }
+
+/** A calibrated playback setup for Ghost Chimes (plan 0002 §3.2, §4.1). */
+data class AcousticProfile(
+    val id: Long,
+    val name: String,
+    val totemSoundId: String = BellCatalog.TOTEM_THETA_SHIMMER,
+    /** Calibrated dBFS, `-54..-6`. */
+    val whisperFloorDb: Float = AcousticLevels.DEFAULT_FLOOR_DB,
+    /** dB above the whisper floor, `-1..+6`. */
+    val cueBoostDb: Float = AcousticLevels.DEFAULT_BOOST_DB,
+    /** System stream step at calibration; Zen warns when the stream is later set differently. */
+    val calibratedStreamStep: Int = 1,
+    val audioOutput: AudioOutput = AudioOutput.ALARM,
+) {
+    /** Default Ghost Chime level. */
+    val cueLevelDb: Float get() = AcousticLevels.cueLevelDb(whisperFloorDb, cueBoostDb)
+}
+
+/** Everything one night needs (plan 0002 §4.1); consumed by `LiminalTimeline` from L2. */
+data class LiminalConfig(
+    val mode: LiminalMode = LiminalMode.PASSIVE_TLR,
+    val profile: AcousticProfile,
+    /** 3-min pre-sleep totem priming (4 pulses). */
+    val runBedtimeConditioning: Boolean = true,
+    val silenceGate: Duration = 4.hours + 45.minutes,
+    val remWindowSpan: Duration = 2.hours,
+    val cueWindowCount: Int = 3,
+    /** `1..3` pulses, 90 s apart at `+0.0, +1.5, +3.0` dB. */
+    val ladderPulsesPerWindow: Int = 3,
+    val wbtbWakeAt: Duration = 5.hours,
+    val wbtbBridgeDuration: Duration = 8.minutes,
+    val wbtbReboundOffsets: List<Duration> = listOf(20.minutes, 35.minutes, 50.minutes),
+    val placementMode: PlacementMode = PlacementMode.MATTRESS_PILLOW,
+)

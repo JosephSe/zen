@@ -24,6 +24,7 @@ import dev.zen.app.navigation.ZenNavHost
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.core.designsystem.theme.ZenTheme
+import dev.zen.feature.liminal.navigation.liminalGraph
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.navigation.navigateToSession
 import dev.zen.feature.sequences.navigation.sequencesGraph
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity() {
                             navController = controller,
                             onStartSession = ::requestSessionStart,
                         )
+                        liminalGraph(navController = controller)
                     },
                 )
             }

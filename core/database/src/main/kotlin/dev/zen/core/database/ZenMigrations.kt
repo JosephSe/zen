@@ -1,0 +1,71 @@
+package dev.zen.core.database
+
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/** Explicit, schema-tested migrations (`schemas/…/<version>.json`). Never use destructive fallback. */
+object ZenMigrations {
+    /** v2 adds the Liminal tables (plan 0002 §4.2) and seeds the default Acoustic Profile. */
+    val MIGRATION_1_2: Migration =
+        object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `liminal_profiles` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `totem_sound_id` TEXT NOT NULL, `whisper_floor_db` REAL NOT NULL, " +
+                        "`cue_boost_db` REAL NOT NULL, `calibrated_stream_step` INTEGER NOT NULL, " +
+                        "`audio_output` TEXT NOT NULL, `updated_at` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `liminal_sessions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`mode` TEXT NOT NULL, `placement_mode` TEXT NOT NULL, `profile_name` TEXT NOT NULL, " +
+                        "`totem_sound_id` TEXT NOT NULL, `started_at` INTEGER NOT NULL, `ended_at` INTEGER NOT NULL, " +
+                        "`conditioning_completed` INTEGER NOT NULL, `cues_fired` INTEGER NOT NULL, " +
+                        "`cues_deferred` INTEGER NOT NULL, `bookmarks_count` INTEGER NOT NULL, `outcome` TEXT NOT NULL, " +
+                        "`notes` TEXT NOT NULL DEFAULT '', `tags_csv` TEXT NOT NULL DEFAULT '')",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_liminal_sessions_started_at` ON `liminal_sessions` (`started_at` DESC)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `liminal_events` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`session_id` INTEGER NOT NULL, `kind` TEXT NOT NULL, `at_wall` INTEGER NOT NULL, " +
+                        "`level_db` REAL, `window_index` INTEGER, `pulse_index` INTEGER, " +
+                        "FOREIGN KEY(`session_id`) REFERENCES `liminal_sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_liminal_events_session_id` ON `liminal_events` (`session_id`)")
+                seedDefaultLiminalProfile(db, System.currentTimeMillis())
+            }
+        }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2)
+
+    const val DEFAULT_PROFILE_NAME = "Next to Pillow (Quiet)"
+    const val DEFAULT_TOTEM_SOUND_ID = "totem_theta_shimmer"
+    const val DEFAULT_WHISPER_FLOOR_DB = -36f
+    const val DEFAULT_CUE_BOOST_DB = 2f
+
+    /** Inserts the default profile; used by [MIGRATION_1_2] and by [SeedCallback] on a fresh install. */
+    fun seedDefaultLiminalProfile(db: SupportSQLiteDatabase, nowWallMs: Long) {
+        db.execSQL(
+            "INSERT INTO `liminal_profiles` (`name`, `totem_sound_id`, `whisper_floor_db`, `cue_boost_db`, " +
+                "`calibrated_stream_step`, `audio_output`, `updated_at`) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            arrayOf<Any>(
+                DEFAULT_PROFILE_NAME,
+                DEFAULT_TOTEM_SOUND_ID,
+                DEFAULT_WHISPER_FLOOR_DB.toDouble(),
+                DEFAULT_CUE_BOOST_DB.toDouble(),
+                1,
+                "ALARM",
+                nowWallMs,
+            ),
+        )
+    }
+
+    /** Fresh installs start at the latest version and skip migrations, so seed here too. */
+    object SeedCallback : RoomDatabase.Callback() {
+        override fun onCreate(db: SupportSQLiteDatabase) {
+            seedDefaultLiminalProfile(db, System.currentTimeMillis())
+        }
+    }
+}

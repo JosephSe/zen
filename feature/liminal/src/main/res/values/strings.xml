@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="liminal_feature_title">Liminal Lab</string>
+    <string name="liminal_feature_subtitle">Whisper-level Ghost Chimes for late-REM lucidity</string>
+
+    <string name="cd_back">Back</string>
+
+    <!-- Home -->
+    <string name="liminal_home_intro">Ghost Chimes swell in, shimmer and fade by themselves, so you never move to dismiss them. Start by calibrating a profile exactly where the phone will sleep.</string>
+    <string name="liminal_profiles_heading">Acoustic profiles</string>
+    <string name="liminal_profile_summary">%1$s · floor %2$s · chime %3$s</string>
+    <string name="liminal_new_profile">New profile</string>
+    <string name="liminal_new_profile_name">New profile</string>
+    <string name="liminal_nights_coming">Night sessions arrive in the next update.</string>
+
+    <!-- Profile editor -->
+    <string name="profile_title">Acoustic profile</string>
+    <string name="profile_name_label">Name</string>
+    <string name="profile_totem_heading">Totem</string>
+    <string name="profile_output_heading">Plays on</string>
+    <string name="profile_output_alarm">Alarm volume</string>
+    <string name="profile_output_media">Media volume</string>
+    <string name="profile_floor_heading">Whisper floor</string>
+    <string name="profile_floor_value">%1$s (%2$s of full volume)</string>
+    <string name="profile_floor_step">Calibrated at system step %1$d</string>
+    <string name="profile_calibrate">Calibrate next to pillow</string>
+    <string name="profile_boost_heading">Ghost Chime boost</string>
+    <string name="profile_boost_value">%1$s above floor · chimes at %2$s (%3$s)</string>
+    <string name="profile_test">Test next to pillow</string>
+    <string name="profile_delete">Delete profile</string>
+    <string name="profile_missing">This profile no longer exists.</string>
+    <string name="profile_stream_changed">System volume is at step %1$d of %2$d, but this profile was calibrated at step %3$d. Set it back or recalibrate.</string>
+
+    <!-- Calibration -->
+    <string name="calibration_title">Whisper-floor calibration</string>
+    <string name="calibration_step_place">Put the phone exactly where it will sleep: next to the pillow or on the mattress corner, with the fan or AC running as usual.</string>
+    <string name="calibration_step_volume">Set the system volume to step 1 or 2.</string>
+    <string name="calibration_volume_now">Now: step %1$d of %2$d</string>
+    <string name="calibration_step_lie_down">Lie on the pillow, close your eyes, then tap Start.</string>
+    <string name="calibration_step_tap">After 3 s of silence, soft tones rise slowly from a whisper. Tap anywhere the moment you first hear one.</string>
+    <string name="calibration_start">Start calibration</string>
+    <string name="calibration_listening">Listening… tap anywhere when you hear a tone</string>
+    <string name="calibration_tap_label">I hear it</string>
+    <string name="calibration_captured_title">Your whisper floor</string>
+    <string name="calibration_captured_value">%1$s (%2$s of full volume)</string>
+    <string name="calibration_captured_cue">Ghost Chimes will play at %1$s, %2$s above it.</string>
+    <string name="calibration_preview">Preview Ghost Chime</string>
+    <string name="calibration_save">Save</string>
+    <string name="calibration_retry">Try again</string>
+    <string name="calibration_exhausted_title">No tap up to −6 dB</string>
+    <string name="calibration_exhausted_body">Raise the system volume one step and try again, or keep the loudest level.</string>
+    <string name="calibration_use_loudest">Use −6 dB</string>
+</resources>

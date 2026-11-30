@@ -20,6 +20,10 @@ object BellCatalog {
     const val CHIME_WOOD = "chime_wood"
     const val BELL_TINGSHA = "bell_tingsha"
 
+    const val TOTEM_THETA_SHIMMER = "totem_theta_shimmer"
+    const val TOTEM_CRYSTAL_DROP = "totem_crystal_drop"
+    const val TOTEM_DISTANT_BOWL = "totem_distant_bowl"
+
     val sounds: List<BellSound> =
         listOf(
             BellSound(BOWL_SOFT, "Soft bowl", R.raw.bowl_soft),
@@ -29,10 +33,28 @@ object BellCatalog {
             BellSound(BELL_TINGSHA, "Tingsha", R.raw.bell_tingsha),
         )
 
-    fun displayName(id: String): String = sounds.firstOrNull { it.id == id }?.displayName ?: id
+    /**
+     * Liminal Ghost Chime totems (plan 0002 §3.1): strike-free, self-fading, 4–5.5 s. Kept apart
+     * from [sounds] so they never appear in the sequence bell picker.
+     */
+    val totems: List<BellSound> =
+        listOf(
+            BellSound(TOTEM_THETA_SHIMMER, "Theta shimmer", R.raw.totem_theta_shimmer),
+            BellSound(TOTEM_CRYSTAL_DROP, "Crystal drop", R.raw.totem_crystal_drop),
+            BellSound(TOTEM_DISTANT_BOWL, "Distant bowl", R.raw.totem_distant_bowl),
+        )
 
-    fun isKnown(id: String): Boolean = sounds.any { it.id == id }
+    private val all: List<BellSound> = sounds + totems
+
+    fun displayName(id: String): String = all.firstOrNull { it.id == id }?.displayName ?: id
+
+    fun isKnown(id: String): Boolean = all.any { it.id == id }
+
+    fun isTotem(id: String): Boolean = totems.any { it.id == id }
 
     /** The sound for [id], falling back to the soft bowl for unknown (e.g. future/restored) IDs. */
-    fun resolve(id: String): BellSound = sounds.firstOrNull { it.id == id } ?: sounds.first()
+    fun resolve(id: String): BellSound = all.firstOrNull { it.id == id } ?: sounds.first()
+
+    /** A totem for [id], falling back to the default theta shimmer. */
+    fun resolveTotem(id: String): BellSound = totems.firstOrNull { it.id == id } ?: totems.first()
 }

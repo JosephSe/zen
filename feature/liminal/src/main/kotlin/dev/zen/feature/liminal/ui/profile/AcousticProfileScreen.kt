@@ -1,0 +1,255 @@
+package dev.zen.feature.liminal.ui.profile
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zen.core.audio.BellCatalog
+import dev.zen.core.common.AudioOutput
+import dev.zen.core.designsystem.theme.ZenDimens
+import dev.zen.core.designsystem.theme.ZenTheme
+import dev.zen.core.designsystem.theme.zenMinTouchTarget
+import dev.zen.feature.liminal.R
+import dev.zen.feature.liminal.domain.AcousticLevels
+import dev.zen.feature.liminal.domain.AcousticProfile
+import dev.zen.feature.liminal.ui.formatDb
+import dev.zen.feature.liminal.ui.formatPercent
+
+@Composable
+fun AcousticProfileRouteScreen(
+    viewModel: AcousticProfileViewModel,
+    onBack: () -> Unit,
+    onCalibrate: (Long) -> Unit,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStreamStep() }
+    AcousticProfileScreen(
+        state = state,
+        onBack = onBack,
+        onNameChange = viewModel::onNameChange,
+        onTotemSelected = viewModel::onTotemSelected,
+        onOutputSelected = viewModel::onOutputSelected,
+        onBoostCommitted = viewModel::onBoostCommitted,
+        onTest = viewModel::testNextToPillow,
+        onCalibrate = { state.profile?.let { onCalibrate(it.id) } },
+        onDelete = { viewModel.delete(onDeleted = onBack) },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AcousticProfileScreen(
+    state: AcousticProfileUiState,
+    onBack: () -> Unit,
+    onNameChange: (String) -> Unit,
+    onTotemSelected: (String) -> Unit,
+    onOutputSelected: (AudioOutput) -> Unit,
+    onBoostCommitted: (Float) -> Unit,
+    onTest: () -> Unit,
+    onCalibrate: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.profile_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { padding ->
+        val profile = state.profile
+        Column(
+            modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = ZenDimens.ScreenPadding, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            when {
+                state.loading -> Unit
+
+                profile == null ->
+                    Text(
+                        text = stringResource(R.string.profile_missing),
+                        modifier = Modifier.testTag("profile_missing"),
+                    )
+
+                else ->
+                    ProfileForm(
+                        state = state,
+                        profile = profile,
+                        onNameChange = onNameChange,
+                        onTotemSelected = onTotemSelected,
+                        onOutputSelected = onOutputSelected,
+                        onBoostCommitted = onBoostCommitted,
+                        onTest = onTest,
+                        onCalibrate = onCalibrate,
+                        onDelete = onDelete,
+                    )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProfileForm(
+    state: AcousticProfileUiState,
+    profile: AcousticProfile,
+    onNameChange: (String) -> Unit,
+    onTotemSelected: (String) -> Unit,
+    onOutputSelected: (AudioOutput) -> Unit,
+    onBoostCommitted: (Float) -> Unit,
+    onTest: () -> Unit,
+    onCalibrate: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    OutlinedTextField(
+        value = state.nameInput,
+        onValueChange = onNameChange,
+        label = { Text(stringResource(R.string.profile_name_label)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("profile_name"),
+    )
+
+    Section(title = stringResource(R.string.profile_totem_heading)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BellCatalog.totems.forEach { totem ->
+                FilterChip(
+                    selected = profile.totemSoundId == totem.id,
+                    onClick = { onTotemSelected(totem.id) },
+                    label = { Text(totem.displayName) },
+                    modifier = Modifier.zenMinTouchTarget().testTag("profile_totem_${totem.id}"),
+                )
+            }
+        }
+    }
+
+    Section(title = stringResource(R.string.profile_output_heading)) {
+        val outputs = AudioOutput.entries
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            outputs.forEachIndexed { index, output ->
+                SegmentedButton(
+                    selected = profile.audioOutput == output,
+                    onClick = { onOutputSelected(output) },
+                    shape = SegmentedButtonDefaults.itemShape(index, outputs.size),
+                    modifier = Modifier.testTag("profile_output_${output.name}"),
+                ) {
+                    Text(
+                        stringResource(
+                            when (output) {
+                                AudioOutput.ALARM -> R.string.profile_output_alarm
+                                AudioOutput.MEDIA -> R.string.profile_output_media
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    Section(title = stringResource(R.string.profile_floor_heading)) {
+        Text(
+            text = stringResource(R.string.profile_floor_value, formatDb(profile.whisperFloorDb), formatPercent(profile.whisperFloorDb)),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.testTag("profile_floor"),
+        )
+        Text(
+            text = stringResource(R.string.profile_floor_step, profile.calibratedStreamStep),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (state.streamChangedSinceCalibration) {
+            Text(
+                text = stringResource(R.string.profile_stream_changed, state.streamStep.current, state.streamStep.max, profile.calibratedStreamStep),
+                style = MaterialTheme.typography.bodyMedium,
+                color = ZenTheme.colors.amberWarning,
+                modifier = Modifier.testTag("profile_stream_warning"),
+            )
+        }
+        Button(onClick = onCalibrate, modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("profile_calibrate")) {
+            Text(stringResource(R.string.profile_calibrate))
+        }
+    }
+
+    Section(title = stringResource(R.string.profile_boost_heading)) {
+        var boost by remember(profile.cueBoostDb) { mutableFloatStateOf(profile.cueBoostDb) }
+        val cueDb = AcousticLevels.cueLevelDb(profile.whisperFloorDb, boost)
+        Text(
+            text = stringResource(R.string.profile_boost_value, formatDb(boost, signed = true), formatDb(cueDb), formatPercent(cueDb)),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.testTag("profile_boost_value"),
+        )
+        Slider(
+            value = boost,
+            onValueChange = { boost = AcousticLevels.clampBoost(it) },
+            onValueChangeFinished = { onBoostCommitted(boost) },
+            valueRange = AcousticLevels.MIN_BOOST_DB..AcousticLevels.MAX_BOOST_DB,
+            steps = ((AcousticLevels.MAX_BOOST_DB - AcousticLevels.MIN_BOOST_DB) / AcousticLevels.BOOST_STEP_DB).toInt() - 1,
+            modifier = Modifier.fillMaxWidth().testTag("profile_boost_slider"),
+        )
+        OutlinedButton(onClick = onTest, modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("profile_test")) {
+            Text(stringResource(R.string.profile_test))
+        }
+    }
+
+    if (state.canDelete) {
+        TextButton(onClick = onDelete, modifier = Modifier.zenMinTouchTarget().testTag("profile_delete")) {
+            Text(stringResource(R.string.profile_delete), color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text = title, style = MaterialTheme.typography.titleMedium)
+        content()
+    }
+}

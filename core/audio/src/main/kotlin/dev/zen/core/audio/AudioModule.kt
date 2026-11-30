@@ -16,4 +16,7 @@ abstract class AudioModule {
 
     @Binds
     abstract fun bindHapticCuePlayer(impl: HapticCuePlayerImpl): HapticCuePlayer
+
+    @Binds
+    abstract fun bindStreamVolumes(impl: AndroidStreamVolumes): StreamVolumes
 }

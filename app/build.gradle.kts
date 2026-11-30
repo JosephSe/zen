@@ -69,6 +69,7 @@ dependencies {
     implementation(projects.core.audio)
     implementation(projects.core.scheduling)
     implementation(projects.feature.sequences)
+    implementation(projects.feature.liminal)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

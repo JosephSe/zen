@@ -8,6 +8,13 @@ android {
     namespace = "dev.zen.core.database"
 }
 
+// MigrationTestHelper reads exported schemas as assets; Robolectric unit tests need them too.
+androidComponents {
+    onVariants { variant ->
+        variant.hostTests.values.forEach { it.sources.assets?.addStaticSourceDirectory("schemas") }
+    }
+}
+
 dependencies {
     implementation(projects.core.common)
 

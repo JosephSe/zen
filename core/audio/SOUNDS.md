@@ -36,4 +36,18 @@ with an exponential decay reaching −60 dB at `T60`. Band-limited noise adds th
 | `chime_wood` | 523.25 Hz (C5) | 4 s | free-bar ratios 1, 2.756, 5.404, 8.933; T60 2.2/0.9/0.4/0.2 | Hollow wooden chime with a woody knock |
 | `bell_tingsha` | 2.35 kHz | 10 s | 1·1.0·9·7.5, 1.53·0.3·6·5, 2.38·0.22·4.5·9, 4.1·0.08·2.5·11 | Tibetan tingsha pair, fast beating |
 
+### Liminal totems (plan 0002 §3.1)
+
+Overnight Ghost Chime sounds with **no percussive transient**: each swells in and fades out on its
+own (4–5.5 s), so a sleeper can hear it at whisper level without being startled and without
+moving to dismiss it. They share the loudness normalization above; the whisper-level dB is applied
+at runtime from the calibrated Acoustic Profile. `BellCatalog.totems` keeps them out of the
+sequence bell picker.
+
+| ID (`BellCatalog`) | Partials | Length | Envelope | Character |
+|---|---|---|---|---|
+| `totem_theta_shimmer` (default) | 256 Hz + 384 Hz fifth (+ faint 512 Hz), slow beating | 4.8 s | 1.8 s raised-cosine fade-in, 1.5 s fade-out, 5 Hz theta tremolo (35 % depth) | Warm, softly pulsing |
+| `totem_crystal_drop` | 528 Hz voice, then a 792 Hz voice 600 ms later (each + faint octave) | 4.0 s | 20 ms raised-cosine attack, T60 3.2 s airy tail, 0.8 s fade-out | Two soft glass drops |
+| `totem_distant_bowl` | 174 Hz + 2.71× overtone, slow beating | 5.5 s | 2 s exponential swell, T60 9 s, 1.2 s fade-out, no mallet noise | A bowl heard from another room |
+
 Never rename an ID once shipped (IDs are stored in Room); add new sounds instead.

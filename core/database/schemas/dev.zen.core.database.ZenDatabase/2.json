@@ -1,0 +1,626 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "5b710fbde0f8401e5ea508b1dac43559",
+    "entities": [
+      {
+        "tableName": "sequences",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `prep_seconds` INTEGER NOT NULL DEFAULT 0, `sort_order` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `start_bell_sound` TEXT, `start_bell_strikes` INTEGER, `start_bell_vibrate` INTEGER DEFAULT 0, `start_bell_ears_sealed` INTEGER DEFAULT 0, `final_bell_sound` TEXT NOT NULL, `final_bell_strikes` INTEGER NOT NULL, `final_bell_vibrate` INTEGER NOT NULL DEFAULT 0, `final_bell_ears_sealed` INTEGER NOT NULL DEFAULT 0)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "prepSeconds",
+            "columnName": "prep_seconds",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startBell.sound",
+            "columnName": "start_bell_sound",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "startBell.strikes",
+            "columnName": "start_bell_strikes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "startBell.vibrate",
+            "columnName": "start_bell_vibrate",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "startBell.earsSealed",
+            "columnName": "start_bell_ears_sealed",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "finalBell.sound",
+            "columnName": "final_bell_sound",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "finalBell.strikes",
+            "columnName": "final_bell_strikes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "finalBell.vibrate",
+            "columnName": "final_bell_vibrate",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "finalBell.earsSealed",
+            "columnName": "final_bell_ears_sealed",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "stages",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sequence_id` INTEGER NOT NULL, `position` INTEGER NOT NULL, `name` TEXT NOT NULL DEFAULT '', `spec_type` TEXT NOT NULL, `duration_seconds` INTEGER NOT NULL DEFAULT 0, `target_count` INTEGER NOT NULL DEFAULT 0, `milestone_every` INTEGER NOT NULL DEFAULT 12, `min_interval_ms` INTEGER NOT NULL DEFAULT 3000, `horizon_bell_sound` TEXT, `horizon_bell_strikes` INTEGER, `horizon_bell_vibrate` INTEGER DEFAULT 0, `horizon_bell_ears_sealed` INTEGER DEFAULT 0, `bell_sound` TEXT NOT NULL, `bell_strikes` INTEGER NOT NULL, `bell_vibrate` INTEGER NOT NULL DEFAULT 0, `bell_ears_sealed` INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(`sequence_id`) REFERENCES `sequences`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sequenceId",
+            "columnName": "sequence_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "specType",
+            "columnName": "spec_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "durationSeconds",
+            "columnName": "duration_seconds",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "targetCount",
+            "columnName": "target_count",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "milestoneEvery",
+            "columnName": "milestone_every",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "12"
+          },
+          {
+            "fieldPath": "minIntervalMs",
+            "columnName": "min_interval_ms",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "3000"
+          },
+          {
+            "fieldPath": "horizonBell.sound",
+            "columnName": "horizon_bell_sound",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "horizonBell.strikes",
+            "columnName": "horizon_bell_strikes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "horizonBell.vibrate",
+            "columnName": "horizon_bell_vibrate",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "horizonBell.earsSealed",
+            "columnName": "horizon_bell_ears_sealed",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "bell.sound",
+            "columnName": "bell_sound",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bell.strikes",
+            "columnName": "bell_strikes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bell.vibrate",
+            "columnName": "bell_vibrate",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "bell.earsSealed",
+            "columnName": "bell_ears_sealed",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_stages_sequence_id_position",
+            "unique": true,
+            "columnNames": [
+              "sequence_id",
+              "position"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_stages_sequence_id_position` ON `${TABLE_NAME}` (`sequence_id`, `position`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "sequences",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "sequence_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "session_log",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sequence_id` INTEGER, `sequence_name` TEXT NOT NULL, `started_at` INTEGER NOT NULL, `ended_at` INTEGER NOT NULL, `planned_seconds` INTEGER NOT NULL, `meditated_seconds` INTEGER NOT NULL, `stages_planned` INTEGER NOT NULL, `stages_completed` INTEGER NOT NULL, `stages_skipped` INTEGER NOT NULL DEFAULT 0, `total_breaths_counted` INTEGER NOT NULL DEFAULT 0, `outcome` TEXT NOT NULL, `stages_json` TEXT NOT NULL, FOREIGN KEY(`sequence_id`) REFERENCES `sequences`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sequenceId",
+            "columnName": "sequence_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sequenceName",
+            "columnName": "sequence_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "started_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAt",
+            "columnName": "ended_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "plannedSeconds",
+            "columnName": "planned_seconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "meditatedSeconds",
+            "columnName": "meditated_seconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stagesPlanned",
+            "columnName": "stages_planned",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stagesCompleted",
+            "columnName": "stages_completed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stagesSkipped",
+            "columnName": "stages_skipped",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "totalBreathsCounted",
+            "columnName": "total_breaths_counted",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "outcome",
+            "columnName": "outcome",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stagesJson",
+            "columnName": "stages_json",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_session_log_sequence_id",
+            "unique": false,
+            "columnNames": [
+              "sequence_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_session_log_sequence_id` ON `${TABLE_NAME}` (`sequence_id`)"
+          },
+          {
+            "name": "index_session_log_started_at",
+            "unique": false,
+            "columnNames": [
+              "started_at"
+            ],
+            "orders": [
+              "DESC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_session_log_started_at` ON `${TABLE_NAME}` (`started_at` DESC)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "sequences",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "sequence_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "liminal_profiles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `totem_sound_id` TEXT NOT NULL, `whisper_floor_db` REAL NOT NULL, `cue_boost_db` REAL NOT NULL, `calibrated_stream_step` INTEGER NOT NULL, `audio_output` TEXT NOT NULL, `updated_at` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "totemSoundId",
+            "columnName": "totem_sound_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "whisperFloorDb",
+            "columnName": "whisper_floor_db",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cueBoostDb",
+            "columnName": "cue_boost_db",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "calibratedStreamStep",
+            "columnName": "calibrated_stream_step",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "audioOutput",
+            "columnName": "audio_output",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "liminal_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `mode` TEXT NOT NULL, `placement_mode` TEXT NOT NULL, `profile_name` TEXT NOT NULL, `totem_sound_id` TEXT NOT NULL, `started_at` INTEGER NOT NULL, `ended_at` INTEGER NOT NULL, `conditioning_completed` INTEGER NOT NULL, `cues_fired` INTEGER NOT NULL, `cues_deferred` INTEGER NOT NULL, `bookmarks_count` INTEGER NOT NULL, `outcome` TEXT NOT NULL, `notes` TEXT NOT NULL DEFAULT '', `tags_csv` TEXT NOT NULL DEFAULT '')",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mode",
+            "columnName": "mode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "placementMode",
+            "columnName": "placement_mode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "profileName",
+            "columnName": "profile_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "totemSoundId",
+            "columnName": "totem_sound_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "started_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAt",
+            "columnName": "ended_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "conditioningCompleted",
+            "columnName": "conditioning_completed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cuesFired",
+            "columnName": "cues_fired",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cuesDeferred",
+            "columnName": "cues_deferred",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bookmarksCount",
+            "columnName": "bookmarks_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "outcome",
+            "columnName": "outcome",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "tagsCsv",
+            "columnName": "tags_csv",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_liminal_sessions_started_at",
+            "unique": false,
+            "columnNames": [
+              "started_at"
+            ],
+            "orders": [
+              "DESC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_liminal_sessions_started_at` ON `${TABLE_NAME}` (`started_at` DESC)"
+          }
+        ]
+      },
+      {
+        "tableName": "liminal_events",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `session_id` INTEGER NOT NULL, `kind` TEXT NOT NULL, `at_wall` INTEGER NOT NULL, `level_db` REAL, `window_index` INTEGER, `pulse_index` INTEGER, FOREIGN KEY(`session_id`) REFERENCES `liminal_sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "session_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "atWall",
+            "columnName": "at_wall",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "levelDb",
+            "columnName": "level_db",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "windowIndex",
+            "columnName": "window_index",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "pulseIndex",
+            "columnName": "pulse_index",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_liminal_events_session_id",
+            "unique": false,
+            "columnNames": [
+              "session_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_liminal_events_session_id` ON `${TABLE_NAME}` (`session_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "liminal_sessions",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "session_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5b710fbde0f8401e5ea508b1dac43559')"
+    ]
+  }
+}

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Offline, deterministic bell synthesizer for Zen (plan 0001 §7.2).
+"""Offline, deterministic bell synthesizer for Zen (plan 0001 §7.2, plan 0002 §3.1).
 
 Generates 48 kHz / 16-bit mono bells into ``core/audio/src/main/res/raw/`` using additive modal
 synthesis (inharmonic partials with exponential T60 decays, detuned pairs for natural beating,
-band-limited noise for mallet transients). All output is original work released under CC0 —
+band-limited noise for mallet transients), plus three strike-free Liminal "totems" for overnight
+Ghost Chimes (slow fades, no transient, so they never startle). All output is original work released under CC0 —
 see ``core/audio/SOUNDS.md``.
 
 Usage::
@@ -25,6 +26,7 @@ import shutil
 import subprocess
 import tempfile
 import wave
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -42,6 +44,7 @@ DEFAULT_OUT = REPO_ROOT / "core" / "audio" / "src" / "main" / "res" / "raw"
 
 # Must match dev.zen.core.audio.BellCatalog IDs.
 BELL_IDS = ("bowl_soft", "bowl_bright", "gong_temple", "chime_wood", "bell_tingsha")
+TOTEM_IDS = ("totem_theta_shimmer", "totem_crystal_drop", "totem_distant_bowl")
 
 
 @dataclass(frozen=True)
@@ -219,6 +222,79 @@ def render(spec: BellSpec) -> np.ndarray:
     return normalize(out)
 
 
+# --- Liminal totems (plan 0002 §3.1) ----------------------------------------------------------
+# No mallet noise and no fast attack: each totem swells in and fades out on its own, so a sleeper
+# can hear it at whisper level without being startled and without moving to dismiss it.
+
+
+@dataclass(frozen=True)
+class TotemSpec:
+    sound_id: str
+    duration_s: float
+    render: Callable[[np.ndarray], np.ndarray]  # time axis -> raw signal (before edge fades)
+    fade_in_s: float
+    fade_out_s: float
+    notes: str
+
+
+def _partial(t: np.ndarray, freq: float, beat_hz: float = 0.0, phase: float = 0.0) -> np.ndarray:
+    base = 2 * np.pi * freq * t + phase
+    if beat_hz <= 0:
+        return np.sin(base)
+    return 0.5 * (np.sin(base) + np.sin(base + 2 * np.pi * beat_hz * t + 1.3))
+
+
+def _theta_shimmer(t: np.ndarray) -> np.ndarray:
+    # Warm 256 + 384 Hz fifth under a gentle 5 Hz theta tremolo (depth 35 %, never to silence).
+    tone = _partial(t, 256.0, beat_hz=0.4) + 0.6 * _partial(t, 384.0, beat_hz=0.6, phase=0.7)
+    tone += 0.12 * _partial(t, 512.0, beat_hz=0.9, phase=1.9)
+    theta = 1.0 - 0.35 * (0.5 - 0.5 * np.cos(2 * np.pi * 5.0 * t))
+    return tone * theta
+
+
+def _glass_voice(t: np.ndarray, start_s: float, freq: float) -> np.ndarray:
+    local = np.clip(t - start_s, 0.0, None)
+    attack = np.clip(local / 0.020, 0.0, 1.0)
+    attack = 0.5 - 0.5 * np.cos(np.pi * attack)  # smooth 20 ms raised-cosine attack, no click
+    tail = np.exp(-LN_1000 * local / 3.2)  # airy exponential tail
+    tone = _partial(local, freq, beat_hz=1.1) + 0.12 * _partial(local, freq * 2.0, beat_hz=2.3, phase=2.1)
+    return np.where(t >= start_s, attack * tail * tone, 0.0)
+
+
+def _crystal_drop(t: np.ndarray) -> np.ndarray:
+    # A soft glassy 528 Hz voice, answered by its 792 Hz fifth 600 ms later.
+    return _glass_voice(t, 0.0, 528.0) + 0.7 * _glass_voice(t, 0.6, 792.0)
+
+
+def _distant_bowl(t: np.ndarray) -> np.ndarray:
+    # 174 Hz bowl heard from far away: a 2 s swell, one soft 2.71x overtone, no strike noise.
+    swell = 1.0 - np.exp(-t / 0.67)  # ~95 % after 2 s
+    decay = np.exp(-LN_1000 * t / 9.0)
+    tone = _partial(t, 174.0, beat_hz=0.5) + 0.22 * _partial(t, 174.0 * 2.71, beat_hz=1.0, phase=0.4)
+    return swell * decay * tone
+
+
+TOTEMS: tuple[TotemSpec, ...] = (
+    TotemSpec("totem_theta_shimmer", 4.8, _theta_shimmer, fade_in_s=1.8, fade_out_s=1.5,
+              notes="Warm 256 + 384 Hz fifth, 5 Hz theta shimmer, 1.8 s fade-in, 1.5 s fade-out."),
+    TotemSpec("totem_crystal_drop", 4.0, _crystal_drop, fade_in_s=0.0, fade_out_s=0.8,
+              notes="Soft glassy 528 Hz then 792 Hz voice 600 ms later, 20 ms attack, airy tail."),
+    TotemSpec("totem_distant_bowl", 5.5, _distant_bowl, fade_in_s=0.0, fade_out_s=1.2,
+              notes="174 Hz + 2.71x overtone, 2 s slow swell, no mallet noise."),
+)
+
+
+def render_totem(spec: TotemSpec) -> np.ndarray:
+    n = int(spec.duration_s * SAMPLE_RATE)
+    t = np.arange(n) / SAMPLE_RATE
+    out = spec.render(t)
+    fade_in = int(max(spec.fade_in_s, ATTACK_S) * SAMPLE_RATE)
+    out[:fade_in] *= raised_cosine(fade_in)
+    fade_out = int(spec.fade_out_s * SAMPLE_RATE)
+    out[-fade_out:] *= raised_cosine(fade_out)[::-1]
+    return normalize(out)
+
+
 def normalize(signal: np.ndarray) -> np.ndarray:
     head = signal[: 2 * SAMPLE_RATE]
     rms = np.sqrt(np.mean(head**2))
@@ -276,12 +352,15 @@ def main() -> None:
     args = parser.parse_args()
 
     assert tuple(s.sound_id for s in SPECS) == BELL_IDS, "SPECS must cover BellCatalog IDs in order"
+    assert tuple(s.sound_id for s in TOTEMS) == TOTEM_IDS, "TOTEMS must cover BellCatalog totem IDs in order"
     args.out.mkdir(parents=True, exist_ok=True)
     use_ogg = not args.wav and has_libopus()
 
+    jobs = [(spec, lambda spec=spec: render(spec)) for spec in SPECS]
+    jobs += [(spec, lambda spec=spec: render_totem(spec)) for spec in TOTEMS]
     with tempfile.TemporaryDirectory() as tmp:
-        for spec in SPECS:
-            signal = render(spec)
+        for spec, make in jobs:
+            signal = make()
             clean(args.out, spec.sound_id)
             if use_ogg:
                 wav_tmp = Path(tmp) / f"{spec.sound_id}.wav"
