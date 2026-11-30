@@ -41,7 +41,7 @@ When asked to *"build the next milestone"* (or *"continue building Zen"*):
 ### Phase 2 (`P1`–`P2`): Liminal OBE & REM Sleep Cueing Lab — [`0002-liminal-obe-rem.md`](0002-liminal-obe-rem.md)
 
 - [x] **L1 — Liminal Totems, Room v2 & Pillow dB Calibration:** Synthesize `totem_theta_shimmer`, `totem_crystal_drop`, `totem_distant_bowl`; `ZenDatabase` `MIGRATION_1_2`; `:feature:liminal` scaffold & interactive `-54 dB..-6 dB` Pillow Whisper-Floor Calibration wizard.
-- [ ] **L2 — Pure `LiminalTimeline` & Overnight Ghost Chime Engine:** Test-first `LiminalTimeline` (`PASSIVE_TLR` & `WBTB_CANWILD`, 3-pulse dB micro-escalation ladders, bookmark pulse cancellation), `LiminalControllerImpl`, `LiminalService`, `LiminalAlarmReceiver`.
+- [x] **L2 — Pure `LiminalTimeline` & Overnight Ghost Chime Engine:** Test-first `LiminalTimeline` (`PASSIVE_TLR` & `WBTB_CANWILD`, 3-pulse dB micro-escalation ladders, bookmark pulse cancellation), `LiminalControllerImpl`, `LiminalService`, `LiminalAlarmReceiver`.
 - [ ] **L3 — Bedtime Totem Conditioning, 590 nm Night Screen & Morning Recall:** 3-min pre-sleep conditioning screen, `#000000` + `590 nm` Night Screen with Blind 1-Tap Phenomenon Bookmark, Morning Sweet-Spot Correlation Summary & History.
 - [ ] **L4 — Mattress Accelerometer Stillness Gate (`P2`):** `RemGate` + `MattressAccelerometerGate` (6-min pre-window low-power sampling for beside-pillow/mattress placement, toss-and-turn deferral, immediate unregister, charging safety warning) + synthetic trace unit tests.
 

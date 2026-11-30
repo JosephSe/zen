@@ -1,0 +1,242 @@
+package dev.zen.feature.liminal.domain
+
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Pure overnight schedule (plan 0002 §4.3). No Android, no clocks: every call takes `now` in
+ * `elapsedRealtime`, and boundaries are anchored to their planned times, never to alarm delivery.
+ */
+object LiminalTimeline {
+    /** Conditioning pulses after start, then lights-out at [CONDITIONING_MS]. */
+    val CONDITIONING_OFFSETS_MS = listOf(15_000L, 60_000L, 105_000L, 150_000L)
+    val CONDITIONING_MS = 180.seconds.inWholeMilliseconds
+    const val CONDITIONING_BOOST_DB = 4f
+
+    val LADDER_SPACING_MS = 90.seconds.inWholeMilliseconds
+    val LADDER_STEPS_DB = listOf(0f, 1.5f, 3f)
+
+    /** Wake bowl: up to three attempts over 45 s, each louder; unanswered → passive fallback. */
+    val WAKE_ATTEMPT_OFFSETS_MS = listOf(0L, 22_500L, 45_000L)
+    val WAKE_BOOST_DB = listOf(10f, 13f, 16f)
+    val WAKE_TIMEOUT_MS = 60.seconds.inWholeMilliseconds
+    const val NOD_BOOST_DB = 4f
+
+    /** The night completes by itself this long after its last planned cue. */
+    val AFTERGLOW_MS = 30.minutes.inWholeMilliseconds
+
+    /** A cue more than this late (process death, delayed alarm) is dropped, never played in a burst. */
+    val LATE_TOLERANCE_MS = 60.seconds.inWholeMilliseconds
+
+    private const val MIN_DB = -54f
+    private const val MAX_DB = 0f
+
+    fun start(config: LiminalConfig, nowElapsed: Long, nowWall: Long): NightRuntime {
+        val floor = config.profile.whisperFloorDb
+        val conditioning =
+            if (config.runBedtimeConditioning) {
+                CONDITIONING_OFFSETS_MS.mapIndexed { i, offset ->
+                    PlannedCue(CueKind.CONDITIONING, nowElapsed + offset, level(floor + CONDITIONING_BOOST_DB), pulseIndex = i)
+                }
+            } else {
+                emptyList()
+            }
+        val sleepStart = if (config.runBedtimeConditioning) nowElapsed + CONDITIONING_MS else nowElapsed
+        val boundaries = mutableListOf<NightBoundary>()
+        if (config.runBedtimeConditioning) boundaries += NightBoundary(NightBoundaryKind.CONDITIONING_END, sleepStart)
+
+        val laterCues: List<PlannedCue>
+        var endsAt: Long? = null
+        when (config.mode) {
+            LiminalMode.PASSIVE_TLR -> {
+                val gateEnd = sleepStart + config.silenceGate.inWholeMilliseconds
+                val count = config.cueWindowCount.coerceAtLeast(1)
+                val slot = config.remWindowSpan.inWholeMilliseconds / count
+                laterCues = ghostWindows(config, (0 until count).map { gateEnd + it * slot })
+                endsAt = laterCues.maxOf { it.atElapsed } + AFTERGLOW_MS
+                boundaries += NightBoundary(NightBoundaryKind.SILENCE_GATE_END, gateEnd)
+                boundaries += NightBoundary(NightBoundaryKind.NIGHT_END, endsAt)
+            }
+
+            LiminalMode.WBTB_CANWILD -> {
+                val wakeAt = sleepStart + config.wbtbWakeAt.inWholeMilliseconds
+                laterCues =
+                    WAKE_ATTEMPT_OFFSETS_MS.mapIndexed { i, offset ->
+                        PlannedCue(CueKind.WAKE, wakeAt + offset, level(floor + WAKE_BOOST_DB[i]), pulseIndex = i)
+                    }
+                boundaries += NightBoundary(NightBoundaryKind.SILENCE_GATE_END, wakeAt)
+                boundaries += NightBoundary(NightBoundaryKind.WAKE_TIMEOUT, wakeAt + WAKE_TIMEOUT_MS)
+            }
+        }
+
+        return NightRuntime(
+            config = config,
+            startedElapsed = nowElapsed,
+            startedWall = nowWall,
+            sleepStartElapsed = sleepStart,
+            phase = if (config.runBedtimeConditioning) NightPhase.CONDITIONING else NightPhase.SILENCE_GATE,
+            pendingCues = (conditioning + laterCues).sortedBy { it.atElapsed },
+            boundaries = boundaries.sortedBy { it.atElapsed },
+            endsAtElapsed = endsAt,
+        )
+    }
+
+    /** The next exact alarm, or `null` once finished. */
+    fun nextBoundaryAt(runtime: NightRuntime): Long? {
+        if (runtime.isFinished) return null
+        val cue = runtime.pendingCues.firstOrNull()?.atElapsed
+        val boundary = runtime.boundaries.firstOrNull()?.atElapsed
+        return listOfNotNull(cue, boundary).minOrNull()
+    }
+
+    /**
+     * Steps through everything due at [nowElapsed] in time order (phase changes before cues at the
+     * same instant). Of the due cues, only the latest one still within [LATE_TOLERANCE_MS] rings;
+     * earlier ones are counted as missed so an overdue catch-up never plays a burst.
+     */
+    fun advanceDue(runtime: NightRuntime, nowElapsed: Long): NightTransition {
+        if (runtime.isFinished) return NightTransition(runtime, null)
+        var night = runtime
+        var candidate: PlannedCue? = null
+        var missed = 0
+        var changed = false
+
+        while (!night.isFinished) {
+            val boundary = night.boundaries.firstOrNull()?.takeIf { it.atElapsed <= nowElapsed }
+            val cue = night.pendingCues.firstOrNull()?.takeIf { it.atElapsed <= nowElapsed }
+            if (boundary == null && cue == null) break
+            changed = true
+            if (boundary != null && (cue == null || boundary.atElapsed <= cue.atElapsed)) {
+                night = applyBoundary(night.copy(boundaries = night.boundaries.drop(1)), boundary)
+                if (boundary.kind == NightBoundaryKind.WAKE_TIMEOUT && candidate?.kind == CueKind.WAKE) candidate = null
+            } else if (cue != null) {
+                night = night.copy(pendingCues = night.pendingCues.drop(1))
+                if (candidate != null) missed++
+                candidate = null
+                if (nowElapsed - cue.atElapsed <= LATE_TOLERANCE_MS) candidate = cue else missed++
+            }
+        }
+        if (!changed) return NightTransition(runtime, null)
+        if (night.isFinished) {
+            if (candidate != null) missed++
+            candidate = null
+        }
+
+        val event = candidate?.toEvent()
+        night =
+            night.copy(
+                events = if (event != null) night.events + event else night.events,
+                cuesMissed = night.cuesMissed + missed,
+                transitionSeq = runtime.transitionSeq + 1,
+            )
+        return NightTransition(night, candidate)
+    }
+
+    /** A single blind tap: acknowledges a ringing WBTB wake, otherwise bookmarks a phenomenon. */
+    fun tap(runtime: NightRuntime, nowElapsed: Long): NightTapResult = when {
+        runtime.isFinished -> NightTapResult(runtime, NightTapKind.IGNORED)
+        runtime.phase == NightPhase.WBTB_WAKE -> NightTapResult(acknowledgeWake(runtime, nowElapsed), NightTapKind.WAKE_ACKNOWLEDGED)
+        else -> bookmark(runtime, nowElapsed)
+    }
+
+    /**
+     * Ends the night. Without an explicit [outcome] it is `COMPLETED` once every Ghost Chime has
+     * been dealt with (played, missed or withheld), otherwise `CANCELLED`.
+     */
+    fun end(runtime: NightRuntime, nowElapsed: Long, outcome: NightOutcome? = null): NightRuntime {
+        if (runtime.isFinished) return runtime
+        val allCuesDone = runtime.endsAtElapsed != null && runtime.pendingCues.none { it.kind == CueKind.GHOST }
+        return runtime.copy(
+            phase = NightPhase.FINISHED,
+            pendingCues = emptyList(),
+            boundaries = emptyList(),
+            endedElapsed = nowElapsed,
+            outcome = outcome ?: if (allCuesDone) NightOutcome.COMPLETED else NightOutcome.CANCELLED,
+            transitionSeq = runtime.transitionSeq + 1,
+        )
+    }
+
+    private fun applyBoundary(night: NightRuntime, boundary: NightBoundary): NightRuntime = when (boundary.kind) {
+        NightBoundaryKind.CONDITIONING_END ->
+            night.copy(phase = NightPhase.SILENCE_GATE, conditioningCompleted = night.phase == NightPhase.CONDITIONING)
+
+        NightBoundaryKind.SILENCE_GATE_END ->
+            night.copy(phase = if (night.config.mode == LiminalMode.WBTB_CANWILD) NightPhase.WBTB_WAKE else NightPhase.REM_WINDOWS)
+
+        NightBoundaryKind.WAKE_TIMEOUT -> {
+            // Nobody answered: drop the wake and cue the rebound windows as if still asleep.
+            val wakeStart = boundary.atElapsed - WAKE_TIMEOUT_MS
+            scheduleRebound(
+                night.copy(phase = NightPhase.REM_WINDOWS, pendingCues = night.pendingCues.filterNot { it.kind == CueKind.WAKE }),
+                anchor = wakeStart,
+            )
+        }
+
+        NightBoundaryKind.BRIDGE_END -> night.copy(phase = NightPhase.REM_WINDOWS)
+
+        NightBoundaryKind.NIGHT_END -> end(night, boundary.atElapsed).copy(transitionSeq = night.transitionSeq)
+    }
+
+    private fun acknowledgeWake(runtime: NightRuntime, nowElapsed: Long): NightRuntime {
+        val nodAt = nowElapsed + runtime.config.wbtbBridgeDuration.inWholeMilliseconds
+        val nod = PlannedCue(CueKind.NOD, nodAt, level(runtime.config.profile.whisperFloorDb + NOD_BOOST_DB))
+        val bridge =
+            runtime.copy(
+                phase = NightPhase.WBTB_BRIDGE,
+                wakeAcknowledgedElapsed = nowElapsed,
+                pendingCues = runtime.pendingCues.filterNot { it.kind == CueKind.WAKE } + nod,
+                boundaries = runtime.boundaries.filterNot { it.kind == NightBoundaryKind.WAKE_TIMEOUT } + NightBoundary(NightBoundaryKind.BRIDGE_END, nodAt),
+                transitionSeq = runtime.transitionSeq + 1,
+            )
+        return scheduleRebound(bridge, anchor = nodAt)
+    }
+
+    /** Adds the WBTB Ghost Chime windows at `anchor + wbtbReboundOffsets` and the night's end. */
+    private fun scheduleRebound(night: NightRuntime, anchor: Long): NightRuntime {
+        val windows = ghostWindows(night.config, night.config.wbtbReboundOffsets.map { anchor + it.inWholeMilliseconds })
+        val cues = (night.pendingCues + windows).sortedBy { it.atElapsed }
+        val endsAt = (cues.maxOfOrNull { it.atElapsed } ?: anchor) + AFTERGLOW_MS
+        return night.copy(
+            pendingCues = cues,
+            boundaries = (night.boundaries + NightBoundary(NightBoundaryKind.NIGHT_END, endsAt)).sortedBy { it.atElapsed },
+            endsAtElapsed = endsAt,
+        )
+    }
+
+    /** Records the bookmark and withholds the unplayed pulses of any window that has already begun. */
+    private fun bookmark(runtime: NightRuntime, nowElapsed: Long): NightTapResult {
+        val (withheld, kept) =
+            runtime.pendingCues.partition { cue ->
+                cue.kind == CueKind.GHOST && windowStart(cue) <= nowElapsed
+            }
+        val night =
+            runtime.copy(
+                pendingCues = kept,
+                events = runtime.events + NightEvent(NightEventKind.USER_BOOKMARK, nowElapsed),
+                pulsesCancelled = runtime.pulsesCancelled + withheld.size,
+                transitionSeq = runtime.transitionSeq + 1,
+            )
+        return NightTapResult(night, NightTapKind.BOOKMARKED, withheld.size)
+    }
+
+    private fun ghostWindows(config: LiminalConfig, starts: List<Long>): List<PlannedCue> {
+        val pulses = config.ladderPulsesPerWindow.coerceIn(1, LADDER_STEPS_DB.size)
+        val base = config.profile.whisperFloorDb + config.profile.cueBoostDb
+        return starts.flatMapIndexed { window, start ->
+            (0 until pulses).map { p ->
+                PlannedCue(CueKind.GHOST, start + p * LADDER_SPACING_MS, level(base + LADDER_STEPS_DB[p]), windowIndex = window, pulseIndex = p)
+            }
+        }
+    }
+
+    private fun windowStart(cue: PlannedCue): Long = cue.atElapsed - (cue.pulseIndex ?: 0) * LADDER_SPACING_MS
+
+    private fun level(db: Float): Float = db.coerceIn(MIN_DB, MAX_DB)
+
+    private fun PlannedCue.toEvent(): NightEvent? = when (kind) {
+        CueKind.CONDITIONING -> NightEvent(NightEventKind.CONDITIONING_PULSE, atElapsed, levelDb, pulseIndex = pulseIndex)
+        CueKind.GHOST -> NightEvent(NightEventKind.GHOST_CUE_FIRED, atElapsed, levelDb, windowIndex, pulseIndex)
+        CueKind.WAKE -> NightEvent(NightEventKind.WBTB_WAKE, atElapsed, levelDb, pulseIndex = pulseIndex)
+        CueKind.NOD -> null
+    }
+}

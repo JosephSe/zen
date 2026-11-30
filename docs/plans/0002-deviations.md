@@ -36,3 +36,40 @@ This document records adjustments made relative to `docs/plans/0002-liminal-obe-
 6. **Scaffold Scope:**
    - `LiminalMode`, `PlacementMode`, `AcousticProfile` and `LiminalConfig` (§4.1) exist now; nothing consumes `LiminalConfig` until `LiminalTimeline` in L2.
    - The Liminal home shows the profiles and a "Night sessions arrive in the next update" note.
+
+## L2 — Pure `LiminalTimeline` & Overnight Ghost Chime Engine
+
+1. **Where the Schedule Is Anchored:**
+   - The silence gate (and `wbtbWakeAt`) counts from **lights-out**: the end of the 3-min conditioning, or the start when conditioning is off. It never counts from the moment the night was started.
+   - `PASSIVE_TLR` windows start at `gate + i × span / count`. With the defaults that is 4 h 45, 5 h 25 and 6 h 05 after lights-out, so the first cue lands exactly on the gate.
+   - Every cue level is clamped to `−54..0` dB.
+
+2. **How a Night Ends:**
+   - A night completes by itself **30 min after its last planned cue** (the "afterglow"), so a bookmark made just after the last Ghost Chime still counts.
+   - *End night* before every Ghost Chime has been played, missed or withheld logs `CANCELLED`; after that it logs `COMPLETED`.
+   - A reboot, or a snapshot older than its planned end plus 1 h, logs `INTERRUPTED` at the time of the last save. An open-ended WBTB night uses its last save plus 14 h.
+
+3. **WBTB Details:**
+   - The wake bowl plays `bowl_soft` at 0 s, +22.5 s and +45 s, at floor +10, +13 and +16 dB.
+   - If nobody taps within 60 s of the first attempt, the rebound windows are scheduled from the first wake attempt as if the sleeper never woke, so nothing rings repeatedly.
+   - A tap acknowledges the wake and starts the bridge. The nod is `chime_wood` at floor +4 dB, played when the bridge ends, and the rebound windows count from the nod.
+   - While the wake is ringing, a tap acknowledges it and is never logged as a bookmark.
+   - The totem is reserved for conditioning and Ghost Chimes, so its association stays tied to lucidity.
+
+4. **Bookmarks:**
+   - A bookmark withholds the unplayed pulses of any window that has already begun (its pulse 0 is due). A bookmark between windows withholds nothing.
+   - Withheld pulses and cues that were too late to play are counted in the runtime (`pulsesCancelled`, `cuesMissed`). They are not stored as events, because `liminal_events` has no kind for them.
+   - A bookmark gives a bead tick; acknowledging the wake gives a milestone tick and stops the bowl. Cues never vibrate.
+
+5. **Overdue Recovery:** Each alarm steps through everything that is due, with phase changes first when they share an instant with a cue. At most one cue rings: the latest one that is still no more than 60 s late. The others count as missed, so a late alarm or a restore never plays a burst.
+
+6. **Engine Plumbing:**
+   - `BootCountProvider` moved from `:feature:sequences` to `:core:common` so both engines share it.
+   - `ActiveLiminalDataStore` (`active_liminal.preferences_pb`) lives in `:core:datastore`, and `ActivePracticeCoordinator` now treats a persisted night the same way as a persisted sit.
+   - `LiminalService` posts a silent, low-importance notification on the `liminal_active` channel. It shows the phase, the time of the next cue and an *End night* action. There is no completion notification, because the morning summary arrives in L3.
+   - The alarm's show intent carries `EXTRA_OPEN_NIGHT`; `MainActivity` starts acting on it once the night screen exists (L3).
+
+7. **Not in L2:**
+   - Nothing in the UI can start a night yet; that comes with the L3 setup hub.
+   - `GHOST_CUE_DEFERRED` exists, but nothing emits it until the L4 stillness gate.
+

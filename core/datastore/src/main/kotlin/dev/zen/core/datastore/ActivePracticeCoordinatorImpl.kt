@@ -18,30 +18,30 @@ class ActivePracticeCoordinatorImpl
 @Inject
 constructor(
     activeSessionDataStore: ActiveSessionDataStore,
+    activeLiminalDataStore: ActiveLiminalDataStore,
     @ApplicationScope appScope: CoroutineScope,
 ) : ActivePracticeCoordinator {
     private val mutex = Mutex()
     private val state = MutableStateFlow(ActivePracticeType.NONE)
-    private var hadSequenceSnapshot = false
+
+    /** Practices whose persisted snapshot this coordinator has seen, so only their clearing releases them. */
+    private val withSnapshot = mutableSetOf<ActivePracticeType>()
 
     override val activePractice: StateFlow<ActivePracticeType> = state.asStateFlow()
 
     init {
-        appScope.launch {
-            activeSessionDataStore.snapshot.collect { snap ->
-                mutex.withLock {
-                    if (snap != null) {
-                        hadSequenceSnapshot = true
-                        if (state.value == ActivePracticeType.NONE) {
-                            state.value = ActivePracticeType.SEQUENCE
-                        }
-                    } else if (hadSequenceSnapshot) {
-                        hadSequenceSnapshot = false
-                        if (state.value == ActivePracticeType.SEQUENCE) {
-                            state.value = ActivePracticeType.NONE
-                        }
-                    }
-                }
+        // A persisted snapshot means a sit or night is in flight (restore may still be pending).
+        appScope.launch { activeSessionDataStore.snapshot.collect { track(ActivePracticeType.SEQUENCE, present = it != null) } }
+        appScope.launch { activeLiminalDataStore.snapshot.collect { track(ActivePracticeType.LIMINAL, present = it != null) } }
+    }
+
+    private suspend fun track(type: ActivePracticeType, present: Boolean) {
+        mutex.withLock {
+            if (present) {
+                withSnapshot += type
+                if (state.value == ActivePracticeType.NONE) state.value = type
+            } else if (withSnapshot.remove(type) && state.value == type) {
+                state.value = ActivePracticeType.NONE
             }
         }
     }

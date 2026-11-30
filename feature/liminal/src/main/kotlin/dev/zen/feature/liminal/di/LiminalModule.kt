@@ -5,10 +5,18 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
+import dev.zen.core.common.AppInitializer
 import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.feature.liminal.LiminalFeatureEntry
 import dev.zen.feature.liminal.data.AcousticProfileRepository
 import dev.zen.feature.liminal.data.AcousticProfileRepositoryImpl
+import dev.zen.feature.liminal.session.LiminalAlarms
+import dev.zen.feature.liminal.session.LiminalAlarmsImpl
+import dev.zen.feature.liminal.session.LiminalController
+import dev.zen.feature.liminal.session.LiminalControllerImpl
+import dev.zen.feature.liminal.session.LiminalRestoreInitializer
+import dev.zen.feature.liminal.session.LiminalServiceLauncher
+import dev.zen.feature.liminal.session.LiminalServiceLauncherImpl
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -19,4 +27,17 @@ abstract class LiminalModule {
 
     @Binds
     abstract fun bindAcousticProfileRepository(impl: AcousticProfileRepositoryImpl): AcousticProfileRepository
+
+    @Binds
+    abstract fun bindLiminalController(impl: LiminalControllerImpl): LiminalController
+
+    @Binds
+    abstract fun bindLiminalAlarms(impl: LiminalAlarmsImpl): LiminalAlarms
+
+    @Binds
+    abstract fun bindLiminalServiceLauncher(impl: LiminalServiceLauncherImpl): LiminalServiceLauncher
+
+    @Binds
+    @IntoSet
+    abstract fun bindLiminalRestoreInitializer(initializer: LiminalRestoreInitializer): AppInitializer
 }

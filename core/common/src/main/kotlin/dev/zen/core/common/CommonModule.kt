@@ -18,6 +18,9 @@ abstract class CommonModule {
     @Singleton
     abstract fun bindClock(impl: SystemClockImpl): Clock
 
+    @Binds
+    abstract fun bindBootCountProvider(impl: SystemBootCountProvider): BootCountProvider
+
     companion object {
         @Provides
         @IoDispatcher

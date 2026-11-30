@@ -1,0 +1,323 @@
+package dev.zen.feature.liminal.session
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import dev.zen.core.audio.BellCatalog
+import dev.zen.core.audio.BellCue
+import dev.zen.core.audio.BellPlaybackSettings
+import dev.zen.core.common.ActivePracticeType
+import dev.zen.core.common.AudioOutput
+import dev.zen.core.database.ZenDatabase
+import dev.zen.core.datastore.ActiveLiminalDataStore
+import dev.zen.core.datastore.ActiveLiminalSnapshot
+import dev.zen.core.testing.FakeActivePracticeCoordinator
+import dev.zen.core.testing.FakeBellPlayer
+import dev.zen.core.testing.FakeClock
+import dev.zen.core.testing.FakeHapticCuePlayer
+import dev.zen.feature.liminal.domain.AcousticProfile
+import dev.zen.feature.liminal.domain.LiminalConfig
+import dev.zen.feature.liminal.domain.LiminalMode
+import dev.zen.feature.liminal.domain.NightPhase
+import dev.zen.feature.liminal.domain.NightTapKind
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+
+@RunWith(AndroidJUnit4::class)
+class LiminalControllerImplTest {
+    private class FakeAlarms : LiminalAlarms {
+        data class Armed(
+            val token: String,
+            val seq: Int,
+            val atElapsed: Long,
+        )
+
+        var armed: Armed? = null
+        var cancels = 0
+
+        override fun schedule(token: String, sequenceNumber: Int, triggerAtElapsed: Long) {
+            armed = Armed(token, sequenceNumber, triggerAtElapsed)
+        }
+
+        override fun cancel() {
+            armed = null
+            cancels++
+        }
+    }
+
+    private class FakeSnapshots : ActiveLiminalDataStore {
+        val state = MutableStateFlow<ActiveLiminalSnapshot?>(null)
+        override val snapshot: Flow<ActiveLiminalSnapshot?> = state
+
+        override suspend fun get() = state.value
+
+        override suspend fun save(snapshot: ActiveLiminalSnapshot) {
+            state.value = snapshot
+        }
+
+        override suspend fun clear() {
+            state.value = null
+        }
+    }
+
+    private lateinit var db: ZenDatabase
+    private val t0 = 5_000_000L
+    private val wall0 = 1_700_000_000_000L
+    private val clock = FakeClock(initialElapsedRealtimeMs = t0, initialWallTimeMillis = wall0)
+    private val alarms = FakeAlarms()
+    private val snapshots = FakeSnapshots()
+    private val bellPlayer = FakeBellPlayer()
+    private val haptics = FakeHapticCuePlayer()
+    private val coordinator = FakeActivePracticeCoordinator()
+    private var bootCount = 7
+    private var serviceStarts = 0
+    private var serviceThrows = false
+
+    private val profile =
+        AcousticProfile(
+            id = 1L,
+            name = "Next to Pillow (Quiet)",
+            totemSoundId = BellCatalog.TOTEM_CRYSTAL_DROP,
+            whisperFloorDb = -36f,
+            cueBoostDb = 2f,
+            audioOutput = AudioOutput.MEDIA,
+        )
+
+    @Before
+    fun setUp() {
+        db =
+            Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ZenDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    private fun controller() = LiminalControllerImpl(
+        clock = clock,
+        liminalDao = db.liminalDao(),
+        snapshots = snapshots,
+        alarms = alarms,
+        bellPlayer = bellPlayer,
+        haptics = haptics,
+        coordinator = coordinator,
+        serviceLauncher = {
+            serviceStarts++
+            if (serviceThrows) throw IllegalStateException("ForegroundServiceStartNotAllowedException")
+        },
+        bootCountProvider = { bootCount },
+    )
+
+    private fun config(mode: LiminalMode = LiminalMode.PASSIVE_TLR) = LiminalConfig(mode = mode, profile = profile)
+
+    private val token: String get() = alarms.armed?.token.orEmpty()
+
+    /** Moves the clock to the armed alarm and delivers it, as `AlarmManager` would. */
+    private suspend fun LiminalControllerImpl.deliverNext(): Boolean {
+        val armed = alarms.armed ?: return false
+        clock.advanceByMillis(armed.atElapsed - clock.elapsedRealtime())
+        onAlarm(armed.token, armed.seq)
+        return true
+    }
+
+    private fun played(): List<Pair<BellCue, BellPlaybackSettings>> = bellPlayer.played
+
+    @Test
+    fun start_armsTheFirstConditioningPulsePersistsAndStartsTheService() = runTest {
+        val controller = controller()
+
+        assertThat(controller.start(config())).isEqualTo(NightStartResult.STARTED)
+
+        assertThat(alarms.armed?.atElapsed).isEqualTo(t0 + 15_000L)
+        assertThat(alarms.armed?.seq).isEqualTo(0)
+        assertThat(snapshots.state.value?.token).isEqualTo(token)
+        assertThat(snapshots.state.value?.bootCount).isEqualTo(7)
+        assertThat(snapshots.state.value?.plannedEndWallMs).isEqualTo(controller.night.value?.runtime?.endsAtElapsed?.let { wall0 + it - t0 })
+        assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.LIMINAL)
+        assertThat(serviceStarts).isEqualTo(1)
+        assertThat(played()).isEmpty()
+    }
+
+    @Test
+    fun start_isRefusedWhileASitIsRunning() = runTest {
+        coordinator.setActive(ActivePracticeType.SEQUENCE)
+
+        assertThat(controller().start(config())).isEqualTo(NightStartResult.BUSY)
+        assertThat(alarms.armed).isNull()
+        assertThat(snapshots.state.value).isNull()
+    }
+
+    @Test
+    fun simulatedNight_conditioningThenSilenceGateThenGhostChimes_thenLogsAndReleases() = runTest {
+        val controller = controller()
+        controller.start(config())
+
+        repeat(4) { controller.deliverNext() }
+        assertThat(played().map { it.first.soundId }.distinct()).containsExactly(BellCatalog.TOTEM_CRYSTAL_DROP)
+        assertThat(played().map { it.second }.distinct())
+            .containsExactly(BellPlaybackSettings(volumePct = 100f, output = AudioOutput.MEDIA, attenuationDb = -32f))
+
+        controller.deliverNext()
+        assertThat(controller.night.value?.runtime?.phase).isEqualTo(NightPhase.SILENCE_GATE)
+        assertThat(alarms.armed?.atElapsed).isEqualTo(t0 + 180_000L + 4.hours.inWholeMilliseconds + 45.minutes.inWholeMilliseconds)
+
+        while (controller.deliverNext()) Unit
+
+        val ghost = played().drop(4)
+        assertThat(ghost).hasSize(9)
+        assertThat(ghost.take(3).map { it.second.attenuationDb }).containsExactly(-34f, -32.5f, -31f).inOrder()
+        assertThat(controller.night.value?.runtime?.isFinished).isTrue()
+        assertThat(snapshots.state.value).isNull()
+        assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.NONE)
+        assertThat(alarms.cancels).isAtLeast(1)
+
+        val logged = db.liminalDao().observeSessions().first().single()
+        assertThat(logged.outcome).isEqualTo("COMPLETED")
+        assertThat(logged.mode).isEqualTo("PASSIVE_TLR")
+        assertThat(logged.profileName).isEqualTo("Next to Pillow (Quiet)")
+        assertThat(logged.totemSoundId).isEqualTo(BellCatalog.TOTEM_CRYSTAL_DROP)
+        assertThat(logged.conditioningCompleted).isTrue()
+        assertThat(logged.cuesFired).isEqualTo(9)
+        assertThat(logged.startedAt).isEqualTo(wall0)
+        val events = db.liminalDao().eventsFor(logged.id)
+        assertThat(events.map { it.kind }.count { it == "CONDITIONING_PULSE" }).isEqualTo(4)
+        assertThat(events.first().atWall).isEqualTo(wall0 + 15_000L)
+        assertThat(events.last().kind).isEqualTo("GHOST_CUE_FIRED")
+        assertThat(events.last().windowIndex).isEqualTo(2)
+        assertThat(events.last().pulseIndex).isEqualTo(2)
+    }
+
+    @Test
+    fun bookmark_ticksAndWithholdsTheRestOfTheWindow() = runTest {
+        val controller = controller()
+        controller.start(config())
+        repeat(6) { controller.deliverNext() } // 4 conditioning, lights-out, first Ghost Chime
+        assertThat(played()).hasSize(5)
+        clock.advanceByMillis(20_000L)
+
+        assertThat(controller.tap()).isEqualTo(NightTapKind.BOOKMARKED)
+
+        assertThat(haptics.calls).containsExactly("bead")
+        val runtime = requireNotNull(controller.night.value).runtime
+        assertThat(runtime.pulsesCancelled).isEqualTo(2)
+        assertThat(alarms.armed?.seq).isEqualTo(runtime.transitionSeq)
+        assertThat(alarms.armed?.atElapsed).isEqualTo(runtime.pendingCues.first().atElapsed)
+        assertThat(runtime.pendingCues.first().windowIndex).isEqualTo(1)
+    }
+
+    @Test
+    fun wbtb_wakeBowlStopsOnTheAcknowledgingTap_thenTheNodChimeAndReboundCues() = runTest {
+        val controller = controller()
+        controller.start(config(LiminalMode.WBTB_CANWILD))
+        repeat(5) { controller.deliverNext() } // conditioning + lights-out
+        controller.deliverNext() // wake bowl, attempt 1
+
+        assertThat(played().last().first.soundId).isEqualTo(BellCatalog.BOWL_SOFT)
+        assertThat(played().last().second.attenuationDb).isEqualTo(-26f)
+        assertThat(bellPlayer.isPlaying.value).isTrue()
+
+        assertThat(controller.tap()).isEqualTo(NightTapKind.WAKE_ACKNOWLEDGED)
+        assertThat(bellPlayer.isPlaying.value).isFalse()
+        assertThat(haptics.calls).containsExactly("milestone")
+        assertThat(controller.night.value?.runtime?.phase).isEqualTo(NightPhase.WBTB_BRIDGE)
+
+        controller.deliverNext()
+        assertThat(played().last().first.soundId).isEqualTo(BellCatalog.CHIME_WOOD)
+        assertThat(controller.night.value?.runtime?.phase).isEqualTo(NightPhase.REM_WINDOWS)
+        controller.deliverNext()
+        assertThat(played().last().first.soundId).isEqualTo(BellCatalog.TOTEM_CRYSTAL_DROP)
+    }
+
+    @Test
+    fun staleAndDuplicateAlarms_areIgnored() = runTest {
+        val controller = controller()
+        controller.start(config())
+        val first = requireNotNull(alarms.armed)
+        clock.advanceByMillis(first.atElapsed - clock.elapsedRealtime())
+        controller.onAlarm(first.token, first.seq)
+        val after = controller.night.value
+
+        controller.onAlarm(first.token, first.seq)
+        controller.onAlarm("someone-else", after?.runtime?.transitionSeq ?: 0)
+
+        assertThat(controller.night.value).isEqualTo(after)
+        assertThat(played()).hasSize(1)
+    }
+
+    @Test
+    fun restoreAfterProcessDeath_rearmsTheOverdueCueAndRingsItOnce() = runTest {
+        controller().start(config())
+        val armed = requireNotNull(alarms.armed)
+        clock.advanceByMillis(armed.atElapsed - clock.elapsedRealtime() + 5_000L)
+
+        val revived = controller()
+        revived.restoreIfNeeded()
+        assertThat(revived.night.value?.token).isEqualTo(armed.token)
+        assertThat(alarms.armed?.atElapsed).isEqualTo(armed.atElapsed)
+        assertThat(played()).isEmpty()
+
+        revived.onAlarm(armed.token, armed.seq)
+        revived.onAlarm(armed.token, armed.seq)
+        assertThat(played()).hasSize(1)
+    }
+
+    @Test
+    fun restoreAfterReboot_logsTheNightAsInterruptedAndReleases() = runTest {
+        controller().start(config())
+        coordinator.setActive(ActivePracticeType.LIMINAL)
+        bootCount = 8
+
+        val revived = controller()
+        revived.restoreIfNeeded()
+
+        assertThat(revived.night.value).isNull()
+        assertThat(snapshots.state.value).isNull()
+        assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.NONE)
+        val logged = db.liminalDao().observeSessions().first().single()
+        assertThat(logged.outcome).isEqualTo("INTERRUPTED")
+        assertThat(logged.endedAt).isEqualTo(wall0)
+    }
+
+    @Test
+    fun endNight_beforeTheCues_isLoggedCancelled() = runTest {
+        val controller = controller()
+        controller.start(config())
+        clock.advanceByMillis(60 * 60_000L)
+
+        controller.end()
+
+        assertThat(controller.night.value?.runtime?.isFinished).isTrue()
+        assertThat(alarms.armed).isNull()
+        val logged = db.liminalDao().observeSessions().first().single()
+        assertThat(logged.outcome).isEqualTo("CANCELLED")
+        assertThat(logged.endedAt).isEqualTo(wall0 + 60 * 60_000L)
+        assertThat(controller.tap()).isEqualTo(NightTapKind.IGNORED)
+
+        controller.dismissFinished()
+        assertThat(controller.night.value).isNull()
+        assertThat(controller.start(config())).isEqualTo(NightStartResult.STARTED)
+    }
+
+    @Test
+    fun aRefusedServiceStart_neverBreaksTheNight() = runTest {
+        serviceThrows = true
+        val controller = controller()
+
+        assertThat(controller.start(config())).isEqualTo(NightStartResult.STARTED)
+        assertThat(controller.deliverNext()).isTrue()
+        assertThat(played()).hasSize(1)
+    }
+}

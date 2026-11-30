@@ -9,6 +9,8 @@ android {
 dependencies {
     implementation(projects.core.database)
     implementation(projects.core.audio)
+    implementation(projects.core.datastore)
+    implementation(projects.core.scheduling)
 
     testImplementation(projects.core.testing)
     testImplementation(libs.room.runtime)

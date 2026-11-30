@@ -1,0 +1,44 @@
+package dev.zen.feature.liminal.session
+
+import dev.zen.feature.liminal.domain.LiminalConfig
+import dev.zen.feature.liminal.domain.NightRuntime
+import dev.zen.feature.liminal.domain.NightTapKind
+import kotlinx.coroutines.flow.StateFlow
+
+/** The running (or just-finished) night. [token] namespaces its alarms. */
+data class ActiveNight(
+    val token: String,
+    val runtime: NightRuntime,
+)
+
+enum class NightStartResult {
+    STARTED,
+
+    /** A night or a daytime sit is already active. */
+    BUSY,
+}
+
+/**
+ * App-scoped owner of the one Liminal night (plan 0002 §7). State changes run inside a short
+ * mutex (timeline step, alarm, snapshot, log); cues are launched afterwards and never awaited.
+ */
+interface LiminalController {
+    /** `null` when idle; a finished night stays until [dismissFinished] or the next [start]. */
+    val night: StateFlow<ActiveNight?>
+
+    suspend fun start(config: LiminalConfig): NightStartResult
+
+    /** Blind single tap: acknowledges a ringing WBTB wake, otherwise bookmarks. */
+    suspend fun tap(): NightTapKind
+
+    /** End Night (1.5 s hold or the notification action). */
+    suspend fun end()
+
+    /** Exact-alarm delivery. Stale or duplicate `token`/`sequenceNumber` pairs are ignored. */
+    suspend fun onAlarm(token: String, sequenceNumber: Int)
+
+    /** Rebuilds the night from `active_liminal` after process death. */
+    suspend fun restoreIfNeeded()
+
+    fun dismissFinished()
+}

@@ -6,6 +6,7 @@ import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.common.ActivePracticeCoordinator
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.ApplicationScope
+import dev.zen.core.common.BootCountProvider
 import dev.zen.core.common.Clock
 import dev.zen.core.database.dao.SessionLogDao
 import dev.zen.core.database.entity.SessionLogEntity

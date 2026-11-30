@@ -50,4 +50,17 @@
     <string name="calibration_exhausted_title">No tap up to −6 dB</string>
     <string name="calibration_exhausted_body">Raise the system volume one step and try again, or keep the loudest level.</string>
     <string name="calibration_use_loudest">Use −6 dB</string>
+
+    <!-- Night engine (L2) -->
+    <string name="night_channel_name">Liminal night</string>
+    <string name="night_channel_description">Shown while a Liminal night is running. Silent.</string>
+    <string name="night_title">Liminal night</string>
+    <string name="night_phase_conditioning">Bedtime conditioning</string>
+    <string name="night_phase_silence_gate">Silence gate</string>
+    <string name="night_phase_wake">Wake chime · tap the screen once</string>
+    <string name="night_phase_bridge">Awake bridge</string>
+    <string name="night_phase_rem_windows">Ghost Chime windows</string>
+    <string name="night_phase_finished">Night complete</string>
+    <string name="night_next_cue">%1$s · next cue %2$s</string>
+    <string name="night_action_end">End night</string>
 </resources>

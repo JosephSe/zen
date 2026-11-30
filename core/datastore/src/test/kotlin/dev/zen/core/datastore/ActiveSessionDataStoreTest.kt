@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.common.ActivePracticeType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -15,6 +16,17 @@ import org.junit.rules.TemporaryFolder
 class ActiveSessionDataStoreTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    private val emptyLiminal =
+        object : ActiveLiminalDataStore {
+            override val snapshot = flowOf<ActiveLiminalSnapshot?>(null)
+
+            override suspend fun get(): ActiveLiminalSnapshot? = null
+
+            override suspend fun save(snapshot: ActiveLiminalSnapshot) = Unit
+
+            override suspend fun clear() = Unit
+        }
 
     @Test
     fun snapshot_persistsAllFieldsIncludingBootCountAndClearsToNull() = runTest {
@@ -59,7 +71,7 @@ class ActiveSessionDataStoreTest {
                     produceFile = { file },
                 )
             val store1 = ActiveSessionDataStoreImpl(ds1)
-            val coordinator1 = ActivePracticeCoordinatorImpl(store1, backgroundScope)
+            val coordinator1 = ActivePracticeCoordinatorImpl(store1, emptyLiminal, backgroundScope)
             runCurrent()
 
             assertThat(coordinator1.activePractice.value).isEqualTo(ActivePracticeType.NONE)
@@ -94,7 +106,7 @@ class ActiveSessionDataStoreTest {
                     produceFile = { file },
                 )
             val store2 = ActiveSessionDataStoreImpl(ds2)
-            val coordinator2 = ActivePracticeCoordinatorImpl(store2, backgroundScope)
+            val coordinator2 = ActivePracticeCoordinatorImpl(store2, emptyLiminal, backgroundScope)
             runCurrent()
 
             assertThat(coordinator2.activePractice.value).isEqualTo(ActivePracticeType.SEQUENCE)

@@ -29,6 +29,10 @@ internal annotation class ZenSettingsDataStore
 @Retention(AnnotationRetention.BINARY)
 internal annotation class ActiveSessionPrefs
 
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+internal annotation class ActiveLiminalPrefs
+
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class DataStoreModule {
@@ -39,6 +43,10 @@ abstract class DataStoreModule {
     @Binds
     @Singleton
     abstract fun bindActiveSessionDataStore(impl: ActiveSessionDataStoreImpl): ActiveSessionDataStore
+
+    @Binds
+    @Singleton
+    abstract fun bindActiveLiminalDataStore(impl: ActiveLiminalDataStoreImpl): ActiveLiminalDataStore
 
     @Binds
     @Singleton
@@ -67,6 +75,19 @@ abstract class DataStoreModule {
             corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
             scope = CoroutineScope(SupervisorJob() + ioDispatcher),
             produceFile = { context.preferencesDataStoreFile("active_session") },
+        )
+
+        /** `active_liminal.preferences_pb`: excluded from backup and device transfer. */
+        @Provides
+        @Singleton
+        @ActiveLiminalPrefs
+        fun provideActiveLiminalDataStore(
+            @ApplicationContext context: Context,
+            @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+            corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+            scope = CoroutineScope(SupervisorJob() + ioDispatcher),
+            produceFile = { context.preferencesDataStoreFile("active_liminal") },
         )
     }
 }

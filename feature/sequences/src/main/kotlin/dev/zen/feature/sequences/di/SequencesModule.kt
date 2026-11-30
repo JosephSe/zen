@@ -13,7 +13,6 @@ import dev.zen.feature.sequences.data.SequenceRepositoryImpl
 import dev.zen.feature.sequences.data.SessionHistoryRepository
 import dev.zen.feature.sequences.data.SessionHistoryRepositoryImpl
 import dev.zen.feature.sequences.data.TemplateSeeder
-import dev.zen.feature.sequences.session.BootCountProvider
 import dev.zen.feature.sequences.session.SessionAlarms
 import dev.zen.feature.sequences.session.SessionAlarmsImpl
 import dev.zen.feature.sequences.session.SessionController
@@ -21,7 +20,6 @@ import dev.zen.feature.sequences.session.SessionControllerImpl
 import dev.zen.feature.sequences.session.SessionRestoreInitializer
 import dev.zen.feature.sequences.session.SessionServiceLauncher
 import dev.zen.feature.sequences.session.SessionServiceLauncherImpl
-import dev.zen.feature.sequences.session.SystemBootCountProvider
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -49,9 +47,6 @@ abstract class SequencesModule {
 
     @Binds
     abstract fun bindSessionServiceLauncher(impl: SessionServiceLauncherImpl): SessionServiceLauncher
-
-    @Binds
-    abstract fun bindBootCountProvider(impl: SystemBootCountProvider): BootCountProvider
 
     @Binds
     abstract fun bindSessionHistoryRepository(impl: SessionHistoryRepositoryImpl): SessionHistoryRepository

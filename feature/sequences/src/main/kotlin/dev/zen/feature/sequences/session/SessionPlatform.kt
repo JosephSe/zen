@@ -3,7 +3,6 @@ package dev.zen.feature.sequences.session
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.provider.Settings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.zen.core.scheduling.AlarmScheduler
 import dev.zen.core.scheduling.ExactAlarmRequest
@@ -20,11 +19,6 @@ interface SessionAlarms {
 /** Starts or attaches [SessionService]. May throw `ForegroundServiceStartNotAllowedException` from the background. */
 fun interface SessionServiceLauncher {
     fun start()
-}
-
-/** `Settings.Global.BOOT_COUNT`: elapsedRealtime values from a previous boot are meaningless. */
-fun interface BootCountProvider {
-    fun bootCount(): Int
 }
 
 @Singleton
@@ -62,14 +56,6 @@ constructor(
     override fun start() {
         context.startForegroundService(Intent(context, SessionService::class.java))
     }
-}
-
-class SystemBootCountProvider
-@Inject
-constructor(
-    @param:ApplicationContext private val context: Context,
-) : BootCountProvider {
-    override fun bootCount(): Int = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 }
 
 /** Intent extra that asks the launcher activity to open the session screen (notification deep link). */
