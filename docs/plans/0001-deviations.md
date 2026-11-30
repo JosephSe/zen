@@ -166,3 +166,35 @@ This document records unavoidable toolchain, API, and library adjustments made r
 
 8. **Real-Device Timing ADR Pending:**
    - `docs/adr/0001-session-timing.md` records the timing invariants. Its real-device findings section is still empty because no Pixel was connected during M5, so the §10 manual checklist is still to be run on hardware.
+
+
+## M6 — Polish, Accessibility & Signed Release
+
+1. **TalkBack Confirms Hold Buttons by Double-Tap-and-Hold:**
+   - `HoldToConfirmButton` exposes a semantic **long-click** action labelled with the button text. TalkBack's double-tap-and-hold runs it, and confirms at once instead of replaying the 1.5 s ramp.
+   - Plain double-tap still does nothing, so a single accidental gesture cannot skip or end a sit.
+   - The state description changes once per hold ("Hold 1.5 seconds to confirm" → "Holding"), not once per frame, so TalkBack does not chatter mid-sit. Its strings are now resources in `core/designsystem`, as are the `DurationPicker` stepper labels ("Increase minutes").
+
+2. **Live Announcements Limited to Stage Transitions:**
+   - Only the stage label ("Stage 2 · 2 of 3") is a polite live region. The countdown and the Mala count are not, because a voice reading every second or breath aloud would break the sit.
+   - The session canvas and the veil describe their gestures ("Tap anywhere or press Volume Down per breath", "Show controls", "Screen dimmed"). `ZeroPhotonVeil` gains `onTapLabel`/`onLongPressLabel`.
+   - `TimerRing` stays decorative (no progress semantics) for the same no-chatter reason. Its readout text carries the information.
+
+3. **200% Font Scale on the Session Screen:**
+   - The ring is no longer a fixed 280 dp. It takes the height left over (up to 280 dp, kept square), so the 1.5 s controls always stay on screen at 200% text on a 360×640 dp phone.
+   - Ring numerals use `BasicText` `TextAutoSize.StepBased`. They follow the user's font scale until they reach the ring's inner width, then step down rather than wrap or spill.
+   - Every other screen already scrolls.
+   - Covered by `SessionScreenAccessibilityTest`, which runs Robolectric `NATIVE` graphics for real text measurement. That test fails against the M5 layout.
+
+4. **Launcher Icon:**
+   - Pure-vector adaptive icon: an ochre ensō brush circle, open at the upper right, around a pale five-pointed Kutastha star, on Calm-Dark charcoal.
+   - It includes a `<monochrome>` layer for Android 13+ themed icons, in `mipmap-anydpi/` (no `-v26` qualifier needed at `minSdk 34`), plus `roundIcon`. This clears the `MissingApplicationIcon` lint warning.
+
+5. **Signing Falls Back to the Debug Key:**
+   - Signing reads `zen.release.*` from the git-ignored `local.properties` (documented in the root `README.md`).
+   - If those properties are missing, `assembleRelease` warns and signs with the debug key instead of producing an unsigned APK. The R8 build can then be sideloaded over a debug install without losing data.
+
+6. **No Custom R8 Rules Needed:**
+   - `assembleRelease` passes with an empty `proguard-rules.pro`. `mapping.txt` confirms the library consumer rules keep the `@Serializable` route/codec serializers (`$$serializer`, `$cachedSerializer`), Room `_Impl` and Hilt components. The file now documents why.
+   - The R8 APK installed on the Pixel and its process started cleanly (no crashes in logcat). The phone was locked, so the full multi-stage release sit from the M6 acceptance criteria is still to be run by hand, together with the §10 checklist.
+

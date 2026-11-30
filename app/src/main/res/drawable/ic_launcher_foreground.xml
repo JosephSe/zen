@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ensō brush circle (open at the upper right) holding the five-pointed Kutastha star.
+     Pure vector; everything sits inside the 66 dp adaptive-icon safe zone (r ≤ 27.4). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFC49A6C"
+        android:pathData="M70.07,34.85 A25,25 0 1,1 58.34,29.38 A3.08,3.08 0 0,1 56.36,35.21 A20.5,20.5 0 1,0 65.98,39.70 A3.17,3.17 0 0,1 70.07,34.85 Z" />
+    <path
+        android:fillColor="#FFE6E8E6"
+        android:pathData="M54.00,46.50 L55.82,51.49 L61.13,51.68 L56.95,54.96 L58.41,60.07 L54.00,57.10 L49.59,60.07 L51.05,54.96 L46.87,51.68 L52.18,51.49 Z" />
+</vector>

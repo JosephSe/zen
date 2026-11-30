@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -33,8 +36,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -132,6 +141,7 @@ fun SessionScreen(
     val readout = readoutFor(model)
     val countLabel = stringResource(R.string.session_cd_count_breath)
     val wakeLabel = stringResource(R.string.session_cd_show_controls)
+    val countHint = stringResource(R.string.session_count_hint)
 
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(
@@ -139,6 +149,7 @@ fun SessionScreen(
             Modifier
                 .fillMaxSize()
                 .testTag("session_canvas")
+                .semantics { contentDescription = if (model.acceptsCountTaps) countHint else wakeLabel }
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -166,14 +177,24 @@ fun SessionScreen(
                 outerProgress = model.sequenceProgress,
                 breathing = model.phase == SessionPhase.OPEN_PAST_HORIZON && !model.isPaused,
                 dimmed = model.isPaused,
-                modifier = Modifier.size(280.dp),
+                // Shrinks (never grows) when 200% text leaves less height, so the controls stay on screen.
+                modifier =
+                Modifier
+                    .weight(1f, fill = false)
+                    .padding(vertical = 8.dp)
+                    .widthIn(max = RING_MAX_SIZE)
+                    .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                    .testTag("session_ring"),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
+                Column(
+                    modifier = Modifier.fillMaxWidth(READOUT_WIDTH_FRACTION),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    FittedReadout(
                         text = readout.main,
                         style = if (model.phase == SessionPhase.COUNT) ZenTheme.typographyTokens.countReadout else ZenTheme.typographyTokens.timerHero,
                         color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.testTag("session_readout"),
+                        modifier = Modifier.fillMaxWidth().testTag("session_readout"),
                     )
                     readout.caption?.let {
                         Text(
@@ -208,11 +229,14 @@ fun SessionScreen(
             visible = veiled,
             onTap = { if (model.acceptsCountTaps) onCountTap() else wake() },
             onLongPress = wake,
+            onTapLabel = if (model.acceptsCountTaps) countLabel else wakeLabel,
+            onLongPressLabel = wakeLabel,
         ) { contentColor ->
-            Text(
+            FittedReadout(
                 text = readout.main,
                 style = ZenTheme.typographyTokens.timerMedium,
                 color = contentColor,
+                modifier = Modifier.fillMaxWidth(READOUT_WIDTH_FRACTION),
             )
         }
     }
@@ -234,7 +258,11 @@ private fun SessionHeader(model: SessionScreenModel) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.testTag("session_stage_label"),
+                // Polite live region: TalkBack announces each stage transition without interrupting.
+                modifier =
+                Modifier
+                    .testTag("session_stage_label")
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
     }
@@ -280,6 +308,30 @@ private fun SessionControls(
             )
         }
     }
+}
+
+private val RING_MAX_SIZE = 280.dp
+private const val READOUT_WIDTH_FRACTION = 0.74f
+
+/**
+ * Timer numerals honour the user's font scale up to the width of the ring, then step down so a
+ * 200% `h:mm:ss` never spills over the ring or wraps (plan §4.1 `tnum` + M6 font-scale pass).
+ */
+@Composable
+private fun FittedReadout(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    BasicText(
+        text = text,
+        modifier = modifier,
+        style = style.merge(TextStyle(color = color, textAlign = TextAlign.Center)),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize, stepSize = 1.sp),
+    )
 }
 
 private data class Readout(

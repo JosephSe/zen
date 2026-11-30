@@ -18,10 +18,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.zen.core.common.DurationFormatter
+import dev.zen.core.designsystem.R
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import kotlin.time.Duration
@@ -63,7 +65,8 @@ fun DurationPicker(
         ) {
             if (showHours) {
                 DurationUnitColumn(
-                    label = "Hours",
+                    label = stringResource(R.string.duration_unit_hours),
+                    spokenUnit = stringResource(R.string.duration_unit_hours_spoken),
                     value = hours,
                     onIncrement = { updateBy(1.hours) },
                     onDecrement = { updateBy((-1).hours) },
@@ -73,7 +76,8 @@ fun DurationPicker(
             }
 
             DurationUnitColumn(
-                label = "Min",
+                label = stringResource(R.string.duration_unit_min),
+                spokenUnit = stringResource(R.string.duration_unit_min_spoken),
                 value = if (showHours) minutes else (totalSeconds / 60L).toInt(),
                 onIncrement = { updateBy(1.minutes) },
                 onDecrement = { updateBy((-1).minutes) },
@@ -83,7 +87,8 @@ fun DurationPicker(
 
             if (showSeconds) {
                 DurationUnitColumn(
-                    label = "Sec",
+                    label = stringResource(R.string.duration_unit_sec),
+                    spokenUnit = stringResource(R.string.duration_unit_sec_spoken),
                     value = seconds,
                     onIncrement = { updateBy(5.seconds) },
                     onDecrement = { updateBy((-5).seconds) },
@@ -118,12 +123,15 @@ fun DurationPicker(
 @Composable
 private fun DurationUnitColumn(
     label: String,
+    spokenUnit: String,
     value: Int,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
     canIncrement: Boolean,
     canDecrement: Boolean,
 ) {
+    val increaseLabel = stringResource(R.string.duration_increase, spokenUnit)
+    val decreaseLabel = stringResource(R.string.duration_decrease, spokenUnit)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -139,7 +147,7 @@ private fun DurationUnitColumn(
             modifier =
             Modifier
                 .zenMinTouchTarget()
-                .semantics { contentDescription = "Increase $label" },
+                .semantics { contentDescription = increaseLabel },
         ) {
             Icon(
                 imageVector = Icons.Rounded.Add,
@@ -158,7 +166,7 @@ private fun DurationUnitColumn(
             modifier =
             Modifier
                 .zenMinTouchTarget()
-                .semantics { contentDescription = "Decrease $label" },
+                .semantics { contentDescription = decreaseLabel },
         ) {
             Icon(
                 imageVector = Icons.Rounded.Remove,

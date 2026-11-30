@@ -1,9 +1,15 @@
 package dev.zen.core.designsystem.component
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -100,5 +106,32 @@ class HoldToConfirmButtonTest {
         node.performTouchInput { up() }
 
         assertThat(confirmCount).isEqualTo(0)
+    }
+
+    @Test
+    fun talkBackLongClickAction_confirmsAndAnnouncesHoldHint() {
+        var confirmCount = 0
+        composeTestRule.setContent {
+            ZenTheme {
+                HoldToConfirmButton(label = "Skip stage", onConfirm = { confirmCount++ })
+            }
+        }
+
+        val node = composeTestRule.onNodeWithText("Skip stage")
+        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Hold 1.5 seconds to confirm"))
+        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        node.performSemanticsAction(SemanticsActions.OnLongClick)
+
+        assertThat(confirmCount).isEqualTo(1)
+    }
+
+    @Test
+    fun disabledButton_exposesNoLongClickAction() {
+        composeTestRule.setContent {
+            ZenTheme {
+                HoldToConfirmButton(label = "Locked", enabled = false, onConfirm = {})
+            }
+        }
+        composeTestRule.onNodeWithText("Locked").assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
     }
 }

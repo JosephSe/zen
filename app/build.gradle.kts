@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.zen.android.application)
     alias(libs.plugins.zen.android.compose)
@@ -5,8 +7,34 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+/**
+ * Release signing comes from the git-ignored `local.properties` (see README "Release Build &
+ * Signing"). Without it, `assembleRelease` still produces an installable R8 build signed with the
+ * debug key, so it can replace a debug install in place for on-device verification.
+ */
+val releaseSigning: Map<String, String>? =
+    rootProject
+        .file("local.properties")
+        .takeIf { it.isFile }
+        ?.let { file -> Properties().apply { file.inputStream().use(::load) } }
+        ?.let { props ->
+            val keys = listOf("zen.release.storeFile", "zen.release.storePassword", "zen.release.keyAlias", "zen.release.keyPassword")
+            keys.associateWith { props.getProperty(it).orEmpty() }.takeIf { values -> values.values.all { it.isNotBlank() } }
+        }
+
 android {
     namespace = "dev.zen.app"
+
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseSigning.getValue("zen.release.storeFile"))
+                storePassword = releaseSigning.getValue("zen.release.storePassword")
+                keyAlias = releaseSigning.getValue("zen.release.keyAlias")
+                keyPassword = releaseSigning.getValue("zen.release.keyPassword")
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.zen.app"
@@ -22,6 +50,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            signingConfig =
+                if (releaseSigning != null) {
+                    signingConfigs.getByName("release")
+                } else {
+                    logger.warn("Zen: zen.release.* not set in local.properties; signing release with the debug key.")
+                    signingConfigs.getByName("debug")
+                }
         }
     }
 }

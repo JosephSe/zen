@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- HoldToConfirmButton: TalkBack users confirm with double-tap-and-hold (long-click action). -->
+    <string name="hold_to_confirm_state_idle">Hold %1$s seconds to confirm</string>
+    <string name="hold_to_confirm_state_holding">Holding</string>
+    <!-- Zero-Photon veil -->
+    <string name="veil_description">Screen dimmed</string>
+    <!-- DurationPicker steppers: %1$s is the unit label, e.g. "Minutes" -->
+    <string name="duration_increase">Increase %1$s</string>
+    <string name="duration_decrease">Decrease %1$s</string>
+    <string name="duration_unit_hours">Hours</string>
+    <string name="duration_unit_min">Min</string>
+    <string name="duration_unit_sec">Sec</string>
+    <string name="duration_unit_hours_spoken">hours</string>
+    <string name="duration_unit_min_spoken">minutes</string>
+    <string name="duration_unit_sec_spoken">seconds</string>
+</resources>

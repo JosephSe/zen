@@ -47,7 +47,7 @@ class DurationPickerAndStageStripTest {
             }
         }
 
-        val incMin = composeTestRule.onNodeWithContentDescription("Increase Min")
+        val incMin = composeTestRule.onNodeWithContentDescription("Increase minutes")
         incMin.assertWidthIsAtLeast(48.dp)
         incMin.assertHeightIsAtLeast(48.dp)
         incMin.performClick()

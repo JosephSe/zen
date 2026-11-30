@@ -22,6 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import dev.zen.core.designsystem.R
 import dev.zen.core.designsystem.theme.ZenTheme
 
 @Composable
@@ -31,11 +35,14 @@ fun ZeroPhotonVeil(
     pitchBlack: Boolean = false,
     onTap: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
+    onTapLabel: String? = null,
+    onLongPressLabel: String? = null,
     content: @Composable BoxScope.(contentColor: Color) -> Unit = {},
 ) {
     val veilBackground = Color.Black
     val contentColor = ZenTheme.colors.veilContent
     val interactionSource = remember { MutableInteractionSource() }
+    val veilDescription = stringResource(R.string.veil_description)
 
     AnimatedVisibility(
         visible = visible,
@@ -49,12 +56,15 @@ fun ZeroPhotonVeil(
                 .fillMaxSize()
                 .background(veilBackground)
                 .testTag("zero_photon_veil")
+                .semantics { contentDescription = veilDescription }
                 .then(
                     if (onTap != null || onLongPress != null) {
                         Modifier.combinedClickable(
                             interactionSource = interactionSource,
                             indication = null,
+                            onClickLabel = onTapLabel,
                             onLongClick = onLongPress,
+                            onLongClickLabel = onLongPressLabel,
                             onClick = onTap ?: {},
                         )
                     } else {

@@ -29,12 +29,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import dev.zen.core.designsystem.R
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
@@ -65,8 +69,10 @@ fun HoldToConfirmButton(
     val effectiveContent =
         if (enabled) contentColor else contentColor.copy(alpha = 0.45f)
 
-    val percent = (progress.value * 100).toInt().coerceIn(0, 100)
-    val holdSecondsText = String.format(java.util.Locale.US, "%.1f", holdDurationMs / 1000f)
+    val holding = progress.value > 0f
+    val holdSecondsText = String.format(LocalConfiguration.current.locales[0], "%.1f", holdDurationMs / 1000f)
+    val idleState = stringResource(R.string.hold_to_confirm_state_idle, holdSecondsText)
+    val holdingState = stringResource(R.string.hold_to_confirm_state_holding)
 
     Box(
         modifier =
@@ -76,13 +82,16 @@ fun HoldToConfirmButton(
             .background(effectiveContainer)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
-                stateDescription =
-                    if (percent > 0) {
-                        "Holding $percent percent"
-                    } else {
-                        "Hold $holdSecondsText seconds to confirm"
+                // One state change per hold (not per frame), so TalkBack never chatters mid-sit.
+                stateDescription = if (holding) holdingState else idleState
+                if (enabled) {
+                    // TalkBack's double-tap-and-hold maps to the long-click action: an equally
+                    // deliberate gesture, so it confirms directly instead of simulating the 1.5 s ramp.
+                    onLongClick(label = label) {
+                        currentOnConfirm()
+                        true
                     }
-                if (!enabled) {
+                } else {
                     disabled()
                 }
             }
