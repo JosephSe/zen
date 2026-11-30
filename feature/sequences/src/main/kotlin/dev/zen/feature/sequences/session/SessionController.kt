@@ -1,0 +1,51 @@
+package dev.zen.feature.sequences.session
+
+import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.domain.SessionRuntime
+import dev.zen.feature.sequences.domain.TapFeedback
+import kotlinx.coroutines.flow.StateFlow
+
+/** The running (or just-finished) session. [token] is the alarm idempotency namespace for this sit. */
+data class ActiveSession(
+    val token: String,
+    val runtime: SessionRuntime,
+)
+
+enum class StartResult {
+    STARTED,
+    NOT_FOUND,
+
+    /** Another sit or a Liminal night is already active. */
+    BUSY,
+}
+
+/**
+ * App-scoped owner of the one active sadhana session (plan §6.2). Every state change runs inside
+ * a short mutex (< 50 ms: timeline step, alarm, snapshot, log); bells are launched afterwards on
+ * the application scope and are never awaited.
+ */
+interface SessionController {
+    /** `null` when idle; a finished session stays until [dismissFinished] or the next [start]. */
+    val session: StateFlow<ActiveSession?>
+
+    suspend fun start(sequenceId: SequenceId): StartResult
+
+    suspend fun pause()
+
+    suspend fun resume()
+
+    suspend fun skip()
+
+    suspend fun end()
+
+    /** Count-stage breath tap (screen tap or Volume Down). `null` when ignored. */
+    suspend fun recordCountTap(): TapFeedback?
+
+    /** Exact-alarm delivery. Stale or duplicate `token`/`sequenceNumber` pairs are ignored. */
+    suspend fun onAlarm(token: String, sequenceNumber: Int)
+
+    /** Rebuilds the session from `active_session` after process death (see plan §6.2.3). */
+    suspend fun restoreIfNeeded()
+
+    fun dismissFinished()
+}

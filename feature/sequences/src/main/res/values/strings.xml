@@ -86,4 +86,28 @@
     <string name="bell_output_alarm">alarm</string>
     <string name="bell_output_media">media</string>
     <string name="bell_chip">%1$s × %2$d</string>
+
+    <!-- Session engine (notification) -->
+    <string name="session_channel_name">Active session</string>
+    <string name="session_channel_description">Silent timer for the sit in progress, with pause and end controls</string>
+    <string name="session_untitled">Sadhana</string>
+    <string name="session_preparing">Settle in…</string>
+    <string name="session_stage_of">%1$s · %2$d of %3$d</string>
+    <string name="session_paused_left">Paused · %1$s left</string>
+    <string name="session_paused">Paused</string>
+    <string name="session_open_past_horizon">Open stillness</string>
+    <string name="session_action_pause">Pause</string>
+    <string name="session_action_resume">Resume</string>
+    <string name="session_action_end">End</string>
+    <string name="session_complete_title">Sit complete</string>
+    <string name="session_ended_title">Sit ended</string>
+    <string name="session_complete_text">%1$s · %2$s meditated</string>
+    <plurals name="session_count_progress">
+        <item quantity="one">%1$d / %2$d breath</item>
+        <item quantity="other">%1$d / %2$d breaths</item>
+    </plurals>
+    <plurals name="session_paused_count">
+        <item quantity="one">Paused · %1$d / %2$d breath</item>
+        <item quantity="other">Paused · %1$d / %2$d breaths</item>
+    </plurals>
 </resources>

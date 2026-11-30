@@ -1,0 +1,308 @@
+package dev.zen.feature.sequences.domain
+
+import kotlin.time.Duration
+
+/** Immutable snapshot of what a session plays (plan §5.3). Embedded in the runtime so restore never needs Room. */
+data class SessionPlan(
+    val sequenceId: SequenceId,
+    val sequenceName: String,
+    val stages: List<Stage>,
+    val prepDuration: Duration,
+    val startBell: Bell?,
+    val finalBell: Bell,
+) {
+    init {
+        require(stages.isNotEmpty()) { "A session needs at least one stage" }
+    }
+
+    val prepMs: Long get() = prepDuration.inWholeMilliseconds
+
+    /** Sum of known durations: Timed durations plus OpenHorizon minimums (prep excluded). */
+    val plannedMs: Long
+        get() = stages.sumOf { stage ->
+            when (val spec = stage.spec) {
+                is StageSpec.Timed -> spec.duration.inWholeMilliseconds
+                is StageSpec.OpenHorizon -> spec.minimumDuration.inWholeMilliseconds
+                is StageSpec.Count -> 0L
+            }
+        }
+
+    /** The bell that rings when stage [index] ends; the last stage always uses [finalBell]. */
+    fun endBellFor(index: Int): Bell = if (index == stages.lastIndex) finalBell else stages[index].endBell
+}
+
+fun MeditationSequence.toSessionPlan(): SessionPlan = SessionPlan(
+    sequenceId = id,
+    sequenceName = name,
+    stages = stages,
+    prepDuration = prepDuration,
+    startBell = startBell,
+    finalBell = finalBell,
+)
+
+enum class SessionOutcome {
+    COMPLETED,
+    ENDED_EARLY,
+    INTERRUPTED,
+}
+
+sealed interface RuntimeCursor {
+    data object Preparing : RuntimeCursor
+
+    data class InStage(
+        val index: Int,
+        val currentCount: Int = 0,
+        val lastCountTapElapsed: Long? = null,
+        val horizonReached: Boolean = false,
+    ) : RuntimeCursor
+
+    data object Finished : RuntimeCursor
+}
+
+data class SessionRuntime(
+    val plan: SessionPlan,
+    val cursor: RuntimeCursor,
+    val startedWall: Long,
+    /** `elapsedRealtime` when the current prep or stage started (boundary-anchored, never "alarm delivery time"). */
+    val cursorStartedElapsed: Long,
+    val pausedAtElapsed: Long? = null,
+    /** Paused ms accumulated within the current cursor phase. */
+    val cursorPausedMs: Long = 0L,
+    /** Exact meditated ms from prior stages (never includes prep, pauses or skipped remainders). */
+    val accumulatedMeditatedMs: Long = 0L,
+    val completedStages: Set<Int> = emptySet(),
+    val skippedStages: Set<Int> = emptySet(),
+    val totalBreathsCounted: Int = 0,
+    /** Monotonic counter, incremented on every transition: the alarm idempotency key. */
+    val transitionSeq: Int = 0,
+    /** Set once [cursor] is [RuntimeCursor.Finished]. */
+    val outcome: SessionOutcome? = null,
+) {
+    val isPaused: Boolean get() = pausedAtElapsed != null
+    val isFinished: Boolean get() = cursor == RuntimeCursor.Finished
+}
+
+enum class BoundaryKind {
+    PREP_END,
+    STAGE_END,
+    HORIZON,
+}
+
+/** The next exact alarm. [bell] may be `null` (a silent prep end still needs a wake-up to re-anchor). */
+data class ScheduledBoundary(
+    val atElapsed: Long,
+    val bell: Bell?,
+    val kind: BoundaryKind,
+)
+
+data class Transition(
+    val runtime: SessionRuntime,
+    val bell: Bell?,
+)
+
+enum class TapFeedback {
+    Bead,
+    Milestone,
+    StageComplete,
+}
+
+data class TapResult(
+    val runtime: SessionRuntime,
+    val feedback: TapFeedback?,
+    val bell: Bell?,
+)
+
+data class EndResult(
+    val runtime: SessionRuntime,
+    val outcome: SessionOutcome,
+    val bell: Bell?,
+)
+
+/**
+ * Pure, deterministic session state machine (plan §5.3). Zero Android imports; every function
+ * takes `nowElapsed` (`SystemClock.elapsedRealtime()`).
+ */
+object SessionTimeline {
+    fun start(plan: SessionPlan, nowElapsed: Long, nowWall: Long): Transition {
+        val base =
+            SessionRuntime(
+                plan = plan,
+                cursor = RuntimeCursor.Preparing,
+                startedWall = nowWall,
+                cursorStartedElapsed = nowElapsed,
+            )
+        return if (plan.prepMs > 0) {
+            Transition(base, bell = null)
+        } else {
+            Transition(base.enterStage(0, nowElapsed, paused = false), bell = plan.startBell)
+        }
+    }
+
+    /** Active (unpaused) ms spent in the current prep or stage. */
+    fun activeElapsedInCursor(rt: SessionRuntime, nowElapsed: Long): Long = ((rt.pausedAtElapsed ?: nowElapsed) - rt.cursorStartedElapsed - rt.cursorPausedMs).coerceAtLeast(0L)
+
+    fun meditatedMs(rt: SessionRuntime, nowElapsed: Long): Long = rt.accumulatedMeditatedMs + if (rt.cursor is RuntimeCursor.InStage) activeElapsedInCursor(rt, nowElapsed) else 0L
+
+    fun nextBoundary(rt: SessionRuntime): ScheduledBoundary? {
+        if (rt.isPaused) return null
+        val anchor = rt.cursorStartedElapsed + rt.cursorPausedMs
+        return when (val cursor = rt.cursor) {
+            RuntimeCursor.Preparing -> ScheduledBoundary(anchor + rt.plan.prepMs, rt.plan.startBell, BoundaryKind.PREP_END)
+
+            RuntimeCursor.Finished -> null
+
+            is RuntimeCursor.InStage ->
+                when (val spec = rt.plan.stages[cursor.index].spec) {
+                    is StageSpec.Timed -> ScheduledBoundary(anchor + spec.duration.inWholeMilliseconds, rt.plan.endBellFor(cursor.index), BoundaryKind.STAGE_END)
+
+                    is StageSpec.OpenHorizon ->
+                        if (cursor.horizonReached) {
+                            null
+                        } else {
+                            ScheduledBoundary(anchor + spec.minimumDuration.inWholeMilliseconds, spec.horizonBell, BoundaryKind.HORIZON)
+                        }
+
+                    is StageSpec.Count -> null
+                }
+        }
+    }
+
+    /**
+     * Steps through every boundary already due (e.g. after Doze or process death), anchoring each
+     * new phase at its exact boundary time, and returns only the latest non-null bell.
+     */
+    fun advanceDueTransitions(rt: SessionRuntime, nowElapsed: Long): Transition {
+        var current = rt
+        var bell: Bell? = null
+        while (true) {
+            val boundary = nextBoundary(current) ?: break
+            if (nowElapsed < boundary.atElapsed) break
+            current =
+                when (boundary.kind) {
+                    BoundaryKind.PREP_END -> current.enterStage(0, boundary.atElapsed, paused = false).bump()
+
+                    BoundaryKind.STAGE_END -> {
+                        val index = (current.cursor as RuntimeCursor.InStage).index
+                        val activeMs = boundary.atElapsed - current.cursorStartedElapsed - current.cursorPausedMs
+                        current.leaveStage(index, activeMs, skipped = false, atElapsed = boundary.atElapsed, paused = false)
+                    }
+
+                    BoundaryKind.HORIZON -> {
+                        val cursor = current.cursor as RuntimeCursor.InStage
+                        current.copy(cursor = cursor.copy(horizonReached = true)).bump()
+                    }
+                }
+            if (boundary.bell != null) bell = boundary.bell
+        }
+        return Transition(current, bell)
+    }
+
+    fun recordTap(rt: SessionRuntime, nowElapsed: Long): TapResult {
+        val ignored = TapResult(rt, feedback = null, bell = null)
+        val cursor = rt.cursor as? RuntimeCursor.InStage ?: return ignored
+        val spec = rt.plan.stages[cursor.index].spec as? StageSpec.Count ?: return ignored
+        if (rt.isPaused) return ignored
+        val lastTap = cursor.lastCountTapElapsed
+        if (lastTap != null && nowElapsed - lastTap < spec.minIntervalMs) return ignored
+
+        val count = cursor.currentCount + 1
+        val counted = rt.copy(totalBreathsCounted = rt.totalBreathsCounted + 1)
+        if (count < spec.targetCount) {
+            val feedback = if (spec.milestoneEvery > 0 && count % spec.milestoneEvery == 0) TapFeedback.Milestone else TapFeedback.Bead
+            return TapResult(counted.copy(cursor = cursor.copy(currentCount = count, lastCountTapElapsed = nowElapsed)), feedback, bell = null)
+        }
+        val next = counted.leaveStage(cursor.index, activeElapsedInCursor(rt, nowElapsed), skipped = false, atElapsed = nowElapsed, paused = false)
+        return TapResult(next, TapFeedback.StageComplete, rt.plan.endBellFor(cursor.index))
+    }
+
+    fun pause(rt: SessionRuntime, nowElapsed: Long): SessionRuntime = if (rt.isPaused || rt.isFinished) rt else rt.copy(pausedAtElapsed = nowElapsed)
+
+    fun resume(rt: SessionRuntime, nowElapsed: Long): SessionRuntime {
+        val pausedAt = rt.pausedAtElapsed ?: return rt
+        return rt.copy(pausedAtElapsed = null, cursorPausedMs = rt.cursorPausedMs + (nowElapsed - pausedAt).coerceAtLeast(0L))
+    }
+
+    /**
+     * Leaves the current prep or stage now. Time actually sat counts as meditated; the skipped
+     * remainder does not. An OpenHorizon stage past its horizon counts as completed. If a boundary
+     * was already due, that natural transition is the skip.
+     */
+    fun skip(rt: SessionRuntime, nowElapsed: Long): Transition {
+        if (rt.isFinished) return Transition(rt, null)
+        val due = advanceDueTransitions(rt, nowElapsed)
+        if (due.runtime.transitionSeq != rt.transitionSeq) return due
+        return when (val cursor = rt.cursor) {
+            RuntimeCursor.Preparing -> Transition(rt.enterStage(0, nowElapsed, paused = rt.isPaused).bump(), rt.plan.startBell)
+
+            RuntimeCursor.Finished -> Transition(rt, null)
+
+            is RuntimeCursor.InStage -> {
+                val spec = rt.plan.stages[cursor.index].spec
+                val completed = spec is StageSpec.OpenHorizon && cursor.horizonReached
+                val next = rt.leaveStage(cursor.index, activeElapsedInCursor(rt, nowElapsed), skipped = !completed, atElapsed = nowElapsed, paused = rt.isPaused)
+                Transition(next, rt.plan.endBellFor(cursor.index))
+            }
+        }
+    }
+
+    /**
+     * Bows out. On a final OpenHorizon stage whose minimum has passed (or is zero) this is a
+     * `COMPLETED` sit with the final bell; otherwise `ENDED_EARLY` and silent.
+     */
+    fun end(rt: SessionRuntime, nowElapsed: Long): EndResult {
+        if (rt.isFinished) return EndResult(rt, rt.outcome ?: SessionOutcome.ENDED_EARLY, bell = null)
+        val due = advanceDueTransitions(rt, nowElapsed)
+        val current = due.runtime
+        if (current.isFinished) return EndResult(current, current.outcome ?: SessionOutcome.COMPLETED, due.bell)
+
+        val cursor = current.cursor
+        val activeMs = if (cursor is RuntimeCursor.InStage) activeElapsedInCursor(current, nowElapsed) else 0L
+        val completesOpenHorizon =
+            cursor is RuntimeCursor.InStage &&
+                cursor.index == current.plan.stages.lastIndex &&
+                current.plan.stages[cursor.index].spec is StageSpec.OpenHorizon &&
+                cursor.horizonReached
+        val outcome = if (completesOpenHorizon) SessionOutcome.COMPLETED else SessionOutcome.ENDED_EARLY
+        val completed = if (completesOpenHorizon && cursor is RuntimeCursor.InStage) current.completedStages + cursor.index else current.completedStages
+        val finished =
+            current
+                .copy(
+                    cursor = RuntimeCursor.Finished,
+                    accumulatedMeditatedMs = current.accumulatedMeditatedMs + activeMs,
+                    completedStages = completed,
+                    pausedAtElapsed = null,
+                    outcome = outcome,
+                ).bump()
+        return EndResult(finished, outcome, if (completesOpenHorizon) current.plan.finalBell else null)
+    }
+
+    private fun SessionRuntime.bump(): SessionRuntime = copy(transitionSeq = transitionSeq + 1)
+
+    private fun SessionRuntime.enterStage(index: Int, atElapsed: Long, paused: Boolean): SessionRuntime {
+        val spec = plan.stages[index].spec
+        val reached = spec is StageSpec.OpenHorizon && spec.minimumDuration <= Duration.ZERO
+        return copy(
+            cursor = RuntimeCursor.InStage(index, horizonReached = reached),
+            cursorStartedElapsed = atElapsed,
+            cursorPausedMs = 0L,
+            pausedAtElapsed = if (paused) atElapsed else null,
+        )
+    }
+
+    private fun SessionRuntime.leaveStage(index: Int, activeMs: Long, skipped: Boolean, atElapsed: Long, paused: Boolean): SessionRuntime {
+        val accounted =
+            copy(
+                accumulatedMeditatedMs = accumulatedMeditatedMs + activeMs.coerceAtLeast(0L),
+                completedStages = if (skipped) completedStages else completedStages + index,
+                skippedStages = if (skipped) skippedStages + index else skippedStages,
+            )
+        val next = index + 1
+        val moved =
+            if (next > plan.stages.lastIndex) {
+                accounted.copy(cursor = RuntimeCursor.Finished, pausedAtElapsed = null, outcome = SessionOutcome.COMPLETED)
+            } else {
+                accounted.enterStage(next, atElapsed, paused)
+            }
+        return moved.bump()
+    }
+}

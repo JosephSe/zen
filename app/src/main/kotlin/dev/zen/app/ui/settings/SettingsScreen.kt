@@ -1,5 +1,6 @@
 package dev.zen.app.ui.settings
 
+import android.content.ActivityNotFoundException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -23,15 +26,18 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.app.R
 import dev.zen.core.common.AudioOutput
@@ -39,6 +45,7 @@ import dev.zen.core.common.ThemeMode
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
+import dev.zen.core.scheduling.ReliabilityFix
 import kotlin.math.roundToInt
 
 private val DimDelayOptionsSeconds = listOf(2, 5, 10, 15, 30)
@@ -50,9 +57,21 @@ fun SettingsRouteScreen(
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshReliability()
+        onPauseOrDispose { }
+    }
 
     SettingsScreen(
         uiState = uiState,
+        onFixReliability = { fix ->
+            try {
+                context.startActivity(viewModel.fixIntent(fix))
+            } catch (_: ActivityNotFoundException) {
+                // Some OEM builds lack a deep link; nothing else to do from here.
+            }
+        },
         onBack = onBack,
         onThemeSelected = viewModel::onThemeSelected,
         onAutoNightAmberChanged = viewModel::onAutoNightAmberChanged,
@@ -84,6 +103,7 @@ fun SettingsScreen(
     onShowCompletionNotificationChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onBellVolumePreview: () -> Unit = {},
+    onFixReliability: (ReliabilityFix) -> Unit = {},
 ) {
     val settings = uiState.settings
 
@@ -331,6 +351,86 @@ fun SettingsScreen(
                     onCheckedChange = onShowCompletionNotificationChanged,
                     switchTestTag = "completion_notification_switch",
                 )
+            }
+
+            uiState.reliability?.let { reliability ->
+                item(key = "divider_reliability") {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                item(key = "section_reliability") {
+                    SectionHeader(text = stringResource(R.string.settings_section_reliability))
+                }
+                item(key = "reliability_summary") {
+                    Text(
+                        text =
+                        stringResource(
+                            if (reliability.allGood) R.string.settings_reliability_all_good else R.string.settings_reliability_needs_attention,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                item(key = "reliability_exact_alarms") {
+                    ReliabilityRow(
+                        title = stringResource(R.string.settings_reliability_exact_alarms),
+                        ok = reliability.exactAlarmsAllowed,
+                        onFix = { onFixReliability(ReliabilityFix.EXACT_ALARMS) },
+                        testTag = "reliability_exact_alarms",
+                    )
+                }
+                item(key = "reliability_battery") {
+                    ReliabilityRow(
+                        title = stringResource(R.string.settings_reliability_battery),
+                        ok = reliability.ignoringBatteryOptimizations,
+                        onFix = { onFixReliability(ReliabilityFix.BATTERY_OPTIMIZATION) },
+                        testTag = "reliability_battery",
+                    )
+                }
+                item(key = "reliability_notifications") {
+                    ReliabilityRow(
+                        title = stringResource(R.string.settings_reliability_notifications),
+                        ok = reliability.notificationsEnabled,
+                        onFix = { onFixReliability(ReliabilityFix.NOTIFICATIONS) },
+                        testTag = "reliability_notifications",
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReliabilityRow(
+    title: String,
+    ok: Boolean,
+    onFix: () -> Unit,
+    testTag: String,
+) {
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .zenMinTouchTarget()
+            .testTag(testTag),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+            contentDescription = null,
+            tint = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = stringResource(if (ok) R.string.settings_reliability_ok else R.string.settings_reliability_not_ok),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!ok) {
+            TextButton(onClick = onFix, modifier = Modifier.zenMinTouchTarget()) {
+                Text(text = stringResource(R.string.settings_reliability_fix))
             }
         }
     }

@@ -73,7 +73,7 @@ class HomeAndSettingsScreenTest {
                     navController = navController,
                     featureEntries = emptySet(),
                     homeViewModelProvider = { remember { HomeViewModel(coordinator) } },
-                    settingsViewModelProvider = { remember { SettingsViewModel(settingsRepository, FakeBellPlayer()) } },
+                    settingsViewModelProvider = { remember { SettingsViewModel(settingsRepository, FakeBellPlayer(), FakeReliabilityChecker()) } },
                 )
             }
         }
@@ -99,7 +99,7 @@ class HomeAndSettingsScreenTest {
         composeTestRule.onNodeWithTag("auto_night_amber_switch").assertIsOff()
         composeTestRule.onNodeWithTag("theme_mode_NIGHT_AMBER").assertIsSelected()
 
-        val standaloneRecreatedVm = SettingsViewModel(settingsRepository, FakeBellPlayer())
+        val standaloneRecreatedVm = SettingsViewModel(settingsRepository, FakeBellPlayer(), FakeReliabilityChecker())
         assertThat(standaloneRecreatedVm.uiState.first { it.isLoaded }.settings).isEqualTo(persisted)
     }
 

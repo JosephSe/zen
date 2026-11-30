@@ -98,3 +98,39 @@ This document records unavoidable toolchain, API, and library adjustments made r
    - Bell sheet: tapping a sound chip selects it and auditions one plain strike; the *Preview bell* / *Stop preview* button rings the bell as configured (strikes, vibrate, Jyoti swell). Closing the sheet or leaving the editor stops the preview. Previewing never edits or autosaves the sequence.
    - Settings: releasing the volume slider rings one soft-bowl strike at the new volume on the chosen stream.
 
+## M4 — Shared Scheduling & Session Engine
+
+1. **`ExactAlarmRequest.operationIntent` (Explicit Broadcast Supplied by the Feature):**
+   - `0001` §6.1's request has no target, but `core/scheduling` cannot reference `feature/sequences`' `BellAlarmReceiver`.
+   - **Adjustment:** The request carries an explicit `operationIntent`; the scheduler adds `EXTRA_TOKEN` / `EXTRA_SEQUENCE_NUMBER` and wraps it in a per-namespace `FLAG_IMMUTABLE | FLAG_UPDATE_CURRENT` broadcast `PendingIntent`. The feature talks to it through a small `SessionAlarms` seam so `SessionControllerImpl` is a JVM unit.
+
+2. **`AlarmScheduler.rescheduleAll()`, `usingFallback`, and `WallClockEvents`:**
+   - `TimeChangeReceiver` lives in `core/scheduling` and calls `rescheduleAll()` (re-converting each pending monotonic trigger to wall time), then emits on `WallClockEvents` so `SessionService` rebuilds its chronometer `when`. `usingFallback` exposes when `WakeLockScheduler` is standing in for exact alarms.
+
+3. **`MissingPermission` Suppressed on `setAlarmClock`:**
+   - Lint only recognizes `SCHEDULE_EXACT_ALARM`; the plan (§6.3) uses `USE_EXACT_ALARM`, which is granted at install for alarm/timer apps on API 33+. The call is guarded by `canScheduleExactAlarms()` (else the wake-lock fallback), and the suppression is scoped to that one private function with a comment.
+
+4. **`SessionRuntime.outcome` and Skip Semantics:**
+   - `SessionRuntime` gains `outcome` (set when `Finished`) so the controller logs the right result after natural completion.
+   - **Skip:** time actually sat in the skipped stage counts as meditated, while the unplayed remainder does not. Skipping an `OpenHorizon` stage after its horizon counts as *completed*. Skipping the last stage finishes as `COMPLETED` (with `stages_skipped` recorded) and rings the final bell. A skip rings the skipped stage's end bell. If a boundary was already due, that natural transition is the skip (no double step).
+   - **End:** `end()` first catches up overdue boundaries (so an `OpenHorizon` minimum that passed while asleep still yields `COMPLETED`). Time sat before an early end is kept in `meditated_seconds`.
+
+5. **Restore Never Advances:**
+   - `restoreIfNeeded()` rebuilds the runtime and re-arms the alarm for its next boundary, even one already in the past (it fires at once), but does not step the timeline itself. The overdue `onAlarm` then advances and rings the latest bell exactly once. A restore that advanced would change `transitionSeq` and make the pending alarm look stale.
+   - `plannedEndWallMs` is set only while every remaining stage is `Timed`; once a `Count`/`OpenHorizon` stage lies ahead it is `null`, and the staleness rule becomes "12 h after the last snapshot". A `BOOT_COUNT` mismatch always logs `INTERRUPTED`.
+
+6. **Controller-Owned Pause/Resume Haptics:**
+   - `pause()` plays `milestoneTick()` (two ticks) and `resume()` plays `holdRamp()` (rising), so notification actions feel the same as the M5 buttons. Count taps play `beadTick()` / `milestoneTick()`. Stage-complete taps ring the transition bell.
+
+7. **Notification Details:**
+   - Updates re-post through `startForeground(...)`, which needs no `POST_NOTIFICATIONS` check. The completion notification checks the permission and honours `showCompletionNotification`.
+   - Actions are *Pause/Resume* and *End*. *Skip* is supported by the service (`ACTION_SKIP`) but left off the notification, because skipping is a hold-to-confirm gesture in the M5 player.
+   - The small icon is the platform `ic_lock_idle_alarm` until the M6 vector icon exists.
+   - The notification model (`SessionNotificationModel`) is pure Kotlin, so the §6.4 chronometer rules are unit-tested.
+
+8. **Starting a Sit Before the M5 Player Exists:**
+   - *Start* now asks for `POST_NOTIFICATIONS` once (the sit starts whether or not it is granted), starts the session through `SessionController`, and shows a toast. The sit runs with the screen off and is controlled from the notification until the eyes-closed session screen lands in M5.
+
+9. **Background Reliability in Settings:**
+   - `BackgroundReliabilityChecker` is an interface (`AndroidBackgroundReliabilityChecker`) so the Settings ViewModel stays JVM-testable. Settings shows exact-alarm, battery-optimization and notification status, re-checked on every resume, with a *Fix* deep link for each.
+

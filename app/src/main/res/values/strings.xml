@@ -10,7 +10,9 @@
     <string name="home_active_banner_liminal">Liminal session in progress — return</string>
     <string name="cd_open_settings">Settings</string>
     <string name="cd_navigate_back">Back</string>
-    <string name="session_coming_soon">Sequence saved. The session player arrives in the next update.</string>
+    <string name="session_started">Sit started. Pause or end it from the notification; the eyes-closed player arrives next.</string>
+    <string name="session_busy">Another practice is already running.</string>
+    <string name="session_not_found">This sequence no longer exists.</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_section_appearance">Appearance &amp; Night Hygiene</string>
@@ -37,6 +39,15 @@
     <string name="settings_vibrate_with_bell_subtitle">Pair bell strikes with a gentle tactile pulse</string>
 
     <string name="settings_section_notifications">Notifications</string>
+    <string name="settings_section_reliability">Background Reliability</string>
+    <string name="settings_reliability_all_good">Bells will ring on time with the screen off.</string>
+    <string name="settings_reliability_needs_attention">Some settings may delay or silence screen-off bells.</string>
+    <string name="settings_reliability_exact_alarms">Exact alarms</string>
+    <string name="settings_reliability_battery">Unrestricted battery use</string>
+    <string name="settings_reliability_notifications">Session notification</string>
+    <string name="settings_reliability_ok">Ready</string>
+    <string name="settings_reliability_not_ok">Needs attention</string>
+    <string name="settings_reliability_fix">Fix</string>
     <string name="settings_completion_notification_title">Show Completion Notification</string>
     <string name="settings_completion_notification_subtitle">Notify gently when a timed practice finishes</string>
 </resources>

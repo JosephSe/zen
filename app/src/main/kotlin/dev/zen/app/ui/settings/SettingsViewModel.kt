@@ -1,5 +1,6 @@
 package dev.zen.app.ui.settings
 
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -11,9 +12,14 @@ import dev.zen.core.common.ThemeMode
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.ZenSettings
 import dev.zen.core.datastore.toBellPlayback
+import dev.zen.core.scheduling.BackgroundReliability
+import dev.zen.core.scheduling.BackgroundReliabilityChecker
+import dev.zen.core.scheduling.ReliabilityFix
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -26,6 +32,8 @@ data class SettingsUiState(
     val isLoaded: Boolean = false,
     /** The selected bell stream is at volume 0. */
     val isOutputMuted: Boolean = false,
+    /** `null` until first checked (on screen resume). */
+    val reliability: BackgroundReliability? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -35,7 +43,10 @@ class SettingsViewModel
 constructor(
     private val settingsRepository: SettingsRepository,
     private val bellPlayer: BellPlayer,
+    private val reliabilityChecker: BackgroundReliabilityChecker,
 ) : ViewModel() {
+    private val reliability = MutableStateFlow<BackgroundReliability?>(null)
+
     /** Latest slider value, so the release preview never races the DataStore write. */
     private var pendingVolumePct: Float? = null
 
@@ -45,11 +56,19 @@ constructor(
                 bellPlayer.outputMuted(settings.audioOutput).map { muted ->
                     SettingsUiState(settings = settings, isLoaded = true, isOutputMuted = muted)
                 }
-            }.stateIn(
+            }.combine(reliability) { state, status -> state.copy(reliability = status) }
+            .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000L),
                 initialValue = SettingsUiState(),
             )
+
+    /** Re-reads exact-alarm, battery and notification status (call on every screen resume). */
+    fun refreshReliability() {
+        reliability.value = reliabilityChecker.check()
+    }
+
+    fun fixIntent(fix: ReliabilityFix): Intent = reliabilityChecker.fixIntent(fix)
 
     fun onThemeSelected(theme: ThemeMode) {
         viewModelScope.launch {

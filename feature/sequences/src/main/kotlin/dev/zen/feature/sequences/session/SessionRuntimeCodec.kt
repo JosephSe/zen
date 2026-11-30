@@ -1,0 +1,242 @@
+package dev.zen.feature.sequences.session
+
+import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.RuntimeCursor
+import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.domain.SessionOutcome
+import dev.zen.feature.sequences.domain.SessionPlan
+import dev.zen.feature.sequences.domain.SessionRuntime
+import dev.zen.feature.sequences.domain.Stage
+import dev.zen.feature.sequences.domain.StageId
+import dev.zen.feature.sequences.domain.StageSpec
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlin.time.Duration.Companion.milliseconds
+
+/**
+ * Versioned JSON for `active_session.preferences_pb` (`ActiveSessionSnapshot.payloadJson`). The
+ * plan is embedded so a restore after process death never depends on Room or later edits.
+ */
+object SessionRuntimeCodec {
+    private val json =
+        Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+
+    fun encode(runtime: SessionRuntime): String = json.encodeToString(RuntimeDto.serializer(), runtime.toDto())
+
+    /** `null` for a payload this build cannot read (corrupt or from an incompatible version). */
+    fun decode(payload: String): SessionRuntime? = runCatching { json.decodeFromString(RuntimeDto.serializer(), payload) }
+        .mapCatching { dto -> dto.toDomain() }
+        .getOrNull()
+
+    /** Per-stage outcomes for `session_log.stages_json`. */
+    fun encodeStageOutcomes(runtime: SessionRuntime): String = json.encodeToString(
+        StageOutcomesDto.serializer(),
+        StageOutcomesDto(
+            runtime.plan.stages.mapIndexed { index, stage ->
+                StageOutcomeDto(
+                    index = index,
+                    name = stage.name,
+                    kind = stage.spec.kind.name,
+                    outcome =
+                    when (index) {
+                        in runtime.completedStages -> "COMPLETED"
+                        in runtime.skippedStages -> "SKIPPED"
+                        else -> "NOT_REACHED"
+                    },
+                )
+            },
+        ),
+    )
+
+    private const val VERSION = 1
+
+    @Serializable
+    private data class BellDto(
+        val sound: String,
+        val strikes: Int,
+        val vibrate: Boolean,
+        val earsSealed: Boolean,
+    )
+
+    @Serializable
+    private data class StageDto(
+        val id: Long,
+        val name: String,
+        val kind: String,
+        val durationMs: Long = 0L,
+        val targetCount: Int = 0,
+        val milestoneEvery: Int = 0,
+        val minIntervalMs: Long = 0L,
+        val horizonBell: BellDto? = null,
+        val endBell: BellDto,
+    )
+
+    @Serializable
+    private data class PlanDto(
+        val sequenceId: Long,
+        val sequenceName: String,
+        val stages: List<StageDto>,
+        val prepMs: Long,
+        val startBell: BellDto?,
+        val finalBell: BellDto,
+    )
+
+    @Serializable
+    private data class RuntimeDto(
+        val version: Int = VERSION,
+        val plan: PlanDto,
+        val cursor: String,
+        val index: Int = 0,
+        val currentCount: Int = 0,
+        val lastCountTapElapsed: Long? = null,
+        val horizonReached: Boolean = false,
+        val startedWall: Long,
+        val cursorStartedElapsed: Long,
+        val pausedAtElapsed: Long? = null,
+        val cursorPausedMs: Long = 0L,
+        val accumulatedMeditatedMs: Long = 0L,
+        val completedStages: List<Int> = emptyList(),
+        val skippedStages: List<Int> = emptyList(),
+        val totalBreathsCounted: Int = 0,
+        val transitionSeq: Int = 0,
+        val outcome: String? = null,
+    )
+
+    @Serializable
+    private data class StageOutcomesDto(
+        val stages: List<StageOutcomeDto>,
+    )
+
+    @Serializable
+    private data class StageOutcomeDto(
+        val index: Int,
+        val name: String,
+        val kind: String,
+        val outcome: String,
+    )
+
+    private fun Bell.toDto() = BellDto(soundId, strikes, vibrate, earsSealed)
+
+    private fun BellDto.toDomain() = Bell(sound, strikes, vibrate, earsSealed)
+
+    private fun Stage.toDto(): StageDto = when (val spec = spec) {
+        is StageSpec.Timed -> StageDto(id.value, name, KIND_TIMED, durationMs = spec.duration.inWholeMilliseconds, endBell = endBell.toDto())
+
+        is StageSpec.Count ->
+            StageDto(
+                id.value,
+                name,
+                KIND_COUNT,
+                targetCount = spec.targetCount,
+                milestoneEvery = spec.milestoneEvery,
+                minIntervalMs = spec.minIntervalMs,
+                endBell = endBell.toDto(),
+            )
+
+        is StageSpec.OpenHorizon ->
+            StageDto(
+                id.value,
+                name,
+                KIND_OPEN,
+                durationMs = spec.minimumDuration.inWholeMilliseconds,
+                horizonBell = spec.horizonBell?.toDto(),
+                endBell = endBell.toDto(),
+            )
+    }
+
+    private fun StageDto.toDomain(): Stage {
+        val spec =
+            when (kind) {
+                KIND_TIMED -> StageSpec.Timed(durationMs.milliseconds)
+                KIND_COUNT -> StageSpec.Count(targetCount, milestoneEvery, minIntervalMs)
+                KIND_OPEN -> StageSpec.OpenHorizon(durationMs.milliseconds, horizonBell?.toDomain())
+                else -> error("Unknown stage kind $kind")
+            }
+        return Stage(StageId(id), name, spec, endBell.toDomain())
+    }
+
+    private fun SessionRuntime.toDto(): RuntimeDto {
+        val inStage = cursor as? RuntimeCursor.InStage
+        return RuntimeDto(
+            plan =
+            PlanDto(
+                sequenceId = plan.sequenceId.value,
+                sequenceName = plan.sequenceName,
+                stages = plan.stages.map { it.toDto() },
+                prepMs = plan.prepMs,
+                startBell = plan.startBell?.toDto(),
+                finalBell = plan.finalBell.toDto(),
+            ),
+            cursor =
+            when (cursor) {
+                RuntimeCursor.Preparing -> CURSOR_PREPARING
+                is RuntimeCursor.InStage -> CURSOR_IN_STAGE
+                RuntimeCursor.Finished -> CURSOR_FINISHED
+            },
+            index = inStage?.index ?: 0,
+            currentCount = inStage?.currentCount ?: 0,
+            lastCountTapElapsed = inStage?.lastCountTapElapsed,
+            horizonReached = inStage?.horizonReached ?: false,
+            startedWall = startedWall,
+            cursorStartedElapsed = cursorStartedElapsed,
+            pausedAtElapsed = pausedAtElapsed,
+            cursorPausedMs = cursorPausedMs,
+            accumulatedMeditatedMs = accumulatedMeditatedMs,
+            completedStages = completedStages.sorted(),
+            skippedStages = skippedStages.sorted(),
+            totalBreathsCounted = totalBreathsCounted,
+            transitionSeq = transitionSeq,
+            outcome = outcome?.name,
+        )
+    }
+
+    private fun RuntimeDto.toDomain(): SessionRuntime {
+        require(version == VERSION) { "Unsupported snapshot version $version" }
+        val sessionPlan =
+            SessionPlan(
+                sequenceId = SequenceId(plan.sequenceId),
+                sequenceName = plan.sequenceName,
+                stages = plan.stages.map { it.toDomain() },
+                prepDuration = plan.prepMs.milliseconds,
+                startBell = plan.startBell?.toDomain(),
+                finalBell = plan.finalBell.toDomain(),
+            )
+        val runtimeCursor =
+            when (cursor) {
+                CURSOR_PREPARING -> RuntimeCursor.Preparing
+
+                CURSOR_FINISHED -> RuntimeCursor.Finished
+
+                CURSOR_IN_STAGE -> {
+                    require(index in sessionPlan.stages.indices) { "Stage index out of range" }
+                    RuntimeCursor.InStage(index, currentCount, lastCountTapElapsed, horizonReached)
+                }
+
+                else -> error("Unknown cursor $cursor")
+            }
+        return SessionRuntime(
+            plan = sessionPlan,
+            cursor = runtimeCursor,
+            startedWall = startedWall,
+            cursorStartedElapsed = cursorStartedElapsed,
+            pausedAtElapsed = pausedAtElapsed,
+            cursorPausedMs = cursorPausedMs,
+            accumulatedMeditatedMs = accumulatedMeditatedMs,
+            completedStages = completedStages.toSet(),
+            skippedStages = skippedStages.toSet(),
+            totalBreathsCounted = totalBreathsCounted,
+            transitionSeq = transitionSeq,
+            outcome = outcome?.let { SessionOutcome.valueOf(it) },
+        )
+    }
+
+    private const val KIND_TIMED = "TIMED"
+    private const val KIND_COUNT = "COUNT"
+    private const val KIND_OPEN = "OPEN_HORIZON"
+    private const val CURSOR_PREPARING = "PREPARING"
+    private const val CURSOR_IN_STAGE = "IN_STAGE"
+    private const val CURSOR_FINISHED = "FINISHED"
+}

@@ -23,10 +23,11 @@ class SettingsViewModelTest {
 
     private val settings = FakeSettingsRepository(ZenSettings(bellVolumePct = 80f, audioOutput = AudioOutput.ALARM, vibrateWithBell = true))
     private val bellPlayer = FakeBellPlayer()
+    private val reliabilityChecker = FakeReliabilityChecker()
 
     @Test
     fun volumePreview_ringsOneSoftBowlStrikeAtTheSliderValue() = runTest(mainDispatcherRule.testDispatcher) {
-        val viewModel = SettingsViewModel(settings, bellPlayer)
+        val viewModel = SettingsViewModel(settings, bellPlayer, reliabilityChecker)
 
         viewModel.onBellVolumeChanged(12f)
         viewModel.onBellVolumePreview()
@@ -43,7 +44,7 @@ class SettingsViewModelTest {
 
     @Test
     fun mutedWarning_tracksTheSelectedStream() = runTest(mainDispatcherRule.testDispatcher) {
-        val viewModel = SettingsViewModel(settings, bellPlayer)
+        val viewModel = SettingsViewModel(settings, bellPlayer, reliabilityChecker)
         backgroundScope.launch { viewModel.uiState.collect {} }
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.isOutputMuted).isFalse()
@@ -55,5 +56,21 @@ class SettingsViewModelTest {
         viewModel.onAudioOutputChanged(AudioOutput.MEDIA)
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.isOutputMuted).isFalse()
+    }
+
+    @Test
+    fun reliability_isCheckedOnRefresh() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = SettingsViewModel(settings, bellPlayer, reliabilityChecker)
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.reliability).isNull()
+
+        reliabilityChecker.status = reliabilityChecker.status.copy(ignoringBatteryOptimizations = false)
+        viewModel.refreshReliability()
+        advanceUntilIdle()
+
+        val reliability = viewModel.uiState.value.reliability
+        assertThat(reliability?.ignoringBatteryOptimizations).isFalse()
+        assertThat(reliability?.allGood).isFalse()
     }
 }
