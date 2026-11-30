@@ -1,5 +1,6 @@
-# Gradle / Android
+# Gradle / Android / Kotlin
 .gradle/
+.kotlin/
 build/
 local.properties
 captures/
@@ -9,6 +10,12 @@ captures/
 *.aab
 *.keystore
 *.jks
+*.hprof
+
+# Tools (Python audio synthesis)
+__pycache__/
+*.py[cod]
+.venv/
 
 # IDE
 .idea/

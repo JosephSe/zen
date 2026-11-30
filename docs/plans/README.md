@@ -1,0 +1,54 @@
+# Zen Implementation Plans & AI Agent Execution Queue
+
+This directory contains the finalized, ordered engineering plans for **Zen**. An AI coding agent can build the entire application **one milestone at a time** by working straight down the checklist below.
+
+---
+
+## One-by-One Agent Protocol
+
+When asked to *"build the next milestone"* (or *"continue building Zen"*):
+
+1. **Locate the next task:** Find the **first unchecked `[ ]` milestone** in the Master Queue below. Never skip ahead.
+2. **Read the active plan:** Read the full specification file for that milestone (`0001`, `0002`, or `0003`), paying close attention to concurrency, timing, Room schema, and eyes-closed UX invariants.
+3. **Implement & test:** Write production code and tests together (pure timeline/domain logic **test-first**).
+4. **Verify before stopping:** Run `./gradlew spotlessApply testDebugUnitTest lintDebug` (plus `assembleRelease` on `M6`). Fix every failure or lint error before finishing.
+5. **Update progress & commit:** Mark the completed milestone `[x]` in this file, record any unavoidable API/library adjustments in `docs/plans/<nnnn>-deviations.md`, and create a focused Conventional Commit.
+
+---
+
+## Non-Negotiable Guardrails Across All Plans
+
+- **`minSdk = 34` (Android 14+)**, `applicationId = dev.zen.app`, strictly offline (**never add `android.permission.INTERNET`**).
+- **AGP 9.x Built-in Kotlin:** Do **not** apply legacy `org.jetbrains.kotlin.android` on Android modules when using AGP 9+; use Hilt `≥ 2.59.2` and matching KSP2. Standardize on **JUnit 4** across JVM, Robolectric, and Compose tests.
+- **No `BroadcastReceiver` ANRs:** Never await audio playback inside `goAsync()` or inside a controller `Mutex`. Transition state in `< 50 ms`, launch `BellPlayer` asynchronously in `@ApplicationScope`, and call `pendingResult.finish()` immediately.
+- **Zero-Photon & Night-Safe UX:** Active dim veil uses true `#000000` OLED black; night mode (`21:00–07:00`) uses `590 nm` deep red-amber (`B = 0`). Use `1.5 s` progressive haptic press-and-hold (`HoldToConfirmButton`) instead of confirmation popups during sessions.
+- **Backup Hygiene:** Always exclude `active_session.preferences_pb` and `active_liminal.preferences_pb` from `data_extraction_rules.xml`.
+
+---
+
+## Master Milestone Queue (`16` Milestones, Ranked `P0` → `P3`)
+
+### Phase 1 (`P0`): App Foundation & Kriya Sadhana Sequencer — [`0001-meditation-interval-timer.md`](0001-meditation-interval-timer.md)
+
+- [ ] **M0 — Repository Scaffolding & Build Logic:** Gradle wrapper, `libs.versions.toml` (`minSdk = 34` for Pixel 9 Pro XL), `build-logic` convention plugins, Spotless + Lint, empty `:app` shell (`assembleDebug` green).
+- [ ] **M1 — Core Modules & App Shell:** `core/common`, `core/designsystem` (`ZenTheme` w/ `#000000` LTPO OLED & `590 nm` Night Amber, `FeatureEntry`, `TimerRing`, `HoldToConfirmButton`), `core/datastore` (backup-isolated), `core/database` v1 (`sequences`, `stages`, `session_log`), Home Hub & Settings.
+- [ ] **M2 — Sequences Data, Templates & Editor:** Polymorphic stages (`Timed`, `Count` Zero-Look Mala, `OpenHorizon` Paravastha), stable-ID Room upsert, **Kriya Sadhana** & calm templates, List & Editor screens (ViewModel-owned 500 ms autosave buffer).
+- [ ] **M3 — Synthesized Audio & Pixel Rich Haptics:** `tools/bellsynth/bellsynth.py` + `res/raw/` bowls/gongs, `BellPlayerImpl` (`-54..0 dB` bedside whisper attenuation + `1%–100%` gain, 1 player per strike, single audio focus, muted-stream warning), `HapticCuePlayerImpl` (`PRIMITIVE_LOW_TICK` bead/milestone ticks, `PRIMITIVE_SLOW_RISE` hold ramp, `jyotiSwell`).
+- [ ] **M4 — Shared Scheduling & Session Engine:** Pure `SessionTimeline` (test-first), `core/scheduling` (`AlarmClockSchedulerImpl`, `WakeLockScheduler`, `TimeChangeReceiver`), `SessionControllerImpl`, `SessionService` (`specialUse` FGS + ringing-out tail), `BellAlarmReceiver`.
+- [ ] **M5 — Eyes-Closed Session UI, Summary & History:** Immersive `Timed` / `Count` (full-screen tap + `KEYCODE_VOLUME_DOWN`) / `OpenHorizon` UI, `#000000` OLED veil, `HoldToConfirmButton`, Summary, History, Home active banner.
+- [ ] **M6 — Polish, Accessibility & Signed Release:** TalkBack + `200%` font scaling, adaptive vector launcher icon, R8 `assembleRelease` verification, signing docs.
+
+### Phase 2 (`P1`–`P2`): Liminal OBE & REM Sleep Cueing Lab — [`0002-liminal-obe-rem.md`](0002-liminal-obe-rem.md)
+
+- [ ] **L1 — Liminal Totems, Room v2 & Pillow dB Calibration:** Synthesize `totem_theta_shimmer`, `totem_crystal_drop`, `totem_distant_bowl`; `ZenDatabase` `MIGRATION_1_2`; `:feature:liminal` scaffold & interactive `-54 dB..-6 dB` Pillow Whisper-Floor Calibration wizard.
+- [ ] **L2 — Pure `LiminalTimeline` & Overnight Ghost Chime Engine:** Test-first `LiminalTimeline` (`PASSIVE_TLR` & `WBTB_CANWILD`, 3-pulse dB micro-escalation ladders, bookmark pulse cancellation), `LiminalControllerImpl`, `LiminalService`, `LiminalAlarmReceiver`.
+- [ ] **L3 — Bedtime Totem Conditioning, 590 nm Night Screen & Morning Recall:** 3-min pre-sleep conditioning screen, `#000000` + `590 nm` Night Screen with Blind 1-Tap Phenomenon Bookmark, Morning Sweet-Spot Correlation Summary & History.
+- [ ] **L4 — Mattress Accelerometer Stillness Gate (`P2`):** `RemGate` + `MattressAccelerometerGate` (6-min pre-window low-power sampling for beside-pillow/mattress placement, toss-and-turn deferral, immediate unregister, charging safety warning) + synthetic trace unit tests.
+
+### Phase 3 (`P2`–`P3`): Kriya Pacer, Depth Dial, Fitbit Sync & Pixel Watch — [`0003-kriya-pacer-and-mastery.md`](0003-kriya-pacer-and-mastery.md)
+
+- [ ] **K1 — Organic Pranic Wave Pacer (`P2`):** Real-time PCM `AudioTrack` spinal breath glide synthesizer + haptic sync + physiological breath-slowing curve + `autoCountFromWave` option.
+- [ ] **K2 — Sadhana Depth Dial & Ascending Stage Bowls (`P2`):** `Short · Daily · Deep` non-destructive Start scaler + 4 pitched bowls (`bellsynth.py`) for ascending harmonic stage progression.
+- [ ] **K3 — Dark-Screen 2-Finger Voice Recall (`P3`):** Eyes-shut 2-finger hold offline `.m4a` voice memo recorder on the Night Screen + Morning Summary playback & disk cleanup.
+- [ ] **K4 — Sadhana ↔ Liminal Insights & Fitbit `Health Connect` REM Overlay (`P3`):** Offline correlation card pairing evening Kriya/*Paravastha* sits with early-morning OBE bookmarks + Android 14 `Health Connect` Fitbit REM stage overlay & `REM Hit Rate` window advisor.
+- [ ] **K5 — Optional Pixel Watch 1st Gen Companion (`:wear`, `P3+`):** Offline Wear OS module (`MessageClient` + `HealthServicesClient`) for live wrist HR/stillness REM gating, silent wrist Ghost Tap cues, and 1-tap wrist Bookmarks / Mala counts.
