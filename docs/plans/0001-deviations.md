@@ -42,3 +42,29 @@ This document records unavoidable toolchain, API, and library adjustments made r
 5. **Shared `@Embedded BellColumns` Omitting SQLite `DEFAULT` on `final_bell_strikes` & `bell_strikes`:**
    - `0001` §5.2 specifies `final_bell_strikes INTEGER NOT NULL DEFAULT 3` on `sequences` and `bell_strikes INTEGER NOT NULL DEFAULT 1` on `stages`, while sharing `BellColumns` across `SequenceEntity.startBell`, `SequenceEntity.finalBell`, `StageEntity.horizonBell`, and `StageEntity.bell`.
    - **Adjustment:** `@Embedded BellColumns` intentionally omits a SQLite column `DEFAULT` on `strikes` (`1.json` keeps `final_bell_strikes` and `bell_strikes` without `defaultValue`), because all Room inserts provide the explicit Kotlin `BellColumns.strikes` value (`SequenceEntity.finalBell` defaults to `BellColumns(sound = "gong_temple", strikes = 3)` in Kotlin, and `BellColumns.strikes` defaults to `1`).
+
+## M2 — Sequences Data, Templates & Editor
+
+1. **Stage Delete Button Instead of Swipe-to-Delete:**
+   - Each stage row has an explicit delete icon button, disabled when it is the only stage (sequences hold `1..50` stages). A swipe gesture conflicted with drag-to-reorder and is less discoverable at night.
+
+2. **Drag-to-Reorder via `sh.calvin.reorderable:reorderable:3.1.0`:**
+   - Compose Foundation has no built-in `LazyColumn` drag-reorder. The small, widely used `reorderable` library supplies `ReorderableItem` / `draggableHandle()`. Each row also exposes TalkBack "Move up" / "Move down" custom actions.
+   - Reordering the **sequence list** itself (`SequenceDao.updateSortOrder` exists) is not exposed in the UI yet; the list is ordered by creation (`sort_order`). Deferred until there is a real need.
+
+3. **Start Button Is a Placeholder Until M4/M5:**
+   - Editor *Start* persists the buffer immediately (even an untouched draft) and emits `pendingStart`; the list *Start* passes the ID straight through. `MainActivity` currently shows a "session player arrives in the next update" toast. The session engine/player wires into `sequencesGraph(onStartSession = …)`.
+
+4. **Bell Preview Deferred to M3; Minimal `BellCatalog` Added Early:**
+   - The Bell sheet lists sounds from a new `core/audio` `BellCatalog` (IDs + display names only, no playback) and shows a "preview arrives with the audio engine" note. M3 adds the synthesized assets and `BellPlayer`, reusing these IDs.
+
+5. **`AppInitializer` Multibinding for First-Launch Seeding:**
+   - Added `core/common` `AppInitializer` (`@IntoSet`), run by `ZenApplication` on `@ApplicationScope` with failures logged. `TemplateSeeder` inserts the four templates in one Room transaction (`SequenceDao.saveAllSequencesWithStages`) only when `templatesSeeded == false` **and** the table is empty, and always sets the flag, so templates the user deleted (or a restored backup) never trigger reseeding.
+
+6. **Undo Delete Loses `session_log` Links:**
+   - Deleting a sequence sets `session_log.sequence_id` to `NULL` (FK `ON DELETE SET NULL`, M1). Undo re-inserts the snapshot with its **original** sequence and stage IDs, but previously linked log rows stay unlinked (their denormalized name snapshot is unaffected). Acceptable for a short Undo snackbar window.
+
+7. **Editor Autosave Details (`0001` §4.4):**
+   - The editor buffer is keyed by a per-editor `uiKey` so stages keep identity before Room assigns IDs; after each save only assigned IDs are merged back, so edits typed during a slow write are never overwritten.
+   - Saves run under `NonCancellable` + a `Mutex` so a draft is never inserted twice; `onCleared` flushes edits still inside the 500 ms window on the `@ApplicationScope`.
+   - A new sequence stays an in-memory draft (nothing written) until the first edit or *Start*.

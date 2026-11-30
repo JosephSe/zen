@@ -1,0 +1,261 @@
+package dev.zen.feature.sequences.ui.editor
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.google.common.truth.Truth.assertThat
+import dev.zen.core.testing.FakeSettingsRepository
+import dev.zen.core.testing.MainDispatcherRule
+import dev.zen.feature.sequences.data.SequenceTemplates
+import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.domain.StageKind
+import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.testing.FakeSequenceRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SequenceEditorViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(StandardTestDispatcher())
+
+    private val repository = FakeSequenceRepository()
+    private val settings = FakeSettingsRepository()
+    private val store = ViewModelStore()
+
+    @After
+    fun tearDown() {
+        store.clear()
+    }
+
+    private fun createViewModel(id: Long = 0L, applicationScope: CoroutineScope): SequenceEditorViewModel {
+        val factory =
+            viewModelFactory {
+                initializer {
+                    SequenceEditorViewModel(
+                        savedStateHandle = SavedStateHandle(mapOf(SequenceEditorViewModel.ARG_SEQUENCE_ID to id)),
+                        repository = repository,
+                        settingsRepository = settings,
+                        applicationScope = applicationScope,
+                    )
+                }
+            }
+        return ViewModelProvider.create(store, factory)[SequenceEditorViewModel::class]
+    }
+
+    private fun TestScope.loadedDraft(): SequenceEditorViewModel {
+        val viewModel = createViewModel(applicationScope = backgroundScope)
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    @Test
+    fun newDraft_isNotWrittenUntilFirstEdit() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+
+        advanceTimeBy(10.seconds)
+        assertThat(repository.saved).isEmpty()
+        assertThat(viewModel.uiState.value.isUnsavedDraft).isTrue()
+        assertThat(viewModel.uiState.value.stages).hasSize(1)
+        assertThat(viewModel.uiState.value.finalBell).isEqualTo(Bell("gong_temple", strikes = 3))
+
+        viewModel.setName("Dawn")
+        advanceUntilIdle()
+
+        assertThat(repository.saved).hasSize(1)
+        assertThat(viewModel.uiState.value.isUnsavedDraft).isFalse()
+    }
+
+    @Test
+    fun autosave_waitsFor500msDebounceAndCoalescesEdits() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+
+        viewModel.setName("D")
+        advanceTimeBy(300)
+        viewModel.setName("Da")
+        advanceTimeBy(300)
+        viewModel.setName("Dawn")
+        advanceTimeBy(499)
+        runCurrent()
+        assertThat(repository.saved).isEmpty()
+
+        advanceTimeBy(2)
+        runCurrent()
+        assertThat(repository.saved.map { it.name }).containsExactly("Dawn")
+    }
+
+    @Test
+    fun editsMadeDuringSlowSave_areKeptAndSavedNext() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val gate = CompletableDeferred<Unit>()
+        repository.saveGate = gate
+
+        viewModel.setName("A")
+        advanceTimeBy(501)
+        runCurrent()
+        assertThat(repository.saved).hasSize(1)
+
+        viewModel.setName("AB")
+        viewModel.addStage()
+        gate.complete(Unit)
+        runCurrent()
+
+        val afterFirstSave = viewModel.uiState.value
+        assertThat(afterFirstSave.name).isEqualTo("AB")
+        assertThat(afterFirstSave.stages).hasSize(2)
+        assertThat(afterFirstSave.stages[0].stage.id.isNew).isFalse()
+
+        advanceUntilIdle()
+        assertThat(repository.saved.map { it.name }).containsExactly("A", "AB").inOrder()
+        assertThat(repository.saved[1].id).isEqualTo(afterFirstSave.sequenceId)
+        assertThat(repository.saved[1].stages[0].id).isEqualTo(afterFirstSave.stages[0].stage.id)
+        assertThat(repository.count()).isEqualTo(1)
+    }
+
+    @Test
+    fun stageIds_stayStableAcrossAutosaves() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        viewModel.addStage()
+        advanceUntilIdle()
+        val ids = viewModel.uiState.value.stages.map { it.stage.id }
+
+        val keys = viewModel.uiState.value.stages.map { it.uiKey }
+        viewModel.moveStage(keys[1], keys[0])
+        viewModel.setStageName(keys[0], "Hong-Sau")
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.stages.map { it.stage.id }).containsExactly(ids[1], ids[0]).inOrder()
+        assertThat(repository.sequences.single().stages.map { it.id }).containsExactly(ids[1], ids[0]).inOrder()
+        assertThat(repository.sequences.single().stages[1].name).isEqualTo("Hong-Sau")
+    }
+
+    @Test
+    fun deletingTheOnlyStage_isBlocked() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val onlyKey = viewModel.uiState.value.stages.single().uiKey
+
+        viewModel.removeStage(onlyKey)
+        assertThat(viewModel.uiState.value.stages).hasSize(1)
+        assertThat(viewModel.uiState.value.revision).isEqualTo(0L)
+
+        viewModel.addStage()
+        viewModel.removeStage(onlyKey)
+        assertThat(viewModel.uiState.value.stages.map { it.uiKey }).doesNotContain(onlyKey)
+        assertThat(viewModel.uiState.value.canDeleteStage).isFalse()
+    }
+
+    @Test
+    fun lastTimedStageBell_editsFinalBell() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        viewModel.addStage()
+        val keys = viewModel.uiState.value.stages.map { it.uiKey }
+        val gong = Bell("gong_temple", strikes = 2, vibrate = true)
+        val chime = Bell("chime_wood")
+
+        viewModel.setStageBell(keys[1], gong)
+        viewModel.setStageBell(keys[0], chime)
+
+        val state = viewModel.uiState.value
+        assertThat(state.finalBell).isEqualTo(gong)
+        assertThat(state.stages[1].stage.endBell).isNotEqualTo(gong)
+        assertThat(state.stages[0].stage.endBell).isEqualTo(chime)
+        assertThat(state.bellForStage(1)).isEqualTo(gong)
+    }
+
+    @Test
+    fun lastOpenHorizonStage_keepsItsOwnBell() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val key = viewModel.uiState.value.stages.single().uiKey
+        viewModel.setStageKind(key, StageKind.OPEN_HORIZON)
+        val whisper = Bell("bell_tingsha")
+
+        viewModel.setStageBell(key, whisper)
+
+        val state = viewModel.uiState.value
+        assertThat(state.isFinalBellStage(0)).isFalse()
+        assertThat(state.stages.single().stage.endBell).isEqualTo(whisper)
+        assertThat(state.finalBell).isNotEqualTo(whisper)
+    }
+
+    @Test
+    fun switchingKind_convertsSpec() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val key = viewModel.uiState.value.stages.single().uiKey
+
+        viewModel.setStageKind(key, StageKind.COUNT)
+
+        assertThat(viewModel.uiState.value.stages.single().stage.spec).isEqualTo(StageSpec.Count(targetCount = 24))
+    }
+
+    @Test
+    fun start_persistsUntouchedDraftAndRequestsNavigation() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+
+        viewModel.start()
+        advanceUntilIdle()
+
+        val pending = viewModel.uiState.value.pendingStart
+        assertThat(pending).isNotNull()
+        assertThat(repository.count()).isEqualTo(1)
+
+        viewModel.onStartHandled()
+        assertThat(viewModel.uiState.value.pendingStart).isNull()
+    }
+
+    @Test
+    fun existingSequence_loadsOnceAndSavesInPlace() = runTest(mainDispatcherRule.testDispatcher) {
+        val saved = repository.save(SequenceTemplates.kriyaSadhana())
+        repository.saved.clear()
+        val viewModel = createViewModel(id = saved.id.value, applicationScope = backgroundScope)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.toSequence(PersistedMeta()).stages).isEqualTo(saved.stages)
+        assertThat(repository.saved).isEmpty()
+
+        viewModel.setName("Kriya — long")
+        advanceUntilIdle()
+        assertThat(repository.saved.single().id).isEqualTo(saved.id)
+        assertThat(repository.saved.single().sortOrder).isEqualTo(saved.sortOrder)
+        assertThat(repository.count()).isEqualTo(1)
+    }
+
+    @Test
+    fun missingSequence_showsNotFoundAndIgnoresEdits() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = createViewModel(id = 99L, applicationScope = backgroundScope)
+        advanceUntilIdle()
+
+        viewModel.setName("x")
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.notFound).isTrue()
+        assertThat(repository.saved).isEmpty()
+        assertThat(viewModel.uiState.value.sequenceId).isEqualTo(SequenceId.NEW)
+    }
+
+    @Test
+    fun clearingWithPendingEdit_flushesOnApplicationScope() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        viewModel.setName("Unsaved")
+        advanceTimeBy(100)
+
+        store.clear()
+        // The flush runs on the application scope (backgroundScope here), which advanceUntilIdle skips.
+        runCurrent()
+
+        assertThat(repository.saved.map { it.name }).containsExactly("Unsaved")
+    }
+}

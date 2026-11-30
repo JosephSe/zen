@@ -1,0 +1,304 @@
+package dev.zen.feature.sequences.ui.list
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zen.core.designsystem.component.StageStrip
+import dev.zen.core.designsystem.theme.ZenDimens
+import dev.zen.core.designsystem.theme.zenMinTouchTarget
+import dev.zen.feature.sequences.R
+import dev.zen.feature.sequences.domain.SequenceId
+
+@Composable
+fun SequencesListRouteScreen(
+    viewModel: SequencesListViewModel,
+    onBack: () -> Unit,
+    onOpenSequence: (SequenceId) -> Unit,
+    onNewSequence: () -> Unit,
+    onStartSequence: (SequenceId) -> Unit,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val copySuffix = stringResource(R.string.sequences_copy_suffix)
+    SequencesListScreen(
+        uiState = uiState,
+        onBack = onBack,
+        onOpenSequence = onOpenSequence,
+        onNewSequence = onNewSequence,
+        onStartSequence = onStartSequence,
+        onDuplicate = { viewModel.duplicate(it, copySuffix) },
+        onRename = viewModel::rename,
+        onDelete = viewModel::delete,
+        onUndoDelete = viewModel::undoDelete,
+        onUndoDismissed = viewModel::onUndoDismissed,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SequencesListScreen(
+    uiState: SequencesListUiState,
+    onBack: () -> Unit,
+    onOpenSequence: (SequenceId) -> Unit,
+    onNewSequence: () -> Unit,
+    onStartSequence: (SequenceId) -> Unit,
+    onDuplicate: (SequenceId) -> Unit,
+    onRename: (SequenceId, String) -> Unit,
+    onDelete: (SequenceId) -> Unit,
+    onUndoDelete: () -> Unit,
+    onUndoDismissed: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    var renameTarget by remember { mutableStateOf<SequenceCardUi?>(null) }
+
+    val deletedName = uiState.recentlyDeletedName
+    val untitled = stringResource(R.string.sequences_untitled)
+    val deletedMessage = stringResource(R.string.sequences_deleted, deletedName?.ifBlank { untitled } ?: "")
+    val undoLabel = stringResource(R.string.sequences_undo)
+    LaunchedEffect(deletedName) {
+        if (deletedName == null) return@LaunchedEffect
+        val result =
+            snackbarHostState.showSnackbar(
+                message = deletedMessage,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Long,
+            )
+        if (result == SnackbarResult.ActionPerformed) onUndoDelete() else onUndoDismissed()
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.sequences_list_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onNewSequence,
+                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                text = { Text(stringResource(R.string.sequences_new)) },
+                modifier = Modifier.testTag("sequences_new_fab"),
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { innerPadding ->
+        if (!uiState.isLoading && uiState.cards.isEmpty()) {
+            EmptyState(modifier = Modifier.padding(innerPadding))
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                contentPadding = PaddingValues(start = ZenDimens.ScreenPadding, end = ZenDimens.ScreenPadding, top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(ZenDimens.CardSpacing),
+            ) {
+                items(uiState.cards, key = { it.id.value }) { card ->
+                    SequenceCard(
+                        card = card,
+                        onOpen = { onOpenSequence(card.id) },
+                        onStart = { onStartSequence(card.id) },
+                        onDuplicate = { onDuplicate(card.id) },
+                        onRename = { renameTarget = card },
+                        onDelete = { onDelete(card.id) },
+                    )
+                }
+            }
+        }
+    }
+
+    renameTarget?.let { target ->
+        RenameDialog(
+            initialName = target.name,
+            onConfirm = { newName ->
+                onRename(target.id, newName)
+                renameTarget = null
+            },
+            onDismiss = { renameTarget = null },
+        )
+    }
+}
+
+@Composable
+private fun SequenceCard(
+    card: SequenceCardUi,
+    onOpen: () -> Unit,
+    onStart: () -> Unit,
+    onDuplicate: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val displayName = card.name.ifBlank { stringResource(R.string.sequences_untitled) }
+    var menuOpen by remember { mutableStateOf(false) }
+    Card(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().testTag("sequence_card_${card.id.value}"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.zenMinTouchTarget()) {
+                        Icon(
+                            Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.cd_more_actions, displayName),
+                        )
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.sequences_duplicate)) },
+                            onClick = {
+                                menuOpen = false
+                                onDuplicate()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.sequences_rename)) },
+                            onClick = {
+                                menuOpen = false
+                                onRename()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.sequences_delete)) },
+                            onClick = {
+                                menuOpen = false
+                                onDelete()
+                            },
+                        )
+                    }
+                }
+            }
+            Text(
+                text =
+                stringResource(
+                    R.string.sequences_summary_line,
+                    card.summary.label(stringResource(R.string.sequences_open_suffix)),
+                    pluralStringResource(R.plurals.sequences_stage_count, card.summary.stageCount, card.summary.stageCount),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.padding(end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                StageStrip(segments = card.segments, modifier = Modifier.weight(1f))
+                FilledTonalButton(
+                    onClick = onStart,
+                    modifier = Modifier.zenMinTouchTarget().testTag("sequence_start_${card.id.value}"),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Text(stringResource(R.string.sequences_start), modifier = Modifier.padding(start = 6.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxSize().padding(ZenDimens.ScreenPadding),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(stringResource(R.string.sequences_empty_title), style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(R.string.sequences_empty_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun RenameDialog(
+    initialName: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.sequences_rename_title)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.sequences_name_label)) },
+                modifier = Modifier.testTag("rename_field"),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) {
+                Text(stringResource(R.string.sequences_rename_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.sequences_cancel)) }
+        },
+    )
+}

@@ -1,0 +1,64 @@
+package dev.zen.feature.sequences.ui.editor
+
+import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.MeditationSequence
+import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.domain.SequenceRules
+import dev.zen.feature.sequences.domain.SequenceSummary
+import dev.zen.feature.sequences.domain.Stage
+import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.domain.summarize
+import java.time.Instant
+import kotlin.time.Duration
+
+/** A stage in the editor buffer. [uiKey] is stable for the editor's lifetime, even before a [Stage.id] exists. */
+data class EditorStage(
+    val uiKey: String,
+    val stage: Stage,
+)
+
+data class SequenceEditorUiState(
+    val isLoading: Boolean = true,
+    val notFound: Boolean = false,
+    val sequenceId: SequenceId = SequenceId.NEW,
+    val name: String = "",
+    val stages: List<EditorStage> = emptyList(),
+    val prepDuration: Duration = Duration.ZERO,
+    val startBell: Bell? = null,
+    val finalBell: Bell = Bell(soundId = "gong_temple", strikes = 3),
+    /** Sound used for new stages and for turning the start bell on. */
+    val defaultStageBell: Bell = Bell(soundId = "bowl_soft"),
+    /** Incremented on every user edit; autosave persists when it is ahead of the saved revision. */
+    val revision: Long = 0L,
+    /** Set after Start persisted the sequence; the screen navigates and calls `onStartHandled()`. */
+    val pendingStart: SequenceId? = null,
+) {
+    val isEditable: Boolean get() = !isLoading && !notFound
+    val isUnsavedDraft: Boolean get() = sequenceId.isNew
+    val canAddStage: Boolean get() = stages.size < SequenceRules.MAX_STAGES
+    val canDeleteStage: Boolean get() = stages.size > SequenceRules.MIN_STAGES
+    val summary: SequenceSummary get() = summarize(stages.map { it.stage.spec })
+
+    /** Last Stage Bell Rule (plan §4.4): the last Timed/Count stage's bell chip edits [finalBell]. */
+    fun isFinalBellStage(index: Int): Boolean = index == stages.lastIndex && stages[index].stage.spec !is StageSpec.OpenHorizon
+
+    fun bellForStage(index: Int): Bell = if (isFinalBellStage(index)) finalBell else stages[index].stage.endBell
+
+    internal fun toSequence(meta: PersistedMeta): MeditationSequence = MeditationSequence(
+        id = sequenceId,
+        name = name,
+        stages = stages.map { it.stage },
+        prepDuration = prepDuration,
+        startBell = startBell,
+        finalBell = finalBell,
+        sortOrder = meta.sortOrder,
+        createdAt = meta.createdAt,
+        updatedAt = meta.createdAt,
+    )
+}
+
+/** Fields the repository owns; carried through saves but never edited in the UI. */
+internal data class PersistedMeta(
+    val sortOrder: Int = 0,
+    val createdAt: Instant = Instant.EPOCH,
+)

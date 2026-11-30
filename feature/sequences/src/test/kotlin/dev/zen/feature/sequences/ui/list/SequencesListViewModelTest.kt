@@ -1,0 +1,61 @@
+package dev.zen.feature.sequences.ui.list
+
+import com.google.common.truth.Truth.assertThat
+import dev.zen.core.testing.MainDispatcherRule
+import dev.zen.feature.sequences.data.SequenceTemplates
+import dev.zen.feature.sequences.testing.FakeSequenceRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SequencesListViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val repository = FakeSequenceRepository()
+
+    @Test
+    fun cards_showSummaryAndOneSegmentPerStage() = runTest {
+        repository.save(SequenceTemplates.kriyaSadhana())
+        val viewModel = SequencesListViewModel(repository)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        val card = viewModel.uiState.value.cards.single()
+        assertThat(card.name).isEqualTo("Kriya Sadhana")
+        assertThat(card.summary.label()).isEqualTo("~46 min + Open")
+        assertThat(card.segments).hasSize(6)
+        assertThat(card.segments.all { it.weight >= 30f }).isTrue()
+    }
+
+    @Test
+    fun deleteThenUndo_restoresSequence() = runTest {
+        val saved = repository.save(SequenceTemplates.quickCalm())
+        val viewModel = SequencesListViewModel(repository)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.delete(saved.id)
+        assertThat(viewModel.uiState.value.cards).isEmpty()
+        assertThat(viewModel.uiState.value.recentlyDeletedName).isEqualTo("Quick Calm")
+
+        viewModel.undoDelete()
+        assertThat(viewModel.uiState.value.cards.map { it.id }).containsExactly(saved.id)
+        assertThat(viewModel.uiState.value.recentlyDeletedName).isNull()
+    }
+
+    @Test
+    fun duplicateAndRename() = runTest {
+        val saved = repository.save(SequenceTemplates.classicSit())
+        val viewModel = SequencesListViewModel(repository)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.duplicate(saved.id, " (copy)")
+        viewModel.rename(saved.id, "   ")
+        viewModel.rename(saved.id, "Morning")
+
+        assertThat(viewModel.uiState.value.cards.map { it.name }).containsExactly("Morning", "Classic Sit (copy)").inOrder()
+    }
+}

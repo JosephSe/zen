@@ -8,6 +8,7 @@ android {
 
 dependencies {
     api(projects.core.common)
+    api(projects.core.datastore)
     api(libs.junit)
     api(libs.kotlinx.coroutines.test)
 }

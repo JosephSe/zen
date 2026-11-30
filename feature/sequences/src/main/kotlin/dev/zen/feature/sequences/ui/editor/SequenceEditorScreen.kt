@@ -1,0 +1,485 @@
+package dev.zen.feature.sequences.ui.editor
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zen.core.designsystem.component.StageStrip
+import dev.zen.core.designsystem.theme.ZenDimens
+import dev.zen.core.designsystem.theme.zenMinTouchTarget
+import dev.zen.feature.sequences.R
+import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.domain.SequenceRules
+import dev.zen.feature.sequences.ui.list.toCard
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
+import java.time.Instant
+
+@Composable
+fun SequenceEditorRouteScreen(
+    viewModel: SequenceEditorViewModel,
+    onBack: () -> Unit,
+    onStart: (SequenceId) -> Unit,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(uiState.pendingStart) {
+        val id = uiState.pendingStart ?: return@LaunchedEffect
+        viewModel.onStartHandled()
+        onStart(id)
+    }
+    SequenceEditorScreen(uiState = uiState, actions = viewModel, onBack = onBack)
+}
+
+/** Which bell the Bell sheet is editing. */
+private sealed interface BellTarget {
+    data class StageEnd(val uiKey: String) : BellTarget
+
+    data object Start : BellTarget
+
+    data object Final : BellTarget
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SequenceEditorScreen(
+    uiState: SequenceEditorUiState,
+    actions: SequenceEditorActions,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var specSheetKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var bellTarget by remember { mutableStateOf<BellTarget?>(null) }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(stringResource(if (uiState.isUnsavedDraft) R.string.editor_title_new else R.string.editor_title_edit))
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                    }
+                },
+                actions = {
+                    FilledTonalButton(
+                        onClick = actions::start,
+                        enabled = uiState.isEditable,
+                        modifier = Modifier.padding(end = 8.dp).zenMinTouchTarget().testTag("editor_start"),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Text(stringResource(R.string.sequences_start), modifier = Modifier.padding(start = 6.dp))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { innerPadding ->
+        when {
+            uiState.isLoading -> Box(Modifier.fillMaxSize().padding(innerPadding))
+
+            uiState.notFound ->
+                Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.editor_not_found), style = MaterialTheme.typography.bodyLarge)
+                }
+
+            else ->
+                EditorContent(
+                    uiState = uiState,
+                    actions = actions,
+                    onOpenSpec = { specSheetKey = it },
+                    onOpenBell = { bellTarget = it },
+                    modifier = Modifier.padding(innerPadding),
+                )
+        }
+    }
+
+    val specStage = uiState.stages.firstOrNull { it.uiKey == specSheetKey }
+    if (specStage != null) {
+        StageSpecSheet(
+            spec = specStage.stage.spec,
+            onKindChange = { actions.setStageKind(specStage.uiKey, it) },
+            onSpecChange = { actions.setStageSpec(specStage.uiKey, it) },
+            onDismiss = { specSheetKey = null },
+        )
+    }
+
+    when (val target = bellTarget) {
+        null -> Unit
+
+        BellTarget.Start ->
+            uiState.startBell?.let { bell ->
+                BellSheet(
+                    title = stringResource(R.string.editor_start_bell),
+                    bell = bell,
+                    onBellChange = actions::setStartBell,
+                    onDismiss = { bellTarget = null },
+                )
+            }
+
+        BellTarget.Final ->
+            BellSheet(
+                title = stringResource(R.string.bell_sheet_final_title),
+                bell = uiState.finalBell,
+                onBellChange = actions::setFinalBell,
+                onDismiss = { bellTarget = null },
+            )
+
+        is BellTarget.StageEnd -> {
+            val index = uiState.stages.indexOfFirst { it.uiKey == target.uiKey }
+            if (index >= 0) {
+                BellSheet(
+                    title =
+                    stringResource(if (uiState.isFinalBellStage(index)) R.string.bell_sheet_final_title else R.string.bell_sheet_title),
+                    bell = uiState.bellForStage(index),
+                    onBellChange = { actions.setStageBell(target.uiKey, it) },
+                    onDismiss = { bellTarget = null },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorContent(
+    uiState: SequenceEditorUiState,
+    actions: SequenceEditorActions,
+    onOpenSpec: (String) -> Unit,
+    onOpenBell: (BellTarget) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val reorderState =
+        rememberReorderableLazyListState(listState) { from, to ->
+            val fromKey = from.key as? String ?: return@rememberReorderableLazyListState
+            val toKey = to.key as? String ?: return@rememberReorderableLazyListState
+            actions.moveStage(fromKey, toKey)
+        }
+    val moveUpLabel = stringResource(R.string.action_move_up)
+    val moveDownLabel = stringResource(R.string.action_move_down)
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize().testTag("editor_list"),
+        contentPadding = PaddingValues(horizontal = ZenDimens.ScreenPadding, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "header") {
+            EditorHeader(uiState = uiState, onNameChange = actions::setName)
+        }
+        item(key = "stages_header") {
+            SectionLabel(stringResource(R.string.editor_stages_header))
+        }
+        itemsIndexed(uiState.stages, key = { _, item -> item.uiKey }) { index, editorStage ->
+            ReorderableItem(reorderState, key = editorStage.uiKey) { isDragging ->
+                val placeholder = stringResource(R.string.editor_stage_placeholder, index + 1)
+                val stageLabel = editorStage.stage.name.ifBlank { placeholder }
+                StageRow(
+                    index = index,
+                    editorStage = editorStage,
+                    placeholder = placeholder,
+                    bellLabel = bellChipLabel(uiState.bellForStage(index)),
+                    earsSealed = uiState.bellForStage(index).earsSealed,
+                    isDragging = isDragging,
+                    canDelete = uiState.canDeleteStage,
+                    dragHandle = {
+                        IconButton(
+                            onClick = {},
+                            modifier = Modifier.draggableHandle().zenMinTouchTarget(),
+                        ) {
+                            Icon(Icons.Rounded.DragHandle, contentDescription = stringResource(R.string.cd_drag_stage, stageLabel))
+                        }
+                    },
+                    onNameChange = { actions.setStageName(editorStage.uiKey, it) },
+                    onOpenSpec = { onOpenSpec(editorStage.uiKey) },
+                    onOpenBell = { onOpenBell(BellTarget.StageEnd(editorStage.uiKey)) },
+                    onDelete = { actions.removeStage(editorStage.uiKey) },
+                    modifier =
+                    Modifier.semantics {
+                        customActions =
+                            buildList {
+                                if (index > 0) {
+                                    add(
+                                        CustomAccessibilityAction(moveUpLabel) {
+                                            actions.moveStage(editorStage.uiKey, uiState.stages[index - 1].uiKey)
+                                            true
+                                        },
+                                    )
+                                }
+                                if (index < uiState.stages.lastIndex) {
+                                    add(
+                                        CustomAccessibilityAction(moveDownLabel) {
+                                            actions.moveStage(editorStage.uiKey, uiState.stages[index + 1].uiKey)
+                                            true
+                                        },
+                                    )
+                                }
+                            }
+                    },
+                )
+            }
+        }
+        item(key = "add_stage") {
+            OutlinedButton(
+                onClick = actions::addStage,
+                enabled = uiState.canAddStage,
+                modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("editor_add_stage"),
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null)
+                Text(stringResource(R.string.editor_add_stage), modifier = Modifier.padding(start = 6.dp))
+            }
+        }
+        item(key = "settings") {
+            SequenceSettingsSection(uiState = uiState, actions = actions, onOpenBell = onOpenBell)
+        }
+    }
+}
+
+@Composable
+private fun EditorHeader(
+    uiState: SequenceEditorUiState,
+    onNameChange: (String) -> Unit,
+) {
+    // Local text state: the field never waits on a StateFlow round-trip, so the cursor never jumps.
+    var name by rememberSaveable { mutableStateOf(uiState.name) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = {
+                name = it
+                onNameChange(it)
+            },
+            singleLine = true,
+            label = { Text(stringResource(R.string.sequences_name_label)) },
+            placeholder = { Text(stringResource(R.string.sequences_untitled)) },
+            modifier = Modifier.fillMaxWidth().testTag("editor_name"),
+        )
+        Text(
+            text = uiState.summary.label(stringResource(R.string.sequences_open_suffix)),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("editor_summary"),
+        )
+        StageStrip(segments = uiState.previewSegments())
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StageRow(
+    index: Int,
+    editorStage: EditorStage,
+    placeholder: String,
+    bellLabel: String,
+    earsSealed: Boolean,
+    isDragging: Boolean,
+    canDelete: Boolean,
+    dragHandle: @Composable () -> Unit,
+    onNameChange: (String) -> Unit,
+    onOpenSpec: () -> Unit,
+    onOpenBell: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var name by rememberSaveable(editorStage.uiKey) { mutableStateOf(editorStage.stage.name) }
+    Card(
+        modifier = modifier.fillMaxWidth().testTag("stage_row_$index"),
+        colors =
+        CardDefaults.cardColors(
+            containerColor =
+            if (isDragging) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isDragging) 6.dp else 0.dp),
+    ) {
+        Column(modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                dragHandle()
+                Text(
+                    text = "${index + 1}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        onNameChange(it)
+                    },
+                    singleLine = true,
+                    placeholder = { Text(placeholder) },
+                    modifier = Modifier.weight(1f).testTag("stage_name_$index"),
+                )
+                IconButton(
+                    onClick = onDelete,
+                    enabled = canDelete,
+                    modifier = Modifier.zenMinTouchTarget().testTag("stage_delete_$index"),
+                ) {
+                    Icon(
+                        Icons.Rounded.DeleteOutline,
+                        contentDescription = stringResource(R.string.cd_delete_stage, name.ifBlank { placeholder }),
+                    )
+                }
+            }
+            FlowRow(
+                modifier = Modifier.padding(start = 52.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                AssistChip(
+                    onClick = onOpenSpec,
+                    label = { Text(specChipLabel(editorStage.stage.spec)) },
+                    modifier = Modifier.testTag("spec_chip_$index"),
+                )
+                AssistChip(
+                    onClick = onOpenBell,
+                    label = { Text(bellLabel) },
+                    leadingIcon = { Icon(Icons.Rounded.NotificationsNone, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("bell_chip_$index"),
+                )
+                if (earsSealed) {
+                    Icon(
+                        Icons.Rounded.SelfImprovement,
+                        contentDescription = stringResource(R.string.cd_ears_sealed),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SequenceSettingsSection(
+    uiState: SequenceEditorUiState,
+    actions: SequenceEditorActions,
+    onOpenBell: (BellTarget) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Row(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .zenMinTouchTarget()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag("editor_settings_toggle"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.editor_settings_header), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Icon(
+                if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = stringResource(if (expanded) R.string.cd_collapse else R.string.cd_expand),
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SectionLabel(stringResource(R.string.editor_prep_label))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SequenceRules.PREP_OPTIONS.forEach { option ->
+                        FilterChip(
+                            selected = uiState.prepDuration == option,
+                            onClick = { actions.setPrepDuration(option) },
+                            label = {
+                                Text(
+                                    if (option.inWholeSeconds == 0L) {
+                                        stringResource(R.string.editor_prep_off)
+                                    } else {
+                                        stringResource(R.string.spec_refractory_value, option.inWholeSeconds.toString())
+                                    },
+                                )
+                            },
+                            modifier = Modifier.zenMinTouchTarget(),
+                        )
+                    }
+                }
+                SwitchRow(
+                    title = stringResource(R.string.editor_start_bell),
+                    checked = uiState.startBell != null,
+                    onCheckedChange = actions::setStartBellEnabled,
+                )
+                uiState.startBell?.let { bell ->
+                    AssistChip(onClick = { onOpenBell(BellTarget.Start) }, label = { Text(bellChipLabel(bell)) })
+                }
+                SectionLabel(stringResource(R.string.editor_final_bell))
+                AssistChip(
+                    onClick = { onOpenBell(BellTarget.Final) },
+                    label = { Text(bellChipLabel(uiState.finalBell)) },
+                    modifier = Modifier.testTag("final_bell_chip"),
+                )
+                Text(
+                    stringResource(R.string.editor_final_bell_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private fun SequenceEditorUiState.previewSegments() = toSequence(PersistedMeta(createdAt = Instant.EPOCH)).toCard().segments

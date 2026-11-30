@@ -1,6 +1,7 @@
 package dev.zen.app
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -15,6 +16,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.zen.app.navigation.ZenNavHost
 import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.core.designsystem.theme.ZenTheme
+import dev.zen.feature.sequences.navigation.sequencesGraph
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -49,6 +51,15 @@ class MainActivity : ComponentActivity() {
                 ZenNavHost(
                     navController = navController,
                     featureEntries = featureEntries,
+                    registerFeatureGraphs = { controller ->
+                        sequencesGraph(
+                            navController = controller,
+                            // The session screen arrives with the session engine (M4/M5).
+                            onStartSession = {
+                                Toast.makeText(this@MainActivity, R.string.session_coming_soon, Toast.LENGTH_SHORT).show()
+                            },
+                        )
+                    },
                 )
             }
         }

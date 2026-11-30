@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sequences_feature_title">Sadhana Sequences</string>
+    <string name="sequences_feature_subtitle">Timed, mala-count and open stages with gentle bells</string>
+
+    <!-- List -->
+    <string name="sequences_list_title">Sequences</string>
+    <string name="sequences_new">New sequence</string>
+    <string name="sequences_start">Start</string>
+    <string name="sequences_untitled">Untitled sequence</string>
+    <string name="sequences_open_suffix">Open</string>
+    <string name="sequences_duplicate">Duplicate</string>
+    <string name="sequences_rename">Rename</string>
+    <string name="sequences_delete">Delete</string>
+    <string name="sequences_copy_suffix">" (copy)"</string>
+    <string name="sequences_deleted">Deleted “%1$s”</string>
+    <string name="sequences_undo">Undo</string>
+    <string name="sequences_rename_title">Rename sequence</string>
+    <string name="sequences_rename_confirm">Save</string>
+    <string name="sequences_cancel">Cancel</string>
+    <string name="sequences_name_label">Name</string>
+    <string name="sequences_empty_title">No sequences yet</string>
+    <string name="sequences_empty_body">Create a sequence of timed, counted or open stages. A bell marks each transition.</string>
+    <string name="sequences_summary_line">%1$s · %2$s</string>
+    <plurals name="sequences_stage_count">
+        <item quantity="one">%d stage</item>
+        <item quantity="other">%d stages</item>
+    </plurals>
+    <string name="cd_more_actions">More actions for %1$s</string>
+    <string name="cd_back">Back</string>
+
+    <!-- Editor -->
+    <string name="editor_title_new">New sequence</string>
+    <string name="editor_title_edit">Edit sequence</string>
+    <string name="editor_not_found">This sequence no longer exists.</string>
+    <string name="editor_stages_header">Stages</string>
+    <string name="editor_add_stage">Add stage</string>
+    <string name="editor_stage_placeholder">Stage %1$d</string>
+    <string name="editor_settings_header">Sequence settings</string>
+    <string name="editor_prep_label">Preparation countdown</string>
+    <string name="editor_prep_off">Off</string>
+    <string name="editor_start_bell">Start bell</string>
+    <string name="editor_final_bell">Final bell</string>
+    <string name="editor_final_bell_hint">Rings when the last stage ends</string>
+    <string name="cd_drag_stage">Reorder %1$s</string>
+    <string name="cd_delete_stage">Delete %1$s</string>
+    <string name="cd_ears_sealed">Jyoti-safe haptic swell</string>
+    <string name="cd_expand">Expand</string>
+    <string name="cd_collapse">Collapse</string>
+    <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
+
+    <!-- Spec chip / sheet -->
+    <string name="spec_open_chip">%1$s + Open</string>
+    <plurals name="spec_count_chip">
+        <item quantity="one">%d breath</item>
+        <item quantity="other">%d breaths</item>
+    </plurals>
+    <string name="spec_kind_timed">Timed</string>
+    <string name="spec_kind_count">Count (Mala)</string>
+    <string name="spec_kind_open">Open (Paravastha)</string>
+    <string name="spec_count_target">Target count</string>
+    <string name="spec_count_milestone">Milestone tick every</string>
+    <string name="spec_count_milestone_off">Off</string>
+    <string name="spec_count_refractory">Ignore taps closer than</string>
+    <string name="spec_refractory_value">%1$s s</string>
+    <string name="spec_open_minimum">Minimum sit</string>
+    <string name="spec_open_whisper">Horizon whisper bell</string>
+    <string name="spec_open_whisper_hint">Rings softly once the minimum is reached, then counts up until you bow out</string>
+    <string name="spec_count_hint">Tap anywhere on the dark screen or press Volume Down once per breath</string>
+    <string name="cd_decrease">Decrease %1$s</string>
+    <string name="cd_increase">Increase %1$s</string>
+    <string name="sheet_done">Done</string>
+
+    <!-- Bell sheet -->
+    <string name="bell_sheet_title">Bell</string>
+    <string name="bell_sheet_final_title">Final bell</string>
+    <string name="bell_sound">Sound</string>
+    <string name="bell_strikes">Strikes</string>
+    <string name="bell_vibrate">Vibrate with bell</string>
+    <string name="bell_ears_sealed">Jyoti-safe haptic swell</string>
+    <string name="bell_ears_sealed_hint">Feel the transition through your lap or cushion with ears closed</string>
+    <string name="bell_preview_pending">Sound preview arrives with the audio engine.</string>
+    <string name="bell_chip">%1$s × %2$d</string>
+</resources>

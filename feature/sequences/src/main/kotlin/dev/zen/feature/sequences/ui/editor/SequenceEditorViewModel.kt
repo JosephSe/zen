@@ -1,0 +1,262 @@
+package dev.zen.feature.sequences.ui.editor
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.zen.core.common.ApplicationScope
+import dev.zen.core.datastore.SettingsRepository
+import dev.zen.feature.sequences.data.SequenceRepository
+import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.domain.SequenceRules
+import dev.zen.feature.sequences.domain.Stage
+import dev.zen.feature.sequences.domain.StageId
+import dev.zen.feature.sequences.domain.StageKind
+import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.domain.convertTo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import kotlin.time.Duration
+
+/**
+ * Owns the editor buffer (plan §4.4).
+ *
+ * The sequence is read from Room **once**; afterwards the buffer is the source of truth and is
+ * written out with a 500 ms debounce. Room updates are never collected back into the buffer, so
+ * text cursors, focus and drags are never disturbed. A new sequence stays an in-memory draft
+ * until the first edit or Start.
+ */
+@OptIn(FlowPreview::class)
+@HiltViewModel
+class SequenceEditorViewModel
+@Inject
+constructor(
+    savedStateHandle: SavedStateHandle,
+    private val repository: SequenceRepository,
+    private val settingsRepository: SettingsRepository,
+    @param:ApplicationScope private val applicationScope: CoroutineScope,
+) : ViewModel(),
+    SequenceEditorActions {
+    private val requestedId = SequenceId(savedStateHandle.get<Long>(ARG_SEQUENCE_ID) ?: 0L)
+
+    private val _uiState = MutableStateFlow(SequenceEditorUiState())
+    val uiState: StateFlow<SequenceEditorUiState> = _uiState.asStateFlow()
+
+    private val saveMutex = Mutex()
+
+    @Volatile private var savedRevision = 0L
+    private var meta = PersistedMeta()
+    private var nextKey = 0L
+
+    init {
+        viewModelScope.launch {
+            load()
+            _uiState
+                .map { it.revision }
+                .distinctUntilChanged()
+                .filter { it > 0L }
+                .debounce(AUTOSAVE_DEBOUNCE_MS)
+                .collect { persist() }
+        }
+    }
+
+    override fun setName(name: String) = edit { it.copy(name = name) }
+
+    override fun addStage() = edit { state ->
+        if (!state.canAddStage) return@edit state
+        val stage =
+            Stage(
+                id = StageId.NEW,
+                name = "",
+                spec = StageSpec.Timed(SequenceRules.DEFAULT_STAGE_DURATION),
+                endBell = state.defaultStageBell,
+            )
+        state.copy(stages = state.stages + EditorStage(newKey(), stage))
+    }
+
+    /** Blocked when only one stage remains (a sequence always has 1..50 stages). */
+    override fun removeStage(uiKey: String) = edit { state ->
+        if (!state.canDeleteStage) return@edit state
+        state.copy(stages = state.stages.filterNot { it.uiKey == uiKey })
+    }
+
+    override fun moveStage(fromKey: String, toKey: String) = edit { state ->
+        val from = state.stages.indexOfFirst { it.uiKey == fromKey }
+        val to = state.stages.indexOfFirst { it.uiKey == toKey }
+        if (from < 0 || to < 0 || from == to) return@edit state
+        val reordered = state.stages.toMutableList().apply { add(to, removeAt(from)) }
+        state.copy(stages = reordered)
+    }
+
+    override fun setStageName(uiKey: String, name: String) = editStage(uiKey) { it.copy(name = name) }
+
+    override fun setStageSpec(uiKey: String, spec: StageSpec) = editStage(uiKey) { it.copy(spec = spec) }
+
+    override fun setStageKind(uiKey: String, kind: StageKind) = editStage(uiKey) { it.copy(spec = it.spec.convertTo(kind)) }
+
+    /** Applies the Last Stage Bell Rule: the last Timed/Count stage edits the sequence final bell. */
+    override fun setStageBell(uiKey: String, bell: Bell) = edit { state ->
+        val index = state.stages.indexOfFirst { it.uiKey == uiKey }
+        when {
+            index < 0 -> state
+
+            state.isFinalBellStage(index) -> state.copy(finalBell = bell)
+
+            else ->
+                state.copy(
+                    stages =
+                    state.stages.toMutableList().apply {
+                        set(index, this[index].copy(stage = this[index].stage.copy(endBell = bell)))
+                    },
+                )
+        }
+    }
+
+    override fun setPrepDuration(duration: Duration) = edit { it.copy(prepDuration = duration) }
+
+    override fun setStartBellEnabled(enabled: Boolean) = edit { state ->
+        when {
+            enabled && state.startBell == null -> state.copy(startBell = state.defaultStageBell)
+            !enabled -> state.copy(startBell = null)
+            else -> state
+        }
+    }
+
+    override fun setStartBell(bell: Bell) = edit { it.copy(startBell = bell) }
+
+    override fun setFinalBell(bell: Bell) = edit { it.copy(finalBell = bell) }
+
+    /** Persists immediately (even an untouched draft) and then requests navigation to the session. */
+    override fun start() {
+        viewModelScope.launch {
+            val id = persist(force = true) ?: return@launch
+            _uiState.update { it.copy(pendingStart = id) }
+        }
+    }
+
+    fun onStartHandled() {
+        _uiState.update { it.copy(pendingStart = null) }
+    }
+
+    override fun onCleared() {
+        // viewModelScope is already cancelled here; flush any edit still inside the debounce window.
+        if (_uiState.value.revision > savedRevision) {
+            applicationScope.launch { persist() }
+        }
+    }
+
+    private suspend fun load() {
+        val settings = settingsRepository.settings.first()
+        val defaultStageBell = Bell(soundId = settings.defaultStageBell)
+        if (requestedId.isNew) {
+            val firstStage =
+                Stage(
+                    id = StageId.NEW,
+                    name = "",
+                    spec = StageSpec.Timed(SequenceRules.DEFAULT_STAGE_DURATION),
+                    endBell = defaultStageBell,
+                )
+            _uiState.value =
+                SequenceEditorUiState(
+                    isLoading = false,
+                    stages = listOf(EditorStage(newKey(), firstStage)),
+                    finalBell = Bell(soundId = settings.defaultFinalBell, strikes = 3),
+                    defaultStageBell = defaultStageBell,
+                )
+            return
+        }
+        val sequence = repository.getSequence(requestedId)
+        if (sequence == null) {
+            _uiState.value = SequenceEditorUiState(isLoading = false, notFound = true)
+            return
+        }
+        meta = PersistedMeta(sortOrder = sequence.sortOrder, createdAt = sequence.createdAt)
+        _uiState.value =
+            SequenceEditorUiState(
+                isLoading = false,
+                sequenceId = sequence.id,
+                name = sequence.name,
+                stages = sequence.stages.map { EditorStage(newKey(), it) },
+                prepDuration = sequence.prepDuration,
+                startBell = sequence.startBell,
+                finalBell = sequence.finalBell,
+                defaultStageBell = defaultStageBell,
+            )
+    }
+
+    /**
+     * Writes the buffer if it changed since the last save. Runs non-cancellably so a save that
+     * reached Room is always recorded (otherwise a flush could insert a new draft twice).
+     * Only IDs flow back into the buffer; concurrent edits are preserved.
+     */
+    private suspend fun persist(force: Boolean = false): SequenceId? = withContext(NonCancellable) {
+        saveMutex.withLock {
+            val snapshot = _uiState.value
+            if (!snapshot.isEditable) return@withLock null
+            val upToDate = snapshot.revision == savedRevision && !snapshot.sequenceId.isNew
+            if (upToDate || (!force && snapshot.revision == savedRevision)) {
+                return@withLock snapshot.sequenceId.takeUnless { it.isNew }
+            }
+            val saved = repository.save(snapshot.toSequence(meta))
+            meta = PersistedMeta(sortOrder = saved.sortOrder, createdAt = saved.createdAt)
+            savedRevision = snapshot.revision
+            val assignedIds = snapshot.stages.map { it.uiKey }.zip(saved.stages.map { it.id }).toMap()
+            _uiState.update { current ->
+                current.copy(
+                    sequenceId = saved.id,
+                    stages =
+                    current.stages.map { editorStage ->
+                        val assigned = assignedIds[editorStage.uiKey]
+                        if (editorStage.stage.id.isNew && assigned != null) {
+                            editorStage.copy(stage = editorStage.stage.copy(id = assigned))
+                        } else {
+                            editorStage
+                        }
+                    },
+                )
+            }
+            saved.id
+        }
+    }
+
+    private fun edit(transform: (SequenceEditorUiState) -> SequenceEditorUiState) {
+        _uiState.update { state ->
+            if (!state.isEditable) return@update state
+            val next = transform(state)
+            if (next == state) state else next.copy(revision = state.revision + 1)
+        }
+    }
+
+    private fun editStage(uiKey: String, transform: (Stage) -> Stage) = edit { state ->
+        state.copy(
+            stages =
+            state.stages.map { editorStage ->
+                if (editorStage.uiKey == uiKey) editorStage.copy(stage = transform(editorStage.stage)) else editorStage
+            },
+        )
+    }
+
+    private fun newKey(): String = "stage-${nextKey++}"
+
+    companion object {
+        /** Matches the property name of `SequenceEditorRoute.sequenceId`. */
+        const val ARG_SEQUENCE_ID = "sequenceId"
+        const val AUTOSAVE_DEBOUNCE_MS = 500L
+    }
+}

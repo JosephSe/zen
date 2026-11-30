@@ -85,6 +85,17 @@ interface SequenceDao {
         return seqId
     }
 
+    /** Saves several sequences atomically (used for first-launch template seeding). */
+    @Transaction
+    suspend fun saveAllSequencesWithStages(sequences: List<SequenceWithStages>): List<Long> = sequences.map { item -> saveSequenceWithStages(item.sequence, item.stages) }
+
+    @Query("UPDATE sequences SET name = :name, updated_at = :updatedAt WHERE id = :id")
+    suspend fun renameSequence(
+        id: Long,
+        name: String,
+        updatedAt: Long,
+    )
+
     @Query("DELETE FROM sequences WHERE id = :id")
     suspend fun deleteSequenceById(id: Long)
 

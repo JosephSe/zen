@@ -1,0 +1,89 @@
+package dev.zen.feature.sequences.domain
+
+import java.time.Instant
+import kotlin.time.Duration
+
+@JvmInline
+value class SequenceId(val value: Long) {
+    val isNew: Boolean get() = value == 0L
+
+    companion object {
+        val NEW = SequenceId(0L)
+    }
+}
+
+@JvmInline
+value class StageId(val value: Long) {
+    val isNew: Boolean get() = value == 0L
+
+    companion object {
+        val NEW = StageId(0L)
+    }
+}
+
+data class Bell(
+    /** Key in `BellCatalog`, e.g. `bowl_soft`. */
+    val soundId: String,
+    /** 1..3 overlapping strikes. */
+    val strikes: Int = 1,
+    val vibrate: Boolean = false,
+    /** Jyoti-safe 2 s haptic swell before/with the bell, for practice with ears sealed. */
+    val earsSealed: Boolean = false,
+)
+
+enum class StageKind {
+    TIMED,
+    COUNT,
+    OPEN_HORIZON,
+}
+
+sealed interface StageSpec {
+    val kind: StageKind
+
+    data class Timed(val duration: Duration) : StageSpec {
+        override val kind: StageKind get() = StageKind.TIMED
+    }
+
+    /** "Zero-Look Mala": advances on the Nth tap / Volume-Down click. */
+    data class Count(
+        val targetCount: Int,
+        /** Tick every N counts; `0` disables milestone ticks. */
+        val milestoneEvery: Int = 12,
+        /** Refractory guard against double taps. */
+        val minIntervalMs: Long = 3_000L,
+    ) : StageSpec {
+        override val kind: StageKind get() = StageKind.COUNT
+    }
+
+    /** Paravastha: whisper once after [minimumDuration], then count up until the user bows out. */
+    data class OpenHorizon(
+        val minimumDuration: Duration,
+        val horizonBell: Bell? = Bell(soundId = "bowl_soft", strikes = 1),
+    ) : StageSpec {
+        override val kind: StageKind get() = StageKind.OPEN_HORIZON
+    }
+}
+
+data class Stage(
+    val id: StageId,
+    /** Blank means the UI shows "Stage N". */
+    val name: String,
+    val spec: StageSpec,
+    /** Ignored on the last stage when it is Timed/Count; [MeditationSequence.finalBell] rings instead. */
+    val endBell: Bell,
+)
+
+data class MeditationSequence(
+    val id: SequenceId,
+    val name: String,
+    val stages: List<Stage>,
+    val prepDuration: Duration,
+    val startBell: Bell?,
+    val finalBell: Bell,
+    val sortOrder: Int,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
+
+/** The last stage's end is announced by the final bell unless it is open-ended. */
+fun MeditationSequence.usesFinalBellForStage(index: Int): Boolean = index == stages.lastIndex && stages[index].spec !is StageSpec.OpenHorizon

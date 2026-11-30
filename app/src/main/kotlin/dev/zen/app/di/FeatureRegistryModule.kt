@@ -4,6 +4,7 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.Multibinds
+import dev.zen.core.common.AppInitializer
 import dev.zen.core.designsystem.FeatureEntry
 
 @Module
@@ -11,4 +12,7 @@ import dev.zen.core.designsystem.FeatureEntry
 abstract class FeatureRegistryModule {
     @Multibinds
     abstract fun featureEntries(): Set<FeatureEntry>
+
+    @Multibinds
+    abstract fun appInitializers(): Set<AppInitializer>
 }
