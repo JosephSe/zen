@@ -1,0 +1,13 @@
+plugins {
+    alias(libs.plugins.zen.android.library)
+    alias(libs.plugins.zen.android.hilt)
+}
+
+android {
+    namespace = "dev.zen.core.common"
+}
+
+dependencies {
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
+}

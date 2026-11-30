@@ -30,7 +30,7 @@ When asked to *"build the next milestone"* (or *"continue building Zen"*):
 
 ### Phase 1 (`P0`): App Foundation & Kriya Sadhana Sequencer — [`0001-meditation-interval-timer.md`](0001-meditation-interval-timer.md)
 
-- [ ] **M0 — Repository Scaffolding & Build Logic:** Gradle wrapper, `libs.versions.toml` (`minSdk = 34` for Pixel 9 Pro XL), `build-logic` convention plugins, Spotless + Lint, empty `:app` shell (`assembleDebug` green).
+- [x] **M0 — Repository Scaffolding & Build Logic:** Gradle wrapper, `libs.versions.toml` (`minSdk = 34` for Pixel 9 Pro XL), `build-logic` convention plugins, Spotless + Lint, empty `:app` shell (`assembleDebug` green).
 - [ ] **M1 — Core Modules & App Shell:** `core/common`, `core/designsystem` (`ZenTheme` w/ `#000000` LTPO OLED & `590 nm` Night Amber, `FeatureEntry`, `TimerRing`, `HoldToConfirmButton`), `core/datastore` (backup-isolated), `core/database` v1 (`sequences`, `stages`, `session_log`), Home Hub & Settings.
 - [ ] **M2 — Sequences Data, Templates & Editor:** Polymorphic stages (`Timed`, `Count` Zero-Look Mala, `OpenHorizon` Paravastha), stable-ID Room upsert, **Kriya Sadhana** & calm templates, List & Editor screens (ViewModel-owned 500 ms autosave buffer).
 - [ ] **M3 — Synthesized Audio & Pixel Rich Haptics:** `tools/bellsynth/bellsynth.py` + `res/raw/` bowls/gongs, `BellPlayerImpl` (`-54..0 dB` bedside whisper attenuation + `1%–100%` gain, 1 player per strike, single audio focus, muted-stream warning), `HapticCuePlayerImpl` (`PRIMITIVE_LOW_TICK` bead/milestone ticks, `PRIMITIVE_SLOW_RISE` hold ramp, `jyotiSwell`).
