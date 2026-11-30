@@ -17,6 +17,7 @@ import dev.zen.core.datastore.ActiveLiminalDataStore
 import dev.zen.core.datastore.ActiveLiminalSnapshot
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.CueKind
+import dev.zen.feature.liminal.domain.GateDecision
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightEventKind
@@ -47,6 +48,7 @@ constructor(
     private val coordinator: ActivePracticeCoordinator,
     private val serviceLauncher: LiminalServiceLauncher,
     private val bootCountProvider: BootCountProvider,
+    private val gates: RemGates,
 ) : LiminalController {
     private val mutex = Mutex()
     private val _night = MutableStateFlow<ActiveNight?>(null)
@@ -107,7 +109,13 @@ constructor(
                 if (active.token != token || active.runtime.transitionSeq != sequenceNumber || active.runtime.isFinished) {
                     return@withLock false
                 }
-                val transition = LiminalTimeline.advanceDue(active.runtime, clock.elapsedRealtime())
+                var transition = LiminalTimeline.advanceDue(active.runtime, clock.elapsedRealtime())
+                val due = transition.cue
+                if (due != null && LiminalTimeline.isGated(transition.runtime, due)) {
+                    // First pulse of a window: ask the stillness gate (it stops its sensor first).
+                    val decision = gates.forPlacement(transition.runtime.config.placementMode).evaluateBeforeCue()
+                    if (decision is GateDecision.Defer) transition = LiminalTimeline.defer(transition, decision.by)
+                }
                 cue = transition.cue
                 profile = transition.runtime.config.profile
                 // Commit even when nothing was due (an early delivery): this re-arms the alarm.
@@ -158,6 +166,7 @@ constructor(
     /** Publishes [runtime] and makes it durable: next alarm + snapshot, or log + cleanup when finished. */
     private suspend fun commit(token: String, runtime: NightRuntime) {
         _night.value = ActiveNight(token, runtime)
+        syncSampling(runtime)
         if (runtime.isFinished) {
             alarms.cancel()
             log(runtime, endedWall = runtime.wallTimeOf(runtime.endedElapsed ?: clock.elapsedRealtime()))
@@ -207,6 +216,12 @@ constructor(
                 },
             )
         }.onFailure { Log.e(TAG, "Could not log night", it) }
+    }
+
+    /** The movement sensor runs exactly while the runtime says so (L4); idempotent both ways. */
+    private fun syncSampling(runtime: NightRuntime) {
+        val gate = gates.forPlacement(runtime.config.placementMode)
+        if (runtime.stillnessSampling && !runtime.isFinished) gate.beginSampling() else gate.stopSampling()
     }
 
     /** Outside the mutex; a cold background start may be refused and the next alarm attaches it. */

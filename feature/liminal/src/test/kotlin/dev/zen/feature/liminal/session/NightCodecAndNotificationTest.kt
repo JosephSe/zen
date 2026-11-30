@@ -6,6 +6,8 @@ import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.LiminalTimeline
+import dev.zen.feature.liminal.domain.NightBoundary
+import dev.zen.feature.liminal.domain.NightBoundaryKind
 import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.PlacementMode
 import org.junit.Test
@@ -31,6 +33,13 @@ class NightCodecAndNotificationTest {
         val bookmarked = LiminalTimeline.tap(bridge, wakeAt + 10_000L).runtime
 
         assertThat(NightRuntimeCodec.decode(NightRuntimeCodec.encode(bookmarked))).isEqualTo(bookmarked)
+        // L4: a pending stillness sample and the listening flag survive too.
+        val listening =
+            bookmarked.copy(
+                boundaries = bookmarked.boundaries + NightBoundary(NightBoundaryKind.STILLNESS_SAMPLE, wakeAt + 60_000L),
+                stillnessSampling = true,
+            )
+        assertThat(NightRuntimeCodec.decode(NightRuntimeCodec.encode(listening))).isEqualTo(listening)
         val finished = LiminalTimeline.end(bookmarked, wakeAt + 20_000L)
         assertThat(NightRuntimeCodec.decode(NightRuntimeCodec.encode(finished))).isEqualTo(finished)
     }

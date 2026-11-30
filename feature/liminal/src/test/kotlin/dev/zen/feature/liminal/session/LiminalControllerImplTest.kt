@@ -20,8 +20,13 @@ import dev.zen.core.testing.FakeHapticCuePlayer
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
+import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.NightTapKind
+import dev.zen.feature.liminal.domain.NightstandPassthroughGate
+import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.testing.AccelTraces
+import dev.zen.feature.liminal.testing.FakeAccelerometerSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -82,6 +87,8 @@ class LiminalControllerImplTest {
     private var bootCount = 7
     private var serviceStarts = 0
     private var serviceThrows = false
+    private val accelerometer = FakeAccelerometerSource()
+    private var mattressGate = MattressAccelerometerGate(accelerometer, clock)
 
     private val profile =
         AcousticProfile(
@@ -119,9 +126,14 @@ class LiminalControllerImplTest {
             if (serviceThrows) throw IllegalStateException("ForegroundServiceStartNotAllowedException")
         },
         bootCountProvider = { bootCount },
+        gates = { placement -> if (placement == PlacementMode.NIGHTSTAND) NightstandPassthroughGate else mattressGate },
     )
 
-    private fun config(mode: LiminalMode = LiminalMode.PASSIVE_TLR) = LiminalConfig(mode = mode, profile = profile)
+    /** L2 engine tests run on the nightstand (no stillness alarms); the L4 tests pass the mattress. */
+    private fun config(
+        mode: LiminalMode = LiminalMode.PASSIVE_TLR,
+        placement: PlacementMode = PlacementMode.NIGHTSTAND,
+    ) = LiminalConfig(mode = mode, profile = profile, placementMode = placement)
 
     private val token: String get() = alarms.armed?.token.orEmpty()
 
@@ -319,5 +331,114 @@ class LiminalControllerImplTest {
         assertThat(controller.start(config())).isEqualTo(NightStartResult.STARTED)
         assertThat(controller.deliverNext()).isTrue()
         assertThat(played()).hasSize(1)
+    }
+
+    // --- L4: mattress stillness gate -------------------------------------------------------
+
+    private val ghostLevelDb = -34f
+    private val firstWindowAfterLightsOut = (4.hours + 45.minutes).inWholeMilliseconds
+    private val sixMinutes = 6.minutes.inWholeMilliseconds
+
+    private fun mattressNight() = config(placement = PlacementMode.MATTRESS_PILLOW).copy(runBedtimeConditioning = false)
+
+    @Test
+    fun mattress_sensorIsOffThroughTheSilenceGateAndListensSixMinutesAhead() = runTest {
+        val controller = controller()
+        controller.start(mattressNight())
+
+        assertThat(accelerometer.isRegistered).isFalse()
+        assertThat(alarms.armed?.atElapsed).isEqualTo(t0 + firstWindowAfterLightsOut - sixMinutes)
+
+        controller.deliverNext()
+
+        assertThat(accelerometer.isRegistered).isTrue()
+        assertThat(played()).isEmpty()
+        assertThat(alarms.armed?.atElapsed).isEqualTo(t0 + firstWindowAfterLightsOut)
+    }
+
+    @Test
+    fun mattress_stationaryTrace_firesOnTimeAndUnregistersTheSensorImmediately() = runTest {
+        val controller = controller()
+        controller.start(mattressNight())
+        controller.deliverNext() // start listening
+        accelerometer.emit(AccelTraces.stationary(clock.elapsedRealtime(), sixMinutes))
+
+        controller.deliverNext() // first pulse
+
+        assertThat(clock.elapsedRealtime()).isEqualTo(t0 + firstWindowAfterLightsOut)
+        assertThat(played().single().second.attenuationDb).isEqualTo(ghostLevelDb)
+        assertThat(accelerometer.isRegistered).isFalse()
+        assertThat(accelerometer.unregistrations).isEqualTo(1)
+        assertThat(controller.night.value?.runtime?.count(NightEventKind.GHOST_CUE_DEFERRED)).isEqualTo(0)
+    }
+
+    @Test
+    fun mattress_tossAndTurnTrace_defersTheChimeTenMinutesAndLogsGhostCueDeferred() = runTest {
+        val controller = controller()
+        controller.start(mattressNight())
+        controller.deliverNext()
+        val sampleStart = clock.elapsedRealtime()
+        accelerometer.emit(AccelTraces.tossAndTurn(sampleStart, sixMinutes, turnAtElapsed = sampleStart + 4.minutes.inWholeMilliseconds))
+
+        controller.deliverNext() // first pulse is due: the sleeper is moving
+
+        assertThat(played()).isEmpty()
+        assertThat(accelerometer.isRegistered).isFalse()
+        val night = requireNotNull(controller.night.value).runtime
+        assertThat(night.events.map { it.kind }).containsExactly(NightEventKind.GHOST_CUE_DEFERRED)
+        // Listening resumes 6 min before the new time, i.e. 4 min from now.
+        assertThat(alarms.armed?.atElapsed).isEqualTo(t0 + firstWindowAfterLightsOut + 4.minutes.inWholeMilliseconds)
+
+        controller.deliverNext()
+        assertThat(accelerometer.isRegistered).isTrue()
+        accelerometer.emit(AccelTraces.stationary(clock.elapsedRealtime(), sixMinutes))
+        controller.deliverNext()
+
+        assertThat(clock.elapsedRealtime()).isEqualTo(t0 + firstWindowAfterLightsOut + 10.minutes.inWholeMilliseconds)
+        assertThat(played()).hasSize(1)
+        assertThat(accelerometer.isRegistered).isFalse()
+
+        controller.end()
+        val logged = db.liminalDao().observeSessions().first().single()
+        assertThat(logged.cuesDeferred).isEqualTo(1)
+        assertThat(logged.cuesFired).isEqualTo(1)
+    }
+
+    @Test
+    fun mattress_endingTheNightWhileListening_unregistersTheSensor() = runTest {
+        val controller = controller()
+        controller.start(mattressNight())
+        controller.deliverNext()
+        assertThat(accelerometer.isRegistered).isTrue()
+
+        controller.end()
+
+        assertThat(accelerometer.isRegistered).isFalse()
+    }
+
+    @Test
+    fun mattress_restoreWhileListening_registersTheSensorAgain() = runTest {
+        val controller = controller()
+        controller.start(mattressNight())
+        controller.deliverNext()
+        // The process died: its listener and gate went with it.
+        accelerometer.unregister()
+        mattressGate = MattressAccelerometerGate(accelerometer, clock)
+
+        controller().restoreIfNeeded()
+
+        assertThat(accelerometer.isRegistered).isTrue()
+    }
+
+    @Test
+    fun nightstand_neverTouchesTheSensor() = runTest {
+        val controller = controller()
+        controller.start(config().copy(runBedtimeConditioning = false))
+
+        controller.deliverNext()
+
+        assertThat(clock.elapsedRealtime()).isEqualTo(t0 + firstWindowAfterLightsOut)
+        assertThat(played()).hasSize(1)
+        assertThat(accelerometer.registrations).isEqualTo(0)
     }
 }

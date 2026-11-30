@@ -19,6 +19,8 @@ import dev.zen.feature.liminal.domain.CueKind
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightTapKind
+import dev.zen.feature.liminal.domain.NightstandPassthroughGate
+import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.testing.FakeAcousticProfileRepository
 import dev.zen.feature.liminal.ui.summary.NightSummaryViewModel
 import kotlinx.coroutines.flow.Flow
@@ -99,9 +101,10 @@ class BookmarkToMorningSummaryTest {
                 coordinator = FakeActivePracticeCoordinator(),
                 serviceLauncher = {},
                 bootCountProvider = { 1 },
+                gates = { NightstandPassthroughGate },
             )
         val profile = profiles.get(1L)
-        controller.start(LiminalConfig(profile = profile, runBedtimeConditioning = false))
+        controller.start(LiminalConfig(profile = profile, runBedtimeConditioning = false, placementMode = PlacementMode.NIGHTSTAND))
 
         // Gate end + first Ghost Chime pulse share one alarm.
         val (token, seq, at) = alarms.armed ?: error("no alarm")

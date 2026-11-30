@@ -74,7 +74,7 @@
     <string name="setup_mode_wbtb_body">Deep practice nights. A soft wake bowl at 5 h; tap once, rest awake for 8 min at Kutastha, then lie still. Ghost Chimes follow 20, 35 and 50 min after the nod.</string>
     <string name="setup_placement_heading">Phone placement</string>
     <string name="setup_placement_mattress">Next to pillow / on mattress</string>
-    <string name="setup_placement_mattress_body">10–25 cm from your ear, unplugged, with more than half the battery. Turn on Airplane mode and Do Not Disturb.</string>
+    <string name="setup_placement_mattress_body">10–25 cm from your ear, unplugged, with more than half the battery. Turn on Airplane mode and Do Not Disturb. If you are tossing and turning when a Ghost Chime is due, it waits 10 minutes.</string>
     <string name="setup_placement_nightstand">Nightstand</string>
     <string name="setup_placement_nightstand_body">Safe while charging. Calibrate a profile for this spot: chimes travel further.</string>
     <string name="setup_charging_warning">The phone is charging. Unplug it before it goes on the bedding, or choose Nightstand.</string>

@@ -1,5 +1,6 @@
 package dev.zen.feature.liminal.domain
 
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -27,6 +28,15 @@ object LiminalTimeline {
 
     /** A cue more than this late (process death, delayed alarm) is dropped, never played in a burst. */
     val LATE_TOLERANCE_MS = 60.seconds.inWholeMilliseconds
+
+    /** Mattress placement: the movement sensor starts this long before a gated window (§5). */
+    val STILLNESS_LEAD_MS = 6.minutes.inWholeMilliseconds
+
+    /** How far a window slides when the sleeper is moving. */
+    val DEFER_BY = 10.minutes
+
+    /** After this many deferrals the window plays regardless. */
+    const val MAX_DEFERRALS_PER_WINDOW = 3
 
     private const val MIN_DB = -54f
     private const val MAX_DB = 0f
@@ -69,16 +79,67 @@ object LiminalTimeline {
             }
         }
 
-        return NightRuntime(
-            config = config,
-            startedElapsed = nowElapsed,
-            startedWall = nowWall,
-            sleepStartElapsed = sleepStart,
-            phase = if (config.runBedtimeConditioning) NightPhase.CONDITIONING else NightPhase.SILENCE_GATE,
-            pendingCues = (conditioning + laterCues).sortedBy { it.atElapsed },
-            boundaries = boundaries.sortedBy { it.atElapsed },
-            endsAtElapsed = endsAt,
+        return withStillnessSample(
+            NightRuntime(
+                config = config,
+                startedElapsed = nowElapsed,
+                startedWall = nowWall,
+                sleepStartElapsed = sleepStart,
+                phase = if (config.runBedtimeConditioning) NightPhase.CONDITIONING else NightPhase.SILENCE_GATE,
+                pendingCues = (conditioning + laterCues).sortedBy { it.atElapsed },
+                boundaries = boundaries.sortedBy { it.atElapsed },
+                endsAtElapsed = endsAt,
+            ),
         )
+    }
+
+    /**
+     * Whether [cue] must ask the stillness gate before it rings: the first pulse of a Ghost Chime
+     * window that has not yet been deferred [MAX_DEFERRALS_PER_WINDOW] times. Later pulses of an
+     * opened window always ring.
+     */
+    fun isGated(runtime: NightRuntime, cue: PlannedCue): Boolean = cue.kind == CueKind.GHOST &&
+        cue.pulseIndex == 0 &&
+        deferrals(runtime, cue.windowIndex) < MAX_DEFERRALS_PER_WINDOW
+
+    fun deferrals(runtime: NightRuntime, windowIndex: Int?): Int = runtime.events.count {
+        it.kind == NightEventKind.GHOST_CUE_DEFERRED && it.windowIndex == windowIndex
+    }
+
+    /**
+     * Turns the gated cue [advanceDue] just returned into a deferral: no sound, a
+     * `GHOST_CUE_DEFERRED` event in place of `GHOST_CUE_FIRED`, and that window and every later one
+     * slid [by] (anchored to the planned time) so windows never overlap or swap order. The night's
+     * end moves out if the last ladder would otherwise run into it.
+     */
+    fun defer(transition: NightTransition, by: Duration = DEFER_BY): NightTransition {
+        val cue = transition.cue ?: return transition
+        val night = transition.runtime
+        if (!isGated(night, cue) || night.isFinished) return transition
+        val window = cue.windowIndex ?: 0
+        val byMs = by.inWholeMilliseconds
+        val fired = night.events.lastOrNull()
+        val events = if (fired?.kind == NightEventKind.GHOST_CUE_FIRED && fired.atElapsed == cue.atElapsed) night.events.dropLast(1) else night.events
+        val cues =
+            (night.pendingCues + cue)
+                .map { if (it.kind == CueKind.GHOST && (it.windowIndex ?: 0) >= window) it.copy(atElapsed = it.atElapsed + byMs) else it }
+                .sortedBy { it.atElapsed }
+        var boundaries = night.boundaries
+        var endsAt = night.endsAtElapsed
+        val lastCue = cues.maxOfOrNull { it.atElapsed }
+        if (endsAt != null && lastCue != null && lastCue + AFTERGLOW_MS > endsAt) {
+            endsAt = lastCue + AFTERGLOW_MS
+            boundaries = (boundaries.filterNot { it.kind == NightBoundaryKind.NIGHT_END } + NightBoundary(NightBoundaryKind.NIGHT_END, endsAt)).sortedBy { it.atElapsed }
+        }
+        val deferred =
+            night.copy(
+                pendingCues = cues,
+                boundaries = boundaries,
+                endsAtElapsed = endsAt,
+                events = events + NightEvent(NightEventKind.GHOST_CUE_DEFERRED, cue.atElapsed, cue.levelDb, cue.windowIndex, cue.pulseIndex),
+                stillnessSampling = false,
+            )
+        return NightTransition(withStillnessSample(deferred), null)
     }
 
     /** The next exact alarm, or `null` once finished. */
@@ -111,6 +172,8 @@ object LiminalTimeline {
                 if (boundary.kind == NightBoundaryKind.WAKE_TIMEOUT && candidate?.kind == CueKind.WAKE) candidate = null
             } else if (cue != null) {
                 night = night.copy(pendingCues = night.pendingCues.drop(1))
+                // The window opened (or was missed): the evidence gathered for it is spent.
+                if (cue.kind == CueKind.GHOST && cue.pulseIndex == 0) night = night.copy(stillnessSampling = false)
                 if (candidate != null) missed++
                 candidate = null
                 if (nowElapsed - cue.atElapsed <= LATE_TOLERANCE_MS) candidate = cue else missed++
@@ -129,7 +192,7 @@ object LiminalTimeline {
                 cuesMissed = night.cuesMissed + missed,
                 transitionSeq = runtime.transitionSeq + 1,
             )
-        return NightTransition(night, candidate)
+        return NightTransition(withStillnessSample(night), candidate)
     }
 
     /** A single blind tap: acknowledges a ringing WBTB wake, otherwise bookmarks a phenomenon. */
@@ -150,6 +213,7 @@ object LiminalTimeline {
             phase = NightPhase.FINISHED,
             pendingCues = emptyList(),
             boundaries = emptyList(),
+            stillnessSampling = false,
             endedElapsed = nowElapsed,
             outcome = outcome ?: if (allCuesDone) NightOutcome.COMPLETED else NightOutcome.CANCELLED,
             transitionSeq = runtime.transitionSeq + 1,
@@ -175,6 +239,8 @@ object LiminalTimeline {
         NightBoundaryKind.BRIDGE_END -> night.copy(phase = NightPhase.REM_WINDOWS)
 
         NightBoundaryKind.NIGHT_END -> end(night, boundary.atElapsed).copy(transitionSeq = night.transitionSeq)
+
+        NightBoundaryKind.STILLNESS_SAMPLE -> night.copy(stillnessSampling = true)
     }
 
     private fun acknowledgeWake(runtime: NightRuntime, nowElapsed: Long): NightRuntime {
@@ -196,11 +262,33 @@ object LiminalTimeline {
         val windows = ghostWindows(night.config, night.config.wbtbReboundOffsets.map { anchor + it.inWholeMilliseconds })
         val cues = (night.pendingCues + windows).sortedBy { it.atElapsed }
         val endsAt = (cues.maxOfOrNull { it.atElapsed } ?: anchor) + AFTERGLOW_MS
-        return night.copy(
-            pendingCues = cues,
-            boundaries = (night.boundaries + NightBoundary(NightBoundaryKind.NIGHT_END, endsAt)).sortedBy { it.atElapsed },
-            endsAtElapsed = endsAt,
+        return withStillnessSample(
+            night.copy(
+                pendingCues = cues,
+                boundaries = (night.boundaries + NightBoundary(NightBoundaryKind.NIGHT_END, endsAt)).sortedBy { it.atElapsed },
+                endsAtElapsed = endsAt,
+            ),
         )
+    }
+
+    /**
+     * Keeps at most one [NightBoundaryKind.STILLNESS_SAMPLE] pending: [STILLNESS_LEAD_MS] before the
+     * next gated window, on mattress nights only, and none while the sensor is already listening.
+     * The sensor therefore never runs through the silence gate, only in the minutes before a window.
+     */
+    private fun withStillnessSample(night: NightRuntime): NightRuntime {
+        val others = night.boundaries.filterNot { it.kind == NightBoundaryKind.STILLNESS_SAMPLE }
+        val next =
+            night.pendingCues
+                .takeIf { !night.isFinished && !night.stillnessSampling && night.config.placementMode == PlacementMode.MATTRESS_PILLOW }
+                ?.firstOrNull { isGated(night, it) }
+        val boundaries =
+            if (next == null) {
+                others
+            } else {
+                (others + NightBoundary(NightBoundaryKind.STILLNESS_SAMPLE, next.atElapsed - STILLNESS_LEAD_MS)).sortedBy { it.atElapsed }
+            }
+        return if (boundaries == night.boundaries) night else night.copy(boundaries = boundaries)
     }
 
     /** Records the bookmark and withholds the unplayed pulses of any window that has already begun. */

@@ -14,6 +14,8 @@ import dev.zen.feature.liminal.data.AndroidPowerStatus
 import dev.zen.feature.liminal.data.NightHistoryRepository
 import dev.zen.feature.liminal.data.NightHistoryRepositoryImpl
 import dev.zen.feature.liminal.data.PowerStatus
+import dev.zen.feature.liminal.session.AccelerometerSource
+import dev.zen.feature.liminal.session.AndroidAccelerometerSource
 import dev.zen.feature.liminal.session.LiminalAlarms
 import dev.zen.feature.liminal.session.LiminalAlarmsImpl
 import dev.zen.feature.liminal.session.LiminalController
@@ -21,6 +23,8 @@ import dev.zen.feature.liminal.session.LiminalControllerImpl
 import dev.zen.feature.liminal.session.LiminalRestoreInitializer
 import dev.zen.feature.liminal.session.LiminalServiceLauncher
 import dev.zen.feature.liminal.session.LiminalServiceLauncherImpl
+import dev.zen.feature.liminal.session.RemGates
+import dev.zen.feature.liminal.session.RemGatesImpl
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -46,6 +50,12 @@ abstract class LiminalModule {
 
     @Binds
     abstract fun bindLiminalServiceLauncher(impl: LiminalServiceLauncherImpl): LiminalServiceLauncher
+
+    @Binds
+    abstract fun bindRemGates(impl: RemGatesImpl): RemGates
+
+    @Binds
+    abstract fun bindAccelerometerSource(impl: AndroidAccelerometerSource): AccelerometerSource
 
     @Binds
     @IntoSet

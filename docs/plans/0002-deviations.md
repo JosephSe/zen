@@ -110,3 +110,34 @@ This document records adjustments made relative to `docs/plans/0002-liminal-obe-
    - `ImmersiveModeEffect` and `KeepScreenOnEffect` moved from private copies in the session and calibration screens to `core/designsystem` (`WindowEffects.kt`).
    - `MainActivity` routes `EXTRA_OPEN_NIGHT` and the Home banner's `LIMINAL` practice to `NightRoute` (`navigateToNight`). A stale intent with no night pops straight back.
    - Liminal home replaces the "coming soon" note with *Plan tonight* (or *Return to tonight's night* while one runs) and *Night history*.
+
+## L4 — Mattress Accelerometer Stillness Gate
+
+1. **The Timeline Owns When the Sensor Listens:**
+   - A new `STILLNESS_SAMPLE` boundary sits 6 min before the next gated window, on mattress nights only. At most one is pending at a time; passing it sets `NightRuntime.stillnessSampling`, and the window's first pulse (played, deferred or missed) clears it.
+   - The controller registers or unregisters the sensor on every commit to match that flag. The sensor is therefore off through the whole silence gate, and a restore after process death simply starts listening again (with only the readings since the restore).
+   - The flag and boundary are in the snapshot (`NightRuntimeCodec` field with a default, so older payloads still decode).
+
+2. **What Is Gated, and How a Deferral Reshapes the Night:**
+   - Only the first pulse of each Ghost Chime window asks the gate. Once a window opens, its +1.5/+3 dB ladder plays without asking again.
+   - A deferral turns that pulse into a `GHOST_CUE_DEFERRED` event (planned time, level, window, pulse 0) instead of `GHOST_CUE_FIRED`, and plays nothing. That window **and every later window** slide 10 min (anchored to the planned time), so windows never overlap or swap order. The night's end moves out when the last ladder would otherwise run into it.
+   - After 3 deferrals a window opens regardless. The listening run before each deferred retry is 4 min (the new time minus 6 min).
+   - Placement picks the gate: `MATTRESS_PILLOW` → `MattressAccelerometerGate`, `NIGHTSTAND` → `NightstandPassthroughGate` (always `FireNow`, no sensor).
+   - Only the mattress placement samples. `WBTB_CANWILD` samples before its rebound windows only; the wake bowl itself is never gated.
+
+3. **Detector:**
+   - `StillnessDetector` (pure) low-passes gravity (τ = 1 s) and treats `|a − g|` above 0.35 m/s² as gross movement. Rolling over both jolts and tips the phone; a still phone's noise and breathing sway peak well under 0.1 m/s² on the synthetic traces.
+   - A gap of more than 5 s between readings re-seeds gravity rather than reporting a jump.
+   - The gate defers on any movement in the last 5 min. With no accelerometer, or no readings, it fires on time.
+   - The sensitivity is a constructor value on the detector, not a user setting: the setup hub stays presets-only (L3 §3).
+
+4. **Sensor Plumbing:**
+   - `AndroidAccelerometerSource` registers `TYPE_ACCELEROMETER` at `SENSOR_DELAY_NORMAL` and holds a partial wake lock (8 min timeout as a backstop) only while listening. Sample times come from `SensorEvent.timestamp` (elapsedRealtime base).
+   - The gate is an app-scoped singleton driven by `LiminalController` rather than code inside `LiminalService`. The service's foreground notification still keeps the process alive. `WAKE_LOCK` is declared in `:feature:liminal`; it was already merged from `:core:scheduling` and `:core:audio`.
+   - `evaluateBeforeCue()` unregisters the listener before it returns its decision. It runs inside the controller's short mutex, which is cheap because it only reads the detector.
+
+5. **Charging Warning:** It already shipped with the L3 setup hub (§3). L4 adds a line to the mattress placement card saying that a due chime waits 10 min while you are tossing and turning.
+
+6. **Tests:** The L2 controller engine tests now run on the nightstand, so their alarm-by-alarm steps are unchanged. The mattress flow has its own tests.
+   - Synthetic traces (`AccelTraces`): 5 Hz still with noise and breathing sway, and a 60° roll-over with decaying jolts.
+   - Covered by tests: on-time firing with immediate unregistration, the 10-min deferral with a logged `GHOST_CUE_DEFERRED` that reaches Room, the 3-deferral cap, a deferral that pushes the night's end out, WBTB rebound sampling, and restore and end while the sensor is listening.

@@ -51,6 +51,9 @@ enum class NightBoundaryKind {
     WAKE_TIMEOUT,
     BRIDGE_END,
     NIGHT_END,
+
+    /** Mattress placement: start listening for movement ahead of the next gated Ghost Chime window (L4). */
+    STILLNESS_SAMPLE,
 }
 
 data class PlannedCue(
@@ -100,6 +103,8 @@ data class NightRuntime(
     val cuesMissed: Int = 0,
     /** Ladder pulses withheld because a bookmark landed in their window. */
     val pulsesCancelled: Int = 0,
+    /** The movement sensor should be listening: a [NightBoundaryKind.STILLNESS_SAMPLE] passed and its window has not opened. */
+    val stillnessSampling: Boolean = false,
     /** Incremented on every change: the alarm idempotency key. */
     val transitionSeq: Int = 0,
     val endedElapsed: Long? = null,
