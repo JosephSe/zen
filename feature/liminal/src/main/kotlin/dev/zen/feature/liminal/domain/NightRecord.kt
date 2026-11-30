@@ -1,0 +1,93 @@
+package dev.zen.feature.liminal.domain
+
+/** Morning outcome chips (plan 0002 §6), stored in `liminal_sessions.tags_csv`. */
+enum class NightTag {
+    VIBRATIONS,
+    OBE_EXIT,
+    LUCID_DREAM,
+    HEARD_AWAKE,
+    SLEPT_THROUGH,
+    WOKE_TOO_FULLY,
+    ;
+
+    companion object {
+        fun parse(csv: String): Set<NightTag> = csv.split(',').mapNotNull { name -> entries.firstOrNull { it.name == name.trim() } }.toSet()
+
+        /** Stable order (declaration order) so the stored CSV never churns. */
+        fun format(tags: Set<NightTag>): String = entries.filter { it in tags }.joinToString(",") { it.name }
+    }
+}
+
+/** One logged event, placed on the wall clock. */
+data class NightLogEvent(
+    val kind: NightEventKind,
+    val atWall: Long,
+    val levelDb: Float? = null,
+    val windowIndex: Int? = null,
+    val pulseIndex: Int? = null,
+)
+
+/** A finished night as read back from `liminal_sessions` + `liminal_events`. */
+data class NightRecord(
+    val id: Long,
+    val mode: LiminalMode,
+    val placementMode: PlacementMode,
+    val profileName: String,
+    val totemSoundId: String,
+    val startedWall: Long,
+    val endedWall: Long,
+    val conditioningCompleted: Boolean,
+    val cuesFired: Int,
+    val cuesDeferred: Int,
+    val bookmarksCount: Int,
+    val outcome: NightOutcome,
+    val notes: String = "",
+    val tags: Set<NightTag> = emptySet(),
+    /** Oldest first. */
+    val events: List<NightLogEvent> = emptyList(),
+) {
+    /**
+     * Lights-out: three minutes after the start when conditioning ran (any pulse played or it
+     * completed), otherwise the start. Never after the end.
+     */
+    val lightsOutWall: Long
+        get() {
+            val conditioned = conditioningCompleted || events.any { it.kind == NightEventKind.CONDITIONING_PULSE }
+            return if (conditioned) minOf(startedWall + LiminalTimeline.CONDITIONING_MS, endedWall) else startedWall
+        }
+
+    val bookmarks: List<NightLogEvent> get() = events.filter { it.kind == NightEventKind.USER_BOOKMARK }
+}
+
+/** A Ghost Chime that rang shortly before a bookmark: the volume that reached a lucid moment. */
+data class SweetSpot(
+    val cue: NightLogEvent,
+    val bookmark: NightLogEvent,
+) {
+    val leadMs: Long get() = bookmark.atWall - cue.atWall
+}
+
+object SweetSpots {
+    /** A cue counts when it rang at most this long before the bookmark (plan 0002 §6). */
+    const val WINDOW_MS = 10 * 60 * 1_000L
+
+    /**
+     * For each bookmark, the latest Ghost Chime (with a level) in the [WINDOW_MS] before it. Several
+     * bookmarks after the same cue yield one spot, credited to the first of them.
+     */
+    fun find(events: List<NightLogEvent>): List<SweetSpot> {
+        val cues = events.filter { it.kind == NightEventKind.GHOST_CUE_FIRED && it.levelDb != null }.sortedBy { it.atWall }
+        val spots = mutableListOf<SweetSpot>()
+        events
+            .filter { it.kind == NightEventKind.USER_BOOKMARK }
+            .sortedBy { it.atWall }
+            .forEach { bookmark ->
+                val cue = cues.lastOrNull { it.atWall <= bookmark.atWall && bookmark.atWall - it.atWall <= WINDOW_MS } ?: return@forEach
+                if (spots.none { it.cue == cue }) spots += SweetSpot(cue, bookmark)
+            }
+        return spots
+    }
+
+    /** The boost that makes the profile's default Ghost Chime play at [levelDb] (clamped and snapped). */
+    fun boostFor(levelDb: Float, profile: AcousticProfile): Float = AcousticLevels.clampBoost(levelDb - profile.whisperFloorDb)
+}

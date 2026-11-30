@@ -1,0 +1,339 @@
+package dev.zen.feature.liminal.ui.summary
+
+import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zen.core.designsystem.theme.zenMinTouchTarget
+import dev.zen.feature.liminal.R
+import dev.zen.feature.liminal.domain.LiminalMode
+import dev.zen.feature.liminal.domain.NightEventKind
+import dev.zen.feature.liminal.domain.NightLogEvent
+import dev.zen.feature.liminal.domain.NightOutcome
+import dev.zen.feature.liminal.domain.NightRecord
+import dev.zen.feature.liminal.domain.NightTag
+import dev.zen.feature.liminal.domain.SweetSpot
+import dev.zen.feature.liminal.ui.formatDb
+import dev.zen.feature.liminal.ui.formatPercent
+import java.util.Date
+import java.text.DateFormat as JavaDateFormat
+
+@Composable
+fun NightSummaryRouteScreen(
+    viewModel: NightSummaryViewModel,
+    onDone: () -> Unit,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val done = {
+        viewModel.dismiss()
+        onDone()
+    }
+    BackHandler(onBack = done)
+    NightSummaryScreen(
+        state = state,
+        onDone = done,
+        onAdopt = viewModel::adopt,
+        onTagToggled = viewModel::onTagToggled,
+        onNoteChange = viewModel::onNoteChange,
+    )
+}
+
+@Composable
+fun NightSummaryScreen(
+    state: NightSummaryUiState,
+    onDone: () -> Unit,
+    onAdopt: (SweetSpot) -> Unit,
+    onTagToggled: (NightTag) -> Unit,
+    onNoteChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val time = remember(context) { DateFormat.getTimeFormat(context) }
+    val date = remember { JavaDateFormat.getDateInstance(JavaDateFormat.MEDIUM) }
+    val clock: (Long) -> String = { time.format(Date(it)) }
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            val record = state.record
+            if (record != null) {
+                Text(
+                    text = stringResource(outcomeTitle(record.outcome)),
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.testTag("summary_title"),
+                )
+                Text(
+                    text =
+                    stringResource(
+                        R.string.summary_subtitle,
+                        date.format(Date(record.startedWall)),
+                        stringResource(modeName(record.mode)),
+                        record.profileName,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Stats(record, clock)
+                TimelineStrip(record, state.sweetSpots)
+                SweetSpotSection(state, clock, onAdopt)
+                EventList(record, state.sweetSpots, clock)
+                Journal(record.tags, state.noteInput, onTagToggled, onNoteChange)
+            } else if (!state.loading) {
+                Text(
+                    text = stringResource(R.string.summary_unavailable),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Button(onClick = onDone, modifier = Modifier.align(Alignment.CenterHorizontally).zenMinTouchTarget().testTag("summary_done")) {
+                Text(stringResource(R.string.summary_done))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stats(record: NightRecord, clock: (Long) -> String) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        StatRow(stringResource(R.string.summary_lights_out), clock(record.lightsOutWall))
+        StatRow(stringResource(R.string.summary_ended), clock(record.endedWall))
+        StatRow(stringResource(R.string.summary_chimes), record.cuesFired.toString())
+        if (record.cuesDeferred > 0) StatRow(stringResource(R.string.summary_deferred), record.cuesDeferred.toString())
+        StatRow(stringResource(R.string.summary_bookmarks), record.bookmarksCount.toString())
+    }
+}
+
+@Composable
+private fun StatRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** Lights-out → end, with cue ticks (taller = louder), sweet-spot cues and bookmarks highlighted. */
+@Composable
+private fun TimelineStrip(record: NightRecord, spots: List<SweetSpot>) {
+    val track = MaterialTheme.colorScheme.outlineVariant
+    val cueColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val highlight = MaterialTheme.colorScheme.primary
+    val bookmarkColor = MaterialTheme.colorScheme.tertiary
+    val start = record.startedWall
+    val span = (record.endedWall - start).coerceAtLeast(1L)
+    val description =
+        stringResource(
+            R.string.summary_timeline_cd,
+            record.cuesFired,
+            record.bookmarksCount,
+            spots.size,
+        )
+    Canvas(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .height(72.dp)
+            .testTag("summary_timeline")
+            .semantics { contentDescription = description },
+    ) {
+        fun x(wall: Long) = ((wall - start).toFloat() / span).coerceIn(0f, 1f) * size.width
+        val base = size.height * 0.8f
+        drawLine(track, Offset(0f, base), Offset(size.width, base), strokeWidth = 2.dp.toPx())
+        val lightsOut = x(record.lightsOutWall)
+        drawLine(track, Offset(lightsOut, base - 10.dp.toPx()), Offset(lightsOut, base), strokeWidth = 2.dp.toPx())
+        val highlighted = spots.map { it.cue }.toSet()
+        record.events.forEach { event ->
+            val px = x(event.atWall)
+            when (event.kind) {
+                NightEventKind.CONDITIONING_PULSE -> drawCircle(track, 2.dp.toPx(), Offset(px, base))
+
+                NightEventKind.GHOST_CUE_FIRED, NightEventKind.WBTB_WAKE -> {
+                    val loud = ((event.levelDb ?: -54f) + 54f) / 54f
+                    val h = (12.dp.toPx() + loud * 30.dp.toPx()).coerceAtMost(base)
+                    val color = if (event in highlighted) highlight else cueColor
+                    drawLine(color, Offset(px, base), Offset(px, base - h), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                }
+
+                NightEventKind.GHOST_CUE_DEFERRED -> drawCircle(cueColor, 3.dp.toPx(), Offset(px, base - 6.dp.toPx()))
+
+                NightEventKind.USER_BOOKMARK ->
+                    drawLine(bookmarkColor, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SweetSpotSection(state: NightSummaryUiState, clock: (Long) -> String, onAdopt: (SweetSpot) -> Unit) {
+    val record = state.record ?: return
+    if (record.bookmarks.isEmpty()) return
+    Text(stringResource(R.string.summary_sweet_spot_heading), style = MaterialTheme.typography.titleMedium)
+    if (state.sweetSpots.isEmpty()) {
+        Text(
+            text = stringResource(R.string.summary_sweet_spot_none),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("summary_sweet_spot_none"),
+        )
+        return
+    }
+    state.sweetSpots.forEachIndexed { i, spot ->
+        val level = spot.cue.levelDb ?: return@forEachIndexed
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("summary_sweet_spot_$i"),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.summary_sweet_spot, clock(spot.cue.atWall), formatPercent(level), clock(spot.bookmark.atWall)),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                val profile = state.profile
+                when {
+                    profile == null -> Unit
+
+                    spot.cue.atWall in state.adoptedCues ->
+                        Text(
+                            text = stringResource(R.string.summary_adopted, profile.name, formatDb(level)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("summary_adopted_$i"),
+                        )
+
+                    else ->
+                        OutlinedButton(onClick = { onAdopt(spot) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_adopt_$i")) {
+                            Text(stringResource(R.string.summary_adopt, formatDb(level)))
+                        }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventList(record: NightRecord, spots: List<SweetSpot>, clock: (Long) -> String) {
+    val events = record.events.filter { it.kind != NightEventKind.CONDITIONING_PULSE }
+    if (events.isEmpty()) return
+    val highlighted = spots.map { it.cue }.toSet()
+    Text(stringResource(R.string.summary_events_heading), style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        events.forEachIndexed { i, event ->
+            Text(
+                text = clock(event.atWall) + "  " + eventLabel(event),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (event in highlighted || event.kind == NightEventKind.USER_BOOKMARK) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("summary_event_$i"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun eventLabel(event: NightLogEvent): String {
+    val level = event.levelDb
+    return when (event.kind) {
+        NightEventKind.GHOST_CUE_FIRED ->
+            if (level != null) {
+                stringResource(R.string.summary_event_chime, (event.windowIndex ?: 0) + 1, (event.pulseIndex ?: 0) + 1, formatDb(level), formatPercent(level))
+            } else {
+                stringResource(R.string.summary_event_chime_plain)
+            }
+
+        NightEventKind.WBTB_WAKE -> stringResource(R.string.summary_event_wake, (event.pulseIndex ?: 0) + 1)
+
+        NightEventKind.GHOST_CUE_DEFERRED -> stringResource(R.string.summary_event_deferred)
+
+        NightEventKind.USER_BOOKMARK -> stringResource(R.string.summary_event_bookmark)
+
+        NightEventKind.CONDITIONING_PULSE -> stringResource(R.string.night_phase_conditioning)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Journal(
+    tags: Set<NightTag>,
+    note: String,
+    onTagToggled: (NightTag) -> Unit,
+    onNoteChange: (String) -> Unit,
+) {
+    Text(stringResource(R.string.summary_journal_heading), style = MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        NightTag.entries.forEach { tag ->
+            FilterChip(
+                selected = tag in tags,
+                onClick = { onTagToggled(tag) },
+                label = { Text(stringResource(tagLabel(tag))) },
+                modifier = Modifier.testTag("summary_tag_${tag.name}"),
+            )
+        }
+    }
+    OutlinedTextField(
+        value = note,
+        onValueChange = onNoteChange,
+        label = { Text(stringResource(R.string.summary_note_label)) },
+        minLines = 3,
+        modifier = Modifier.fillMaxWidth().testTag("summary_note"),
+    )
+    Spacer(Modifier.height(4.dp))
+}
+
+internal fun outcomeTitle(outcome: NightOutcome): Int = when (outcome) {
+    NightOutcome.COMPLETED -> R.string.summary_outcome_completed
+    NightOutcome.CANCELLED -> R.string.summary_outcome_cancelled
+    NightOutcome.INTERRUPTED -> R.string.summary_outcome_interrupted
+}
+
+internal fun modeName(mode: LiminalMode): Int = when (mode) {
+    LiminalMode.PASSIVE_TLR -> R.string.setup_mode_tlr
+    LiminalMode.WBTB_CANWILD -> R.string.setup_mode_wbtb
+}
+
+internal fun tagLabel(tag: NightTag): Int = when (tag) {
+    NightTag.VIBRATIONS -> R.string.tag_vibrations
+    NightTag.OBE_EXIT -> R.string.tag_obe_exit
+    NightTag.LUCID_DREAM -> R.string.tag_lucid_dream
+    NightTag.HEARD_AWAKE -> R.string.tag_heard_awake
+    NightTag.SLEPT_THROUGH -> R.string.tag_slept_through
+    NightTag.WOKE_TOO_FULLY -> R.string.tag_woke_too_fully
+}

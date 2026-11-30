@@ -73,3 +73,40 @@ This document records adjustments made relative to `docs/plans/0002-liminal-obe-
    - Nothing in the UI can start a night yet; that comes with the L3 setup hub.
    - `GHOST_CUE_DEFERRED` exists, but nothing emits it until the L4 stillness gate.
 
+
+## L3 — Bedtime Totem Conditioning, 590 nm Night Screen & Morning Recall
+
+1. **One Night Route, Two Faces:**
+   - `NightRoute` hosts both the 3-min conditioning screen (`ui/conditioning`) and the night screen (`ui/night`). It switches on `NightPhase`, so lights-out moves to the black screen by itself with no navigation.
+   - Conditioning is not a tap target: a bookmark before lights-out would mean nothing. It shows a countdown ring, "Totem n of 4", the "am I dreaming?" intention and the End night hold.
+   - Both faces are always `ZenTheme(NIGHT_AMBER)` on `#000000` at 0.01 brightness, immersive, with the screen kept on so a blind tap always lands. The single status line moves a few pixels each minute so nothing burns into the OLED overnight.
+   - During the night the status line reads "Sleep well · tap anywhere to bookmark" rather than naming the cue phase, so the screen never hints that a chime is due.
+
+2. **No Bright Screen at Dawn:**
+   - The sequences session jumps to its summary when it ends. A night completes by itself 30 min after its last cue, possibly while the user still sleeps, so jumping to a bright summary would light the bedroom.
+   - A finished night stays black and dim, stops keeping the screen awake, and offers a *Morning summary* button. That button is not the whole surface, so a sleepy tap cannot open it.
+
+3. **Setup Hub:**
+   - The hub offers presets only: `PASSIVE_TLR` and `WBTB_CANWILD` with the `LiminalConfig` defaults, a placement, a profile and a conditioning switch. Timing values are not editable.
+   - It shows the clock times tonight's plan implies if started now (lights-out and each window's first pulse, or the wake bowl). These come from `LiminalTimeline.start` itself.
+   - It defaults to the mode, placement and profile of the most recent night, matching the profile by name. Nothing new is stored.
+   - The charging warning (§1.2) uses a `PowerStatus` seam (`BatteryManager.isCharging`, re-read on resume) and only applies to the mattress placement. Below 50 % battery off the charger it adds a low-battery note.
+   - *Start night* asks once for `POST_NOTIFICATIONS` (the notification carries End night), then starts whatever the answer. If a sit is running it shows an inline message. If this app's own night is already running, it returns to that night.
+
+4. **Morning Summary Reads Room:**
+   - `NightSummaryRoute(sessionId = 0)` means "the night that just ended". The controller publishes the finished night before logging it, so the summary waits for the row whose `started_at` equals the run's start rather than briefly showing an older night. Without a finished night it shows the newest row; History opens a row by ID.
+   - DAO additions only (`observeSession`, `observeSessionStartedAt`, `updateJournal`): there is no schema change.
+   - Lights-out is not stored. It is derived as start + 3 min when conditioning ran (any pulse logged, or `conditioning_completed`), otherwise the start.
+   - Withheld ladder pulses (`pulsesCancelled`) are not stored (L2 §4), so the summary cannot show them.
+
+5. **Sweet Spot & Adopting a Level:**
+   - For each bookmark the latest `GHOST_CUE_FIRED` at most 10 min before it is a sweet spot. Several bookmarks after the same chime give one spot, credited to the first bookmark.
+   - *Use −xx dB as the default* sets the profile's `cueBoostDb` to `level − whisperFloorDb` (clamped to −1..+6 dB and snapped to 0.5 dB), keeping the calibrated floor. The level of a later ladder pulse (+1.5/+3 dB) therefore becomes pulse 1's level.
+   - `liminal_sessions` stores `profile_name`, not a profile ID, so the profile is matched by name. If no profile has that name, the button is hidden.
+
+6. **Outcome Chips:** The five plan chips plus `HEARD_AWAKE` from the §4.2 tag list: Vibrations, OBE exit, Lucid dream, Heard it awake, Slept through, Woke too fully. Tags save at once. The journal note saves after a 500 ms pause and is flushed on exit, matching the profile editor.
+
+7. **Plumbing:**
+   - `ImmersiveModeEffect` and `KeepScreenOnEffect` moved from private copies in the session and calibration screens to `core/designsystem` (`WindowEffects.kt`).
+   - `MainActivity` routes `EXTRA_OPEN_NIGHT` and the Home banner's `LIMINAL` practice to `NightRoute` (`navigateToNight`). A stale intent with no night pops straight back.
+   - Liminal home replaces the "coming soon" note with *Plan tonight* (or *Return to tonight's night* while one runs) and *Night history*.

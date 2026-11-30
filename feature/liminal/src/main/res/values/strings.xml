@@ -11,7 +11,8 @@
     <string name="liminal_profile_summary">%1$s · floor %2$s · chime %3$s</string>
     <string name="liminal_new_profile">New profile</string>
     <string name="liminal_new_profile_name">New profile</string>
-    <string name="liminal_nights_coming">Night sessions arrive in the next update.</string>
+    <string name="liminal_plan_night">Plan tonight</string>
+    <string name="liminal_return_night">Return to tonight’s night</string>
 
     <!-- Profile editor -->
     <string name="profile_title">Acoustic profile</string>
@@ -63,4 +64,89 @@
     <string name="night_phase_finished">Night complete</string>
     <string name="night_next_cue">%1$s · next cue %2$s</string>
     <string name="night_action_end">End night</string>
+
+    <!-- Setup hub (L3) -->
+    <string name="setup_title">Tonight</string>
+    <string name="setup_protocol_heading">Protocol</string>
+    <string name="setup_mode_tlr">Passive TLR</string>
+    <string name="setup_mode_tlr_body">Work nights. Sleep straight through; whisper-level Ghost Chimes swell in during the late-REM window, 4 h 45 to 6 h 45 after lights-out.</string>
+    <string name="setup_mode_wbtb">WBTB + CANWILD</string>
+    <string name="setup_mode_wbtb_body">Deep practice nights. A soft wake bowl at 5 h; tap once, rest awake for 8 min at Kutastha, then lie still. Ghost Chimes follow 20, 35 and 50 min after the nod.</string>
+    <string name="setup_placement_heading">Phone placement</string>
+    <string name="setup_placement_mattress">Next to pillow / on mattress</string>
+    <string name="setup_placement_mattress_body">10–25 cm from your ear, unplugged, with more than half the battery. Turn on Airplane mode and Do Not Disturb.</string>
+    <string name="setup_placement_nightstand">Nightstand</string>
+    <string name="setup_placement_nightstand_body">Safe while charging. Calibrate a profile for this spot: chimes travel further.</string>
+    <string name="setup_charging_warning">The phone is charging. Unplug it before it goes on the bedding, or choose Nightstand.</string>
+    <string name="setup_low_battery">Battery at %1$d %%. A night next to the pillow needs more than half.</string>
+    <string name="setup_profile_heading">Acoustic profile</string>
+    <string name="setup_profile_detail">%1$s · chimes at %2$s</string>
+    <string name="setup_conditioning">Bedtime conditioning</string>
+    <string name="setup_conditioning_body">Three minutes, four totems at an awake level, so the sound means “am I dreaming?” before sleep.</string>
+    <string name="setup_preview_tlr">Starting now: lights-out %1$s · Ghost Chimes from %2$s</string>
+    <string name="setup_preview_wbtb">Starting now: lights-out %1$s · wake bowl at %2$s</string>
+    <string name="setup_guidance">Once started, the screen turns black. Tap anywhere to bookmark a phenomenon; hold End night for 1.5 s to stop.</string>
+    <string name="setup_busy">A sit is running. End it before starting a night.</string>
+    <string name="setup_start">Start night</string>
+
+    <!-- Conditioning & night screen (L3) -->
+    <string name="conditioning_title">Bedtime conditioning</string>
+    <string name="conditioning_guidance">Lie still with your eyes closed. Each time the totem swells, ask yourself: am I dreaming? Notice your body, then let the question go.</string>
+    <string name="conditioning_pulses">Totem %1$d of %2$d</string>
+    <string name="conditioning_lights_out">At lights-out the screen goes dark by itself.</string>
+    <string name="night_hold_end">Hold to end night</string>
+    <string name="night_screen_sleeping">Sleep well · tap anywhere to bookmark</string>
+    <string name="night_screen_bridge">Stay awake and still · the nod chime says lie down</string>
+    <string name="night_tap_bookmark">Bookmark a phenomenon</string>
+    <string name="night_tap_wake">I’m awake</string>
+    <string name="night_open_summary">Morning summary</string>
+    <plurals name="night_bookmarks">
+        <item quantity="one">%d bookmark</item>
+        <item quantity="other">%d bookmarks</item>
+    </plurals>
+    <plurals name="night_chimes">
+        <item quantity="one">%d Ghost Chime</item>
+        <item quantity="other">%d Ghost Chimes</item>
+    </plurals>
+
+    <!-- Morning summary (L3) -->
+    <string name="summary_outcome_completed">Night complete</string>
+    <string name="summary_outcome_cancelled">Night ended early</string>
+    <string name="summary_outcome_interrupted">Night interrupted</string>
+    <string name="summary_subtitle">%1$s · %2$s · %3$s</string>
+    <string name="summary_unavailable">No night to summarize.</string>
+    <string name="summary_done">Done</string>
+    <string name="summary_lights_out">Lights-out</string>
+    <string name="summary_ended">Ended</string>
+    <string name="summary_chimes">Ghost Chimes</string>
+    <string name="summary_deferred">Deferred for movement</string>
+    <string name="summary_bookmarks">Bookmarks</string>
+    <string name="summary_timeline_cd">Night timeline. Ghost Chimes: %1$d. Bookmarks: %2$d. Sweet spots: %3$d.</string>
+    <string name="summary_sweet_spot_heading">Sweet spot</string>
+    <string name="summary_sweet_spot">%1$s Ghost Chime (%2$s vol) preceded your %3$s bookmark</string>
+    <string name="summary_sweet_spot_none">No Ghost Chime rang in the 10 minutes before your bookmarks.</string>
+    <string name="summary_adopt">Use %1$s as the default</string>
+    <string name="summary_adopted">%1$s now chimes at %2$s</string>
+    <string name="summary_events_heading">Timeline</string>
+    <string name="summary_event_chime">Ghost Chime · window %1$d, pulse %2$d · %3$s (%4$s)</string>
+    <string name="summary_event_chime_plain">Ghost Chime</string>
+    <string name="summary_event_wake">Wake bowl · attempt %1$d</string>
+    <string name="summary_event_deferred">Ghost Chime deferred (movement)</string>
+    <string name="summary_event_bookmark">Bookmark</string>
+    <string name="summary_journal_heading">How was it?</string>
+    <string name="summary_note_label">Journal</string>
+    <string name="tag_vibrations">Vibrations</string>
+    <string name="tag_obe_exit">OBE exit</string>
+    <string name="tag_lucid_dream">Lucid dream</string>
+    <string name="tag_heard_awake">Heard it awake</string>
+    <string name="tag_slept_through">Slept through</string>
+    <string name="tag_woke_too_fully">Woke too fully</string>
+
+    <!-- Night history (L3) -->
+    <string name="night_history_title">Night history</string>
+    <string name="night_history_empty">No nights yet. Plan one tonight.</string>
+    <plurals name="night_history_totals">
+        <item quantity="one">%d night</item>
+        <item quantity="other">%d nights</item>
+    </plurals>
 </resources>

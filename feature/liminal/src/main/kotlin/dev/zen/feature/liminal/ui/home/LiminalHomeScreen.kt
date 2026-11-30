@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -18,6 +19,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -41,6 +43,9 @@ fun LiminalHomeRouteScreen(
     viewModel: LiminalHomeViewModel,
     onBack: () -> Unit,
     onOpenProfile: (Long) -> Unit,
+    onPlanNight: () -> Unit,
+    onOpenNight: () -> Unit,
+    onOpenHistory: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val newName = stringResource(R.string.liminal_new_profile_name)
@@ -49,6 +54,9 @@ fun LiminalHomeRouteScreen(
         onBack = onBack,
         onOpenProfile = onOpenProfile,
         onNewProfile = { viewModel.createProfile(newName, onOpenProfile) },
+        onPlanNight = onPlanNight,
+        onOpenNight = onOpenNight,
+        onOpenHistory = onOpenHistory,
     )
 }
 
@@ -60,6 +68,9 @@ fun LiminalHomeScreen(
     onOpenProfile: (Long) -> Unit,
     onNewProfile: () -> Unit,
     modifier: Modifier = Modifier,
+    onPlanNight: () -> Unit = {},
+    onOpenNight: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -97,11 +108,24 @@ fun LiminalHomeScreen(
                 )
             }
             item(key = "nights") {
-                Text(
-                    text = stringResource(R.string.liminal_nights_coming),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.nightRunning) {
+                        Button(
+                            onClick = onOpenNight,
+                            modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("liminal_return_night"),
+                        ) { Text(stringResource(R.string.liminal_return_night)) }
+                    } else {
+                        Button(
+                            onClick = onPlanNight,
+                            enabled = state.profiles.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("liminal_plan_night"),
+                        ) { Text(stringResource(R.string.liminal_plan_night)) }
+                    }
+                    OutlinedButton(
+                        onClick = onOpenHistory,
+                        modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("liminal_history"),
+                    ) { Text(stringResource(R.string.night_history_title)) }
+                }
             }
             item(key = "heading") {
                 Text(

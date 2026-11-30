@@ -10,6 +10,10 @@ import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.feature.liminal.LiminalFeatureEntry
 import dev.zen.feature.liminal.data.AcousticProfileRepository
 import dev.zen.feature.liminal.data.AcousticProfileRepositoryImpl
+import dev.zen.feature.liminal.data.AndroidPowerStatus
+import dev.zen.feature.liminal.data.NightHistoryRepository
+import dev.zen.feature.liminal.data.NightHistoryRepositoryImpl
+import dev.zen.feature.liminal.data.PowerStatus
 import dev.zen.feature.liminal.session.LiminalAlarms
 import dev.zen.feature.liminal.session.LiminalAlarmsImpl
 import dev.zen.feature.liminal.session.LiminalController
@@ -27,6 +31,12 @@ abstract class LiminalModule {
 
     @Binds
     abstract fun bindAcousticProfileRepository(impl: AcousticProfileRepositoryImpl): AcousticProfileRepository
+
+    @Binds
+    abstract fun bindNightHistoryRepository(impl: NightHistoryRepositoryImpl): NightHistoryRepository
+
+    @Binds
+    abstract fun bindPowerStatus(impl: AndroidPowerStatus): PowerStatus
 
     @Binds
     abstract fun bindLiminalController(impl: LiminalControllerImpl): LiminalController

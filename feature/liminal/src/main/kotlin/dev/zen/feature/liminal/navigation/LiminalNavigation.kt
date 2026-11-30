@@ -1,12 +1,17 @@
 package dev.zen.feature.liminal.navigation
 
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import dev.zen.feature.liminal.ui.calibration.CalibrationRouteScreen
+import dev.zen.feature.liminal.ui.history.NightHistoryRouteScreen
 import dev.zen.feature.liminal.ui.home.LiminalHomeRouteScreen
+import dev.zen.feature.liminal.ui.night.NightRouteScreen
 import dev.zen.feature.liminal.ui.profile.AcousticProfileRouteScreen
+import dev.zen.feature.liminal.ui.setup.NightSetupRouteScreen
+import dev.zen.feature.liminal.ui.summary.NightSummaryRouteScreen
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -18,6 +23,25 @@ data class AcousticProfileRoute(val profileId: Long)
 @Serializable
 data class CalibrationRoute(val profileId: Long)
 
+@Serializable
+data object NightSetupRoute
+
+/** The one active night; the screen reads it from `LiminalController`, so the route carries nothing. */
+@Serializable
+data object NightRoute
+
+/** `sessionId == 0` summarizes the night that just ended. */
+@Serializable
+data class NightSummaryRoute(val sessionId: Long = 0L)
+
+@Serializable
+data object NightHistoryRoute
+
+/** Opens (or returns to) the night screen without stacking duplicates. */
+fun NavController.navigateToNight() {
+    navigate(NightRoute) { launchSingleTop = true }
+}
+
 /** Registers the Liminal Lab screens. */
 fun NavGraphBuilder.liminalGraph(navController: NavHostController) {
     composable<LiminalHomeRoute> {
@@ -25,6 +49,9 @@ fun NavGraphBuilder.liminalGraph(navController: NavHostController) {
             viewModel = hiltViewModel(),
             onBack = { navController.popBackStack() },
             onOpenProfile = { id -> navController.navigate(AcousticProfileRoute(id)) },
+            onPlanNight = { navController.navigate(NightSetupRoute) },
+            onOpenNight = { navController.navigateToNight() },
+            onOpenHistory = { navController.navigate(NightHistoryRoute) },
         )
     }
     composable<AcousticProfileRoute> {
@@ -38,6 +65,43 @@ fun NavGraphBuilder.liminalGraph(navController: NavHostController) {
         CalibrationRouteScreen(
             viewModel = hiltViewModel(),
             onDone = { navController.popBackStack() },
+        )
+    }
+    composable<NightSetupRoute> {
+        NightSetupRouteScreen(
+            viewModel = hiltViewModel(),
+            onBack = { navController.popBackStack() },
+            onStarted = {
+                navController.navigate(NightRoute) {
+                    popUpTo<NightSetupRoute> { inclusive = true }
+                    launchSingleTop = true
+                }
+            },
+        )
+    }
+    composable<NightRoute> {
+        NightRouteScreen(
+            viewModel = hiltViewModel(),
+            onOpenSummary = {
+                navController.navigate(NightSummaryRoute()) {
+                    popUpTo<NightRoute> { inclusive = true }
+                    launchSingleTop = true
+                }
+            },
+            onExit = { navController.popBackStack() },
+        )
+    }
+    composable<NightSummaryRoute> {
+        NightSummaryRouteScreen(
+            viewModel = hiltViewModel(),
+            onDone = { navController.popBackStack() },
+        )
+    }
+    composable<NightHistoryRoute> {
+        NightHistoryRouteScreen(
+            viewModel = hiltViewModel(),
+            onBack = { navController.popBackStack() },
+            onOpenNight = { id -> navController.navigate(NightSummaryRoute(id)) },
         )
     }
 }

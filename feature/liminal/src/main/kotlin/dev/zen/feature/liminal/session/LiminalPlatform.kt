@@ -58,7 +58,7 @@ constructor(
     }
 }
 
-/** Intent extra asking the launcher activity to open the night screen (wired up in L3). */
+/** Intent extra asking the launcher activity to open the night screen. */
 const val EXTRA_OPEN_NIGHT = "dev.zen.extra.OPEN_NIGHT"
 
 /** Opens the app's launcher activity (the feature module does not know `MainActivity`). */

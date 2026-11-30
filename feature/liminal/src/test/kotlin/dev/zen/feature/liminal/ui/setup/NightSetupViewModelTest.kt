@@ -1,0 +1,143 @@
+package dev.zen.feature.liminal.ui.setup
+
+import com.google.common.truth.Truth.assertThat
+import dev.zen.core.testing.FakeClock
+import dev.zen.core.testing.MainDispatcherRule
+import dev.zen.feature.liminal.data.PowerState
+import dev.zen.feature.liminal.domain.AcousticProfile
+import dev.zen.feature.liminal.domain.LiminalMode
+import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.testing.FakeAcousticProfileRepository
+import dev.zen.feature.liminal.testing.FakeLiminalController
+import dev.zen.feature.liminal.testing.FakeNightHistoryRepository
+import dev.zen.feature.liminal.testing.NightFixtures.record
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class NightSetupViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(StandardTestDispatcher())
+
+    private val wall0 = 1_700_000_000_000L
+    private val clock = FakeClock(initialElapsedRealtimeMs = 1_000_000L, initialWallTimeMillis = wall0)
+    private val controller = FakeLiminalController(clock)
+    private val profiles =
+        FakeAcousticProfileRepository(
+            listOf(AcousticProfile(id = 1L, name = "Pillow"), AcousticProfile(id = 2L, name = "Nightstand", whisperFloorDb = -30f)),
+        )
+    private val history = FakeNightHistoryRepository()
+    private var power = PowerState(isCharging = false, batteryPct = 80)
+
+    private fun TestScope.viewModel(): NightSetupViewModel {
+        val vm = NightSetupViewModel(profiles, history, controller, { power }, clock)
+        backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+        return vm
+    }
+
+    @Test
+    fun firstNight_defaultsToPassiveTlrOnTheMattressWithTheFirstProfile() = runTest(mainDispatcherRule.testDispatcher) {
+        val state = viewModel().uiState.value
+        assertThat(state.loading).isFalse()
+        assertThat(state.choices).isEqualTo(NightChoices(LiminalMode.PASSIVE_TLR, PlacementMode.MATTRESS_PILLOW, profileId = 1L, conditioning = true))
+        assertThat(state.canStart).isTrue()
+    }
+
+    @Test
+    fun laterNights_rememberTheLastNightsChoices() = runTest(mainDispatcherRule.testDispatcher) {
+        history.add(record(profileName = "Nightstand", mode = LiminalMode.WBTB_CANWILD, placement = PlacementMode.NIGHTSTAND))
+        val state = viewModel().uiState.value
+        assertThat(state.choices.mode).isEqualTo(LiminalMode.WBTB_CANWILD)
+        assertThat(state.choices.placement).isEqualTo(PlacementMode.NIGHTSTAND)
+        assertThat(state.profile?.name).isEqualTo("Nightstand")
+    }
+
+    @Test
+    fun preview_showsLightsOutAndTheFirstPulseOfEachWindow() = runTest(mainDispatcherRule.testDispatcher) {
+        val preview = viewModel().uiState.value.preview
+        val lightsOut = wall0 + 3.minutes.inWholeMilliseconds
+        assertThat(preview?.lightsOutWall).isEqualTo(lightsOut)
+        val gate = lightsOut + (4.hours + 45.minutes).inWholeMilliseconds
+        assertThat(preview?.cueWalls).containsExactly(gate, gate + 40.minutes.inWholeMilliseconds, gate + 80.minutes.inWholeMilliseconds).inOrder()
+    }
+
+    @Test
+    fun wbtbWithoutConditioning_previewsTheWakeBowl() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel()
+        vm.onModeSelected(LiminalMode.WBTB_CANWILD)
+        vm.onConditioningChanged(false)
+        runCurrent()
+        assertThat(vm.uiState.value.preview?.cueWalls).containsExactly(wall0 + 5.hours.inWholeMilliseconds)
+    }
+
+    @Test
+    fun chargingWarning_onlyForTheMattressAndRefreshedOnResume() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel()
+        assertThat(vm.uiState.value.chargingOnBedding).isFalse()
+        power = PowerState(isCharging = true, batteryPct = 30)
+        vm.refreshPower()
+        runCurrent()
+        assertThat(vm.uiState.value.chargingOnBedding).isTrue()
+        assertThat(vm.uiState.value.lowBattery).isFalse()
+        vm.onPlacementSelected(PlacementMode.NIGHTSTAND)
+        runCurrent()
+        assertThat(vm.uiState.value.chargingOnBedding).isFalse()
+
+        power = PowerState(isCharging = false, batteryPct = 30)
+        vm.refreshPower()
+        runCurrent()
+        assertThat(vm.uiState.value.lowBattery).isTrue()
+    }
+
+    @Test
+    fun start_buildsTheConfigAndOpensTheNight() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel()
+        vm.onProfileSelected(2L)
+        vm.onPlacementSelected(PlacementMode.NIGHTSTAND)
+        runCurrent()
+        var opened = 0
+        vm.start { opened++ }
+        runCurrent()
+        assertThat(opened).isEqualTo(1)
+        val config = controller.started.single()
+        assertThat(config.profile.name).isEqualTo("Nightstand")
+        assertThat(config.placementMode).isEqualTo(PlacementMode.NIGHTSTAND)
+        assertThat(config.runBedtimeConditioning).isTrue()
+    }
+
+    @Test
+    fun start_whileASitRunsShowsBusyAndStays() = runTest(mainDispatcherRule.testDispatcher) {
+        controller.busy = true
+        val vm = viewModel()
+        var opened = 0
+        vm.start { opened++ }
+        runCurrent()
+        assertThat(opened).isEqualTo(0)
+        assertThat(vm.uiState.value.busy).isTrue()
+        vm.onModeSelected(LiminalMode.WBTB_CANWILD)
+        runCurrent()
+        assertThat(vm.uiState.value.busy).isFalse()
+    }
+
+    @Test
+    fun start_whileOurOwnNightRunsReturnsToIt() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel()
+        vm.start {}
+        runCurrent()
+        var opened = 0
+        vm.start { opened++ }
+        runCurrent()
+        assertThat(opened).isEqualTo(1)
+        assertThat(controller.started).hasSize(1)
+        assertThat(vm.uiState.value.busy).isFalse()
+    }
+}

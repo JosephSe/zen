@@ -50,6 +50,16 @@ interface LiminalDao {
     @Query("SELECT * FROM liminal_sessions ORDER BY started_at DESC, id DESC")
     fun observeSessions(): Flow<List<LiminalSessionEntity>>
 
+    @Query("SELECT * FROM liminal_sessions WHERE id = :id")
+    fun observeSession(id: Long): Flow<LiminalSessionEntity?>
+
+    /** The night logged for a run that started at [startedAt] (newest if several). */
+    @Query("SELECT * FROM liminal_sessions WHERE started_at = :startedAt ORDER BY id DESC LIMIT 1")
+    fun observeSessionStartedAt(startedAt: Long): Flow<LiminalSessionEntity?>
+
+    @Query("UPDATE liminal_sessions SET notes = :notes, tags_csv = :tagsCsv WHERE id = :id")
+    suspend fun updateJournal(id: Long, notes: String, tagsCsv: String)
+
     @Query("SELECT * FROM liminal_events WHERE session_id = :sessionId ORDER BY at_wall ASC, id ASC")
     suspend fun eventsFor(sessionId: Long): List<LiminalEventEntity>
 
