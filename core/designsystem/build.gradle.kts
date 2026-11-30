@@ -8,5 +8,12 @@ android {
 }
 
 dependencies {
+    api(projects.core.common)
     implementation(libs.androidx.core.ktx)
+    api(libs.androidx.compose.material.icons.extended)
+
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.truth)
 }

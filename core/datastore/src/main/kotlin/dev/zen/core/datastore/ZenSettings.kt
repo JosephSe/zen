@@ -1,0 +1,19 @@
+package dev.zen.core.datastore
+
+import dev.zen.core.common.AudioOutput
+import dev.zen.core.common.ThemeMode
+
+data class ZenSettings(
+    val bellVolumePct: Float = 80f,
+    val audioOutput: AudioOutput = AudioOutput.ALARM,
+    val vibrateWithBell: Boolean = false,
+    val keepScreenOn: Boolean = true,
+    val zeroPhotonVeil: Boolean = true,
+    val dimAfterSeconds: Int = 10,
+    val theme: ThemeMode = ThemeMode.CALM_DARK,
+    val autoNightAmber: Boolean = true,
+    val defaultStageBell: String = "bowl_soft",
+    val defaultFinalBell: String = "gong_temple",
+    val templatesSeeded: Boolean = false,
+    val showCompletionNotification: Boolean = true,
+)

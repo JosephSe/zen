@@ -20,3 +20,25 @@ This document records unavoidable toolchain, API, and library adjustments made r
 
 4. **Spotless / ktlint `@Composable` Function Naming:**
    - Added `.editorconfig` and Spotless `editorConfigOverride` with `ktlint_function_naming_ignore_when_annotated_with = Composable` so PascalCase Compose functions pass `spotlessApply` / `spotlessCheck`.
+
+## M1 — Core Modules & App Shell
+
+1. **`590 nm` Night Amber Hex Normalization (`B = 0`, `G <= 0x5A`):**
+   - `0001` §4.1 (`#C85A17` primary, `#6E320D` secondary) and `0002` §6 (`#8A3B0E`) included non-zero blue channel bytes (`0x17`, `0x0D`, `0x0E`) alongside the rule *"zero blue and zero green channel values: `B = 0`, `G <= 0x5A`"*.
+   - **Adjustment:** Normalized `NightAmberColorScheme` and `NightAmberZenColors` to strict `B = 0, G <= 0x5A` values (`#C85A00` primary, `#6E3200` secondary, `#8A3B00` tertiary/veil content) on `#000000` background/surface, verified in `ZenThemeTest`.
+
+2. **Placement of `ThemeMode`, `AudioOutput`, and `ActivePracticeCoordinator` in `:core:common`:**
+   - `0001` §4.1 / §8.1 references `ThemeMode` in `:core:designsystem` (`ZenTheme`) and `:core:datastore` (`ZenSettings`), while `:core:datastore` and `:core:audio` must depend on `:core:common` without depending on Compose (`:core:designsystem`).
+   - **Adjustment:** Placed `ThemeMode`, `AudioOutput`, and `ActivePracticeCoordinator` / `ActivePracticeType` in `:core:common` (which remains free of Compose dependencies) and re-exported `:core:common` via `api(projects.core.common)` in `:core:designsystem`, `:core:datastore`, `:core:audio`, and `:core:testing`.
+
+3. **Android 14+ `data_extraction_rules.xml` Parent `<include>` for Lint Compatibility:**
+   - `0001` §8.1 specifies backing up `zen.db` and `zen_settings.preferences_pb` while excluding `active_session.preferences_pb` and `active_liminal.preferences_pb`.
+   - **Adjustment:** Enabled `android:allowBackup="true"` with `android:dataExtractionRules="@xml/data_extraction_rules"` in `app/src/main/AndroidManifest.xml`, using `<include domain="database" path="zen.db" />` and `<include domain="file" path="datastore" />` paired with explicit `<exclude domain="file" path="datastore/active_session.preferences_pb" />` and `<exclude domain="file" path="datastore/active_liminal.preferences_pb" />` in both `<cloud-backup>` and `<device-transfer>` so Android Lint's `DataExtractionRules` check passes cleanly.
+
+4. **Room Stage Position Swap Pre-Shift (`-(id + 1)`):**
+   - `stages` defines a unique index on `(sequence_id, position)` (`0001` §5.2). Reordering existing stages directly via `@Upsert` can trigger a transient `UNIQUE constraint failed` SQLite error.
+   - **Adjustment:** Inside `@Transaction SequenceDao.saveSequenceWithStages`, retained stages are shifted to unique negative positions `-(id + 1)` prior to `@Upsert`ing the normalized `0..n-1` positions, preserving all existing `Stage.id`s without constraint errors.
+
+5. **Shared `@Embedded BellColumns` Omitting SQLite `DEFAULT` on `final_bell_strikes` & `bell_strikes`:**
+   - `0001` §5.2 specifies `final_bell_strikes INTEGER NOT NULL DEFAULT 3` on `sequences` and `bell_strikes INTEGER NOT NULL DEFAULT 1` on `stages`, while sharing `BellColumns` across `SequenceEntity.startBell`, `SequenceEntity.finalBell`, `StageEntity.horizonBell`, and `StageEntity.bell`.
+   - **Adjustment:** `@Embedded BellColumns` intentionally omits a SQLite column `DEFAULT` on `strikes` (`1.json` keeps `final_bell_strikes` and `bell_strikes` without `defaultValue`), because all Room inserts provide the explicit Kotlin `BellColumns.strikes` value (`SequenceEntity.finalBell` defaults to `BellColumns(sound = "gong_temple", strikes = 3)` in Kotlin, and `BellColumns.strikes` defaults to `1`).

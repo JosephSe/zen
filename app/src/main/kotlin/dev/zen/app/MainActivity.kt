@@ -4,52 +4,51 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.activity.viewModels
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
+import dev.zen.app.navigation.ZenNavHost
+import dev.zen.core.designsystem.FeatureEntry
+import dev.zen.core.designsystem.theme.ZenTheme
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject
+    lateinit var featureEntries: Set<@JvmSuppressWildcards FeatureEntry>
+
+    private val mainViewModel: MainViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            ZenShellScreen()
-        }
-    }
-}
+            val settings by mainViewModel.settings.collectAsStateWithLifecycle()
+            val navController = rememberNavController()
 
-@Composable
-private fun ZenShellScreen() {
-    MaterialTheme(
-        colorScheme =
-        darkColorScheme(
-            background = Color(0xFF0D0F0E),
-            surface = Color(0xFF0D0F0E),
-            onBackground = Color(0xFFE6E8E6),
-            onSurface = Color(0xFFE6E8E6),
-        ),
-    ) {
-        Scaffold { innerPadding ->
-            Box(
-                modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center,
+            ZenTheme(
+                themeMode = settings.theme,
+                autoNightAmber = settings.autoNightAmber,
             ) {
-                Text(
-                    text = "Zen",
-                    style = MaterialTheme.typography.headlineMedium,
+                val view = LocalView.current
+                val isLight = ZenTheme.colors.isLight
+                if (!view.isInEditMode) {
+                    SideEffect {
+                        val window = (view.context as? ComponentActivity)?.window ?: return@SideEffect
+                        val controller = WindowCompat.getInsetsController(window, view)
+                        controller.isAppearanceLightStatusBars = isLight
+                        controller.isAppearanceLightNavigationBars = isLight
+                    }
+                }
+
+                ZenNavHost(
+                    navController = navController,
+                    featureEntries = featureEntries,
                 )
             }
         }

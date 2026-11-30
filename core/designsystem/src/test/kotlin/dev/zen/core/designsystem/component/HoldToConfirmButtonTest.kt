@@ -1,0 +1,104 @@
+package dev.zen.core.designsystem.component
+
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import dev.zen.core.designsystem.theme.ZenTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class HoldToConfirmButtonTest {
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    @Test
+    fun releasingBefore1500ms_cancelsCleanlyWithoutConfirming() {
+        var confirmCount = 0
+        var cancelCount = 0
+        var holdStartCount = 0
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            ZenTheme {
+                HoldToConfirmButton(
+                    label = "End Sit",
+                    onConfirm = { confirmCount++ },
+                    onHoldStart = { holdStartCount++ },
+                    onHoldCancel = { cancelCount++ },
+                )
+            }
+        }
+
+        val node = composeTestRule.onNodeWithText("End Sit")
+        node.assertWidthIsAtLeast(48.dp)
+        node.assertHeightIsAtLeast(48.dp)
+
+        node.performTouchInput { down(center) }
+        composeTestRule.mainClock.advanceTimeBy(1_000L)
+        node.performTouchInput { up() }
+        composeTestRule.mainClock.advanceTimeBy(1_000L)
+
+        assertThat(holdStartCount).isEqualTo(1)
+        assertThat(confirmCount).isEqualTo(0)
+        assertThat(cancelCount).isEqualTo(1)
+    }
+
+    @Test
+    fun holdingForFull1500ms_firesOnConfirmWithoutCancel() {
+        var confirmCount = 0
+        var cancelCount = 0
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            ZenTheme {
+                HoldToConfirmButton(
+                    label = "Skip Stage",
+                    onConfirm = { confirmCount++ },
+                    onHoldCancel = { cancelCount++ },
+                )
+            }
+        }
+
+        val node = composeTestRule.onNodeWithText("Skip Stage")
+        node.performTouchInput { down(center) }
+        composeTestRule.mainClock.advanceTimeBy(1_550L)
+
+        assertThat(confirmCount).isEqualTo(1)
+        assertThat(cancelCount).isEqualTo(0)
+
+        node.performTouchInput { up() }
+        composeTestRule.mainClock.advanceTimeBy(100L)
+        assertThat(confirmCount).isEqualTo(1)
+        assertThat(cancelCount).isEqualTo(0)
+    }
+
+    @Test
+    fun disabledButton_ignoresHoldPast1500ms() {
+        var confirmCount = 0
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            ZenTheme {
+                HoldToConfirmButton(
+                    label = "Locked",
+                    enabled = false,
+                    onConfirm = { confirmCount++ },
+                )
+            }
+        }
+
+        val node = composeTestRule.onNodeWithText("Locked")
+        node.performTouchInput { down(center) }
+        composeTestRule.mainClock.advanceTimeBy(2_000L)
+        node.performTouchInput { up() }
+
+        assertThat(confirmCount).isEqualTo(0)
+    }
+}

@@ -1,0 +1,188 @@
+package dev.zen.core.datastore
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import dev.zen.core.common.AudioOutput
+import dev.zen.core.common.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+
+interface SettingsRepository {
+    val settings: Flow<ZenSettings>
+
+    suspend fun update(transform: (ZenSettings) -> ZenSettings)
+
+    suspend fun setBellVolumePct(volumePct: Float)
+
+    suspend fun setAudioOutput(audioOutput: AudioOutput)
+
+    suspend fun setVibrateWithBell(vibrate: Boolean)
+
+    suspend fun setKeepScreenOn(keepScreenOn: Boolean)
+
+    suspend fun setZeroPhotonVeil(zeroPhotonVeil: Boolean)
+
+    suspend fun setDimAfterSeconds(seconds: Int)
+
+    suspend fun setTheme(theme: ThemeMode)
+
+    suspend fun setAutoNightAmber(autoNightAmber: Boolean)
+
+    suspend fun setDefaultStageBell(soundId: String)
+
+    suspend fun setDefaultFinalBell(soundId: String)
+
+    suspend fun setTemplatesSeeded(seeded: Boolean)
+
+    suspend fun setShowCompletionNotification(show: Boolean)
+}
+
+@Singleton
+class SettingsRepositoryImpl
+@Inject
+constructor(
+    @param:ZenSettingsDataStore private val dataStore: DataStore<Preferences>,
+) : SettingsRepository {
+    override val settings: Flow<ZenSettings> =
+        dataStore.data
+            .catch { error ->
+                if (error is IOException) {
+                    emit(emptyPreferences())
+                } else {
+                    throw error
+                }
+            }
+            .map { prefs -> prefs.toZenSettings() }
+
+    override suspend fun update(transform: (ZenSettings) -> ZenSettings) {
+        dataStore.edit { prefs ->
+            val updated = transform(prefs.toZenSettings()).sanitized()
+            prefs[KEY_BELL_VOLUME_PCT] = updated.bellVolumePct
+            prefs[KEY_AUDIO_OUTPUT] = updated.audioOutput.name
+            prefs[KEY_VIBRATE_WITH_BELL] = updated.vibrateWithBell
+            prefs[KEY_KEEP_SCREEN_ON] = updated.keepScreenOn
+            prefs[KEY_ZERO_PHOTON_VEIL] = updated.zeroPhotonVeil
+            prefs[KEY_DIM_AFTER_SECONDS] = updated.dimAfterSeconds
+            prefs[KEY_THEME] = updated.theme.name
+            prefs[KEY_AUTO_NIGHT_AMBER] = updated.autoNightAmber
+            prefs[KEY_DEFAULT_STAGE_BELL] = updated.defaultStageBell
+            prefs[KEY_DEFAULT_FINAL_BELL] = updated.defaultFinalBell
+            prefs[KEY_TEMPLATES_SEEDED] = updated.templatesSeeded
+            prefs[KEY_SHOW_COMPLETION_NOTIFICATION] = updated.showCompletionNotification
+        }
+    }
+
+    override suspend fun setBellVolumePct(volumePct: Float) {
+        update { it.copy(bellVolumePct = volumePct) }
+    }
+
+    override suspend fun setAudioOutput(audioOutput: AudioOutput) {
+        update { it.copy(audioOutput = audioOutput) }
+    }
+
+    override suspend fun setVibrateWithBell(vibrate: Boolean) {
+        update { it.copy(vibrateWithBell = vibrate) }
+    }
+
+    override suspend fun setKeepScreenOn(keepScreenOn: Boolean) {
+        update { it.copy(keepScreenOn = keepScreenOn) }
+    }
+
+    override suspend fun setZeroPhotonVeil(zeroPhotonVeil: Boolean) {
+        update { it.copy(zeroPhotonVeil = zeroPhotonVeil) }
+    }
+
+    override suspend fun setDimAfterSeconds(seconds: Int) {
+        update { it.copy(dimAfterSeconds = seconds) }
+    }
+
+    override suspend fun setTheme(theme: ThemeMode) {
+        update { it.copy(theme = theme) }
+    }
+
+    override suspend fun setAutoNightAmber(autoNightAmber: Boolean) {
+        update { it.copy(autoNightAmber = autoNightAmber) }
+    }
+
+    override suspend fun setDefaultStageBell(soundId: String) {
+        update { it.copy(defaultStageBell = soundId) }
+    }
+
+    override suspend fun setDefaultFinalBell(soundId: String) {
+        update { it.copy(defaultFinalBell = soundId) }
+    }
+
+    override suspend fun setTemplatesSeeded(seeded: Boolean) {
+        update { it.copy(templatesSeeded = seeded) }
+    }
+
+    override suspend fun setShowCompletionNotification(show: Boolean) {
+        update { it.copy(showCompletionNotification = show) }
+    }
+
+    private fun Preferences.toZenSettings(): ZenSettings {
+        val defaults = ZenSettings()
+        val rawAudioOutput = this[KEY_AUDIO_OUTPUT]
+        val rawTheme = this[KEY_THEME]
+        return ZenSettings(
+            bellVolumePct =
+            (this[KEY_BELL_VOLUME_PCT] ?: defaults.bellVolumePct)
+                .coerceIn(MIN_BELL_VOLUME_PCT, MAX_BELL_VOLUME_PCT),
+            audioOutput =
+            rawAudioOutput?.let {
+                runCatching { AudioOutput.valueOf(it) }.getOrDefault(defaults.audioOutput)
+            } ?: defaults.audioOutput,
+            vibrateWithBell = this[KEY_VIBRATE_WITH_BELL] ?: defaults.vibrateWithBell,
+            keepScreenOn = this[KEY_KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
+            zeroPhotonVeil = this[KEY_ZERO_PHOTON_VEIL] ?: defaults.zeroPhotonVeil,
+            dimAfterSeconds = (this[KEY_DIM_AFTER_SECONDS] ?: defaults.dimAfterSeconds).coerceAtLeast(0),
+            theme =
+            rawTheme?.let {
+                runCatching { ThemeMode.valueOf(it) }.getOrDefault(defaults.theme)
+            } ?: defaults.theme,
+            autoNightAmber = this[KEY_AUTO_NIGHT_AMBER] ?: defaults.autoNightAmber,
+            defaultStageBell =
+            this[KEY_DEFAULT_STAGE_BELL]?.takeIf { it.isNotBlank() } ?: defaults.defaultStageBell,
+            defaultFinalBell =
+            this[KEY_DEFAULT_FINAL_BELL]?.takeIf { it.isNotBlank() } ?: defaults.defaultFinalBell,
+            templatesSeeded = this[KEY_TEMPLATES_SEEDED] ?: defaults.templatesSeeded,
+            showCompletionNotification =
+            this[KEY_SHOW_COMPLETION_NOTIFICATION] ?: defaults.showCompletionNotification,
+        )
+    }
+
+    private fun ZenSettings.sanitized(): ZenSettings = copy(
+        bellVolumePct = bellVolumePct.coerceIn(MIN_BELL_VOLUME_PCT, MAX_BELL_VOLUME_PCT),
+        dimAfterSeconds = dimAfterSeconds.coerceAtLeast(0),
+        defaultStageBell = defaultStageBell.ifBlank { "bowl_soft" },
+        defaultFinalBell = defaultFinalBell.ifBlank { "gong_temple" },
+    )
+
+    internal companion object {
+        const val MIN_BELL_VOLUME_PCT = 0.1f
+        const val MAX_BELL_VOLUME_PCT = 100f
+
+        val KEY_BELL_VOLUME_PCT = floatPreferencesKey("bell_volume_pct")
+        val KEY_AUDIO_OUTPUT = stringPreferencesKey("audio_output")
+        val KEY_VIBRATE_WITH_BELL = booleanPreferencesKey("vibrate_with_bell")
+        val KEY_KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val KEY_ZERO_PHOTON_VEIL = booleanPreferencesKey("zero_photon_veil")
+        val KEY_DIM_AFTER_SECONDS = intPreferencesKey("dim_after_seconds")
+        val KEY_THEME = stringPreferencesKey("theme")
+        val KEY_AUTO_NIGHT_AMBER = booleanPreferencesKey("auto_night_amber")
+        val KEY_DEFAULT_STAGE_BELL = stringPreferencesKey("default_stage_bell")
+        val KEY_DEFAULT_FINAL_BELL = stringPreferencesKey("default_final_bell")
+        val KEY_TEMPLATES_SEEDED = booleanPreferencesKey("templates_seeded")
+        val KEY_SHOW_COMPLETION_NOTIFICATION = booleanPreferencesKey("show_completion_notification")
+    }
+}

@@ -1,4 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Zen</string>
+    <string name="home_title">Zen</string>
+    <string name="home_subtitle">Quiet practice</string>
+    <string name="home_empty_title">Ready for stillness</string>
+    <string name="home_empty_body">Practice modules will appear here as they are enabled. Open Settings to tune night amber lighting, bells, and screen dimming.</string>
+    <string name="home_open_settings">Open Settings</string>
+    <string name="home_active_banner_sequence">Sequence in progress — return</string>
+    <string name="home_active_banner_liminal">Liminal session in progress — return</string>
+    <string name="cd_open_settings">Settings</string>
+    <string name="cd_navigate_back">Back</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_appearance">Appearance &amp; Night Hygiene</string>
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_theme_calm_dark">Calm Dark</string>
+    <string name="settings_theme_night_amber">Night Amber</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_dynamic">Dynamic</string>
+    <string name="settings_auto_night_amber_title">Auto Night Amber (21:00–07:00)</string>
+    <string name="settings_auto_night_amber_subtitle">590 nm red-amber on #000000 OLED</string>
+    <string name="settings_keep_screen_on_title">Keep Screen On</string>
+    <string name="settings_keep_screen_on_subtitle">Prevent display sleep during active sessions</string>
+    <string name="settings_zero_photon_veil_title">Zero-Photon Veil</string>
+    <string name="settings_zero_photon_veil_subtitle">Fade active session screen to #000000 OLED black</string>
+    <string name="settings_dim_after_title">Dim After</string>
+
+    <string name="settings_section_audio">Audio &amp; Haptics</string>
+    <string name="settings_bell_volume_title">Bell Volume</string>
+    <string name="settings_audio_output_title">Audio Output</string>
+    <string name="settings_audio_output_alarm">Alarm</string>
+    <string name="settings_audio_output_media">Media</string>
+    <string name="settings_vibrate_with_bell_title">Vibrate with Bell</string>
+    <string name="settings_vibrate_with_bell_subtitle">Pair bell strikes with a gentle tactile pulse</string>
+
+    <string name="settings_section_notifications">Notifications</string>
+    <string name="settings_completion_notification_title">Show Completion Notification</string>
+    <string name="settings_completion_notification_subtitle">Notify gently when a timed practice finishes</string>
 </resources>

@@ -1,3 +1,72 @@
 package dev.zen.core.datastore
 
-internal object DataStoreModule
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.preferencesDataStoreFile
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import dev.zen.core.common.ActivePracticeCoordinator
+import dev.zen.core.common.IoDispatcher
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import javax.inject.Qualifier
+import javax.inject.Singleton
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+internal annotation class ZenSettingsDataStore
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+internal annotation class ActiveSessionPrefs
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class DataStoreModule {
+    @Binds
+    @Singleton
+    abstract fun bindSettingsRepository(impl: SettingsRepositoryImpl): SettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindActiveSessionDataStore(impl: ActiveSessionDataStoreImpl): ActiveSessionDataStore
+
+    @Binds
+    @Singleton
+    abstract fun bindActivePracticeCoordinator(impl: ActivePracticeCoordinatorImpl): ActivePracticeCoordinator
+
+    companion object {
+        @Provides
+        @Singleton
+        @ZenSettingsDataStore
+        fun provideZenSettingsDataStore(
+            @ApplicationContext context: Context,
+            @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+            corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+            scope = CoroutineScope(SupervisorJob() + ioDispatcher),
+            produceFile = { context.preferencesDataStoreFile("zen_settings") },
+        )
+
+        @Provides
+        @Singleton
+        @ActiveSessionPrefs
+        fun provideActiveSessionDataStore(
+            @ApplicationContext context: Context,
+            @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+            corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+            scope = CoroutineScope(SupervisorJob() + ioDispatcher),
+            produceFile = { context.preferencesDataStoreFile("active_session") },
+        )
+    }
+}

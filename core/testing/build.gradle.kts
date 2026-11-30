@@ -7,7 +7,7 @@ android {
 }
 
 dependencies {
-    implementation(projects.core.common)
-    implementation(libs.junit)
-    implementation(libs.kotlinx.coroutines.test)
+    api(projects.core.common)
+    api(libs.junit)
+    api(libs.kotlinx.coroutines.test)
 }

@@ -1,0 +1,107 @@
+package dev.zen.core.designsystem.component
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import dev.zen.core.designsystem.theme.ZenTheme
+
+@Composable
+fun ZeroPhotonVeil(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    pitchBlack: Boolean = false,
+    onTap: (() -> Unit)? = null,
+    content: @Composable BoxScope.(contentColor: Color) -> Unit = {},
+) {
+    val veilBackground = Color.Black
+    val contentColor = ZenTheme.colors.veilContent
+    val interactionSource = remember { MutableInteractionSource() }
+
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(animationSpec = tween(durationMillis = 350)),
+        exit = fadeOut(animationSpec = tween(durationMillis = 250)),
+    ) {
+        Box(
+            modifier =
+            Modifier
+                .fillMaxSize()
+                .background(veilBackground)
+                .testTag("zero_photon_veil")
+                .then(
+                    if (onTap != null) {
+                        Modifier.clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = onTap,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!pitchBlack) {
+                content(contentColor)
+            }
+        }
+    }
+}
+
+@Composable
+fun ScreenBrightnessEffect(
+    dimmed: Boolean,
+    dimmedBrightness: Float = 0.01f,
+) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+
+    DisposableEffect(activity, dimmed, dimmedBrightness) {
+        val window = activity?.window
+        val originalBrightness =
+            window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        if (window != null) {
+            val params = window.attributes
+            params.screenBrightness =
+                if (dimmed) {
+                    dimmedBrightness.coerceIn(0.01f, 1f)
+                } else {
+                    WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                }
+            window.attributes = params
+        }
+        onDispose {
+            if (window != null) {
+                val params = window.attributes
+                params.screenBrightness = originalBrightness
+                window.attributes = params
+            }
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
