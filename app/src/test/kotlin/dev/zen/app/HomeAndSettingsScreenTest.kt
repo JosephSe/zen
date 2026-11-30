@@ -25,6 +25,7 @@ import dev.zen.core.datastore.SettingsRepositoryImpl
 import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.testing.FakeActivePracticeCoordinator
+import dev.zen.core.testing.FakeBellPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -72,7 +73,7 @@ class HomeAndSettingsScreenTest {
                     navController = navController,
                     featureEntries = emptySet(),
                     homeViewModelProvider = { remember { HomeViewModel(coordinator) } },
-                    settingsViewModelProvider = { remember { SettingsViewModel(settingsRepository) } },
+                    settingsViewModelProvider = { remember { SettingsViewModel(settingsRepository, FakeBellPlayer()) } },
                 )
             }
         }
@@ -98,7 +99,7 @@ class HomeAndSettingsScreenTest {
         composeTestRule.onNodeWithTag("auto_night_amber_switch").assertIsOff()
         composeTestRule.onNodeWithTag("theme_mode_NIGHT_AMBER").assertIsSelected()
 
-        val standaloneRecreatedVm = SettingsViewModel(settingsRepository)
+        val standaloneRecreatedVm = SettingsViewModel(settingsRepository, FakeBellPlayer())
         assertThat(standaloneRecreatedVm.uiState.first { it.isLoaded }.settings).isEqualTo(persisted)
     }
 

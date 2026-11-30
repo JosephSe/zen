@@ -31,5 +31,10 @@ interface SequenceEditorActions {
 
     fun setFinalBell(bell: Bell)
 
+    /** Rings [bell] as configured (sound, strikes, vibrate, Jyoti swell), replacing any running preview. */
+    fun previewBell(bell: Bell)
+
+    fun stopBellPreview()
+
     fun start()
 }

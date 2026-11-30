@@ -9,6 +9,7 @@ android {
 dependencies {
     api(projects.core.common)
     api(projects.core.datastore)
+    api(projects.core.audio)
     api(libs.junit)
     api(libs.kotlinx.coroutines.test)
 }

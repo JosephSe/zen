@@ -6,6 +6,10 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.audio.BellCue
+import dev.zen.core.common.AudioOutput
+import dev.zen.core.datastore.toBellPlayback
+import dev.zen.core.testing.FakeBellPlayer
 import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.sequences.data.SequenceTemplates
@@ -35,6 +39,7 @@ class SequenceEditorViewModelTest {
 
     private val repository = FakeSequenceRepository()
     private val settings = FakeSettingsRepository()
+    private val bellPlayer = FakeBellPlayer()
     private val store = ViewModelStore()
 
     @After
@@ -50,6 +55,7 @@ class SequenceEditorViewModelTest {
                         savedStateHandle = SavedStateHandle(mapOf(SequenceEditorViewModel.ARG_SEQUENCE_ID to id)),
                         repository = repository,
                         settingsRepository = settings,
+                        bellPlayer = bellPlayer,
                         applicationScope = applicationScope,
                     )
                 }
@@ -257,5 +263,55 @@ class SequenceEditorViewModelTest {
         runCurrent()
 
         assertThat(repository.saved.map { it.name }).containsExactly("Unsaved")
+    }
+
+    @Test
+    fun previewBell_ringsConfiguredCueWithCurrentSettings_andTracksPlayback() = runTest(mainDispatcherRule.testDispatcher) {
+        settings.setBellVolumePct(35f)
+        settings.setAudioOutput(AudioOutput.MEDIA)
+        val viewModel = loadedDraft()
+        val bell = Bell("gong_temple", strikes = 3, vibrate = true, earsSealed = true)
+
+        viewModel.previewBell(bell)
+        advanceUntilIdle()
+
+        assertThat(bellPlayer.played).containsExactly(
+            BellCue("gong_temple", strikes = 3, vibrate = true, earsSealed = true) to settings.current.toBellPlayback(),
+        )
+        assertThat(bellPlayer.played.single().second.volumePct).isEqualTo(35f)
+        assertThat(viewModel.uiState.value.isBellPreviewPlaying).isTrue()
+
+        bellPlayer.finishAll()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isBellPreviewPlaying).isFalse()
+        // Previewing is not an edit: nothing is written for a draft.
+        assertThat(repository.saved).isEmpty()
+    }
+
+    @Test
+    fun stopBellPreview_cancelsOnlyThePreview() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        viewModel.previewBell(Bell("bowl_soft"))
+        advanceUntilIdle()
+
+        viewModel.stopBellPreview()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.isBellPreviewPlaying).isFalse()
+        assertThat(bellPlayer.isPlaying.value).isFalse()
+    }
+
+    @Test
+    fun mutedOutput_followsSelectedStream() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        assertThat(viewModel.uiState.value.mutedOutput).isNull()
+
+        bellPlayer.mutedOutputs.value = setOf(AudioOutput.MEDIA)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.mutedOutput).isNull()
+
+        settings.setAudioOutput(AudioOutput.MEDIA)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.mutedOutput).isEqualTo(AudioOutput.MEDIA)
     }
 }

@@ -4,9 +4,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.zen.core.audio.BellPlayer
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.datastore.SettingsRepository
+import dev.zen.core.datastore.toBellPlayback
 import dev.zen.feature.sequences.data.SequenceRepository
+import dev.zen.feature.sequences.data.toCue
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
@@ -16,7 +19,9 @@ import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.convertTo
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +30,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -42,7 +48,7 @@ import kotlin.time.Duration
  * text cursors, focus and drags are never disturbed. A new sequence stays an in-memory draft
  * until the first edit or Start.
  */
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SequenceEditorViewModel
 @Inject
@@ -50,6 +56,7 @@ constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: SequenceRepository,
     private val settingsRepository: SettingsRepository,
+    private val bellPlayer: BellPlayer,
     @param:ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel(),
     SequenceEditorActions {
@@ -64,9 +71,12 @@ constructor(
     private var meta = PersistedMeta()
     private var nextKey = 0L
 
+    @Volatile private var previewJob: Job? = null
+
     init {
         viewModelScope.launch {
             load()
+            launch { observeMutedOutput() }
             _uiState
                 .map { it.revision }
                 .distinctUntilChanged()
@@ -142,6 +152,23 @@ constructor(
 
     override fun setFinalBell(bell: Bell) = edit { it.copy(finalBell = bell) }
 
+    override fun previewBell(bell: Bell) {
+        viewModelScope.launch {
+            val playback = settingsRepository.settings.first().toBellPlayback()
+            previewJob?.cancel()
+            val job = bellPlayer.launch(bell.toCue(), playback)
+            previewJob = job
+            _uiState.update { it.copy(isBellPreviewPlaying = true) }
+            job.invokeOnCompletion {
+                if (previewJob === job) _uiState.update { it.copy(isBellPreviewPlaying = false) }
+            }
+        }
+    }
+
+    override fun stopBellPreview() {
+        previewJob?.cancel()
+    }
+
     /** Persists immediately (even an untouched draft) and then requests navigation to the session. */
     override fun start() {
         viewModelScope.launch {
@@ -155,10 +182,20 @@ constructor(
     }
 
     override fun onCleared() {
+        previewJob?.cancel()
         // viewModelScope is already cancelled here; flush any edit still inside the debounce window.
         if (_uiState.value.revision > savedRevision) {
             applicationScope.launch { persist() }
         }
+    }
+
+    /** Muted-stream warning for the selected output; started after [load] so it is never overwritten. */
+    private suspend fun observeMutedOutput() {
+        settingsRepository.settings
+            .map { it.audioOutput }
+            .distinctUntilChanged()
+            .flatMapLatest { output -> bellPlayer.outputMuted(output).map { muted -> output.takeIf { muted } } }
+            .collect { muted -> _uiState.update { it.copy(mutedOutput = muted) } }
     }
 
     private suspend fun load() {

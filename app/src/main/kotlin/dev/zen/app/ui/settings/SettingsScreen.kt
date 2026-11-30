@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -56,6 +57,7 @@ fun SettingsRouteScreen(
         onThemeSelected = viewModel::onThemeSelected,
         onAutoNightAmberChanged = viewModel::onAutoNightAmberChanged,
         onBellVolumeChanged = viewModel::onBellVolumeChanged,
+        onBellVolumePreview = viewModel::onBellVolumePreview,
         onAudioOutputChanged = viewModel::onAudioOutputChanged,
         onVibrateWithBellChanged = viewModel::onVibrateWithBellChanged,
         onKeepScreenOnChanged = viewModel::onKeepScreenOnChanged,
@@ -81,6 +83,7 @@ fun SettingsScreen(
     onDimAfterSecondsChanged: (Int) -> Unit,
     onShowCompletionNotificationChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onBellVolumePreview: () -> Unit = {},
 ) {
     val settings = uiState.settings
 
@@ -256,6 +259,7 @@ fun SettingsScreen(
                     Slider(
                         value = settings.bellVolumePct.coerceIn(1f, 100f),
                         onValueChange = onBellVolumeChanged,
+                        onValueChangeFinished = onBellVolumePreview,
                         valueRange = 1f..100f,
                         modifier =
                         Modifier
@@ -263,6 +267,12 @@ fun SettingsScreen(
                             .zenMinTouchTarget()
                             .testTag("bell_volume_slider"),
                     )
+                }
+            }
+
+            if (uiState.isOutputMuted) {
+                item(key = "muted_output_warning") {
+                    MutedOutputBanner(output = settings.audioOutput)
                 }
             }
 
@@ -323,6 +333,33 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MutedOutputBanner(output: AudioOutput) {
+    val streamName =
+        stringResource(
+            when (output) {
+                AudioOutput.ALARM -> R.string.settings_audio_output_alarm
+                AudioOutput.MEDIA -> R.string.settings_audio_output_media
+            },
+        )
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag("muted_output_warning"),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.VolumeOff,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.error,
+        )
+        Text(
+            text = stringResource(R.string.settings_output_muted, streamName),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 }
 

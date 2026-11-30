@@ -5,11 +5,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.Stage
@@ -63,6 +66,19 @@ class SequenceEditorScreenTest {
         override fun setFinalBell(bell: Bell) = Unit
 
         override fun start() = Unit
+
+        val previewed = mutableListOf<Bell>()
+        var stopPreviewCount = 0
+
+        override fun previewBell(bell: Bell) {
+            previewed += bell
+            state = state.copy(isBellPreviewPlaying = true)
+        }
+
+        override fun stopBellPreview() {
+            stopPreviewCount++
+            state = state.copy(isBellPreviewPlaying = false)
+        }
     }
 
     private fun singleStageState() = SequenceEditorUiState(
@@ -99,5 +115,45 @@ class SequenceEditorScreenTest {
 
         composeTestRule.onNodeWithTag("stage_delete_0").assertIsNotEnabled()
         composeTestRule.onNodeWithTag("editor_summary").assertIsDisplayed()
+    }
+
+    @Test
+    fun bellSheet_previewsConfiguredBell_andStopsOnSecondTap() {
+        val actions = FakeActions(singleStageState())
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+
+        composeTestRule.onNodeWithTag("bell_chip_0").performClick()
+        composeTestRule.onNodeWithTag("bell_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("bell_preview").performClick()
+        assertThat(actions.previewed).containsExactly(actions.state.finalBell)
+
+        composeTestRule.onNodeWithTag("bell_preview").assertTextContains("Stop preview")
+        composeTestRule.onNodeWithTag("bell_preview").performClick()
+        assertThat(actions.stopPreviewCount).isEqualTo(1)
+    }
+
+    @Test
+    fun bellSheet_selectingSoundAuditionsASingleStrike() {
+        val actions = FakeActions(singleStageState())
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+
+        composeTestRule.onNodeWithTag("bell_chip_0").performClick()
+        composeTestRule.onNodeWithText("Tingsha").performClick()
+        assertThat(actions.previewed).containsExactly(Bell("bell_tingsha"))
+    }
+
+    @Test
+    fun bellSheet_showsMutedStreamWarning() {
+        val actions = FakeActions(singleStageState().copy(mutedOutput = AudioOutput.ALARM))
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+
+        composeTestRule.onNodeWithTag("bell_chip_0").performClick()
+        composeTestRule.onNodeWithTag("muted_output_warning").assertIsDisplayed()
     }
 }

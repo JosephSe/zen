@@ -10,14 +10,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -35,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.zen.core.audio.BellCatalog
+import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.component.DurationPicker
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -222,11 +227,19 @@ private fun OpenHorizonSpecEditor(
 internal fun BellSheet(
     title: String,
     bell: Bell,
+    isPreviewPlaying: Boolean,
+    mutedOutput: AudioOutput?,
     onBellChange: (Bell) -> Unit,
+    onPreview: (Bell) -> Unit,
+    onStopPreview: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val dismiss = {
+        onStopPreview()
+        onDismiss()
+    }
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
@@ -240,12 +253,20 @@ internal fun BellSheet(
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge)
             SectionLabel(stringResource(R.string.bell_sound))
-            SoundChips(selected = bell.soundId, onSelect = { onBellChange(bell.copy(soundId = it)) })
-            Text(
-                stringResource(R.string.bell_preview_pending),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SoundChips(
+                selected = bell.soundId,
+                onSelect = { soundId ->
+                    onBellChange(bell.copy(soundId = soundId))
+                    // Audition the new sound with a single plain strike.
+                    onPreview(Bell(soundId = soundId))
+                },
             )
+            BellPreviewButton(
+                isPlaying = isPreviewPlaying,
+                onPreview = { onPreview(bell) },
+                onStop = onStopPreview,
+            )
+            if (mutedOutput != null) MutedOutputWarning(mutedOutput)
 
             SectionLabel(stringResource(R.string.bell_strikes))
             val strikeOptions = (SequenceRules.STRIKES_MIN..SequenceRules.STRIKES_MAX).toList()
@@ -271,10 +292,51 @@ internal fun BellSheet(
                 onCheckedChange = { onBellChange(bell.copy(earsSealed = it)) },
                 modifier = Modifier.testTag("ears_sealed_switch"),
             )
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+            TextButton(onClick = dismiss, modifier = Modifier.align(Alignment.End)) {
                 Text(stringResource(R.string.sheet_done))
             }
         }
+    }
+}
+
+@Composable
+private fun BellPreviewButton(
+    isPlaying: Boolean,
+    onPreview: () -> Unit,
+    onStop: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = if (isPlaying) onStop else onPreview,
+        modifier = Modifier.zenMinTouchTarget().testTag("bell_preview"),
+    ) {
+        Icon(if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, contentDescription = null)
+        Text(
+            stringResource(if (isPlaying) R.string.bell_preview_stop else R.string.bell_preview),
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
+@Composable
+internal fun MutedOutputWarning(output: AudioOutput) {
+    val streamName =
+        stringResource(
+            when (output) {
+                AudioOutput.ALARM -> R.string.bell_output_alarm
+                AudioOutput.MEDIA -> R.string.bell_output_media
+            },
+        )
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag("muted_output_warning"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+        Text(
+            stringResource(R.string.bell_output_muted, streamName),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 }
 

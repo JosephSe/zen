@@ -68,3 +68,33 @@ This document records unavoidable toolchain, API, and library adjustments made r
    - The editor buffer is keyed by a per-editor `uiKey` so stages keep identity before Room assigns IDs; after each save only assigned IDs are merged back, so edits typed during a slow write are never overwritten.
    - Saves run under `NonCancellable` + a `Mutex` so a draft is never inserted twice; `onCleared` flushes edits still inside the 500 ms window on the `@ApplicationScope`.
    - A new sequence stays an in-memory draft (nothing written) until the first edit or *Start*.
+
+## M3 — Synthesized Audio & Haptics
+
+1. **Ogg/Opus Instead of Ogg/Vorbis for `res/raw/` Bells:**
+   - `0001` §7.2 prefers `.ogg` via `ffmpeg`/`oggenc`. The available `ffmpeg` build has no `libvorbis` (only the experimental native Vorbis encoder) and `oggenc` is not installed.
+   - **Adjustment:** `bellsynth.py` encodes Opus (96 kb/s, 48 kHz-native) in an Ogg container with the `.ogg` extension, which Android's Ogg extractor plays natively on API 21+. It falls back to 16-bit `.wav` when `ffmpeg`/`libopus` is missing, and still deletes every `<id>.*` first. Output is bit-exact reproducible. `numpy` is installed in a throwaway venv (see `core/audio/SOUNDS.md`).
+
+2. **`BellCue` / `BellPlaybackSettings` in `core/audio` + `ZenSettings.toBellPlayback()` in `core/datastore`:**
+   - The plan's `BellPlayer.play(bell, settings)` takes the feature-level `Bell` and `ZenSettings`, but `core/audio` must not depend on `feature/sequences`, and Plan 0002 Ghost Chimes need dB attenuation that `ZenSettings` does not hold.
+   - **Adjustment:** `BellPlayer` takes a `BellCue` (sound, strikes, vibrate, earsSealed) and `BellPlaybackSettings` (volume %, output, vibrateWithBell, `attenuationDb`, `fadeInMs`). `feature/sequences` maps `Bell.toCue()`; `core/datastore` now `api`-depends on `core/audio` to provide `ZenSettings.toBellPlayback()`.
+
+3. **One Bell Event at a Time; `launch()` Alongside `suspend play()`:**
+   - A new bell event (or `stop()`) cancels the previous one with a 300 ms raised-cosine fade-out, then releases its players, focus and wake lock. `launch()` returns a `Job` on `@ApplicationScope` for fire-and-forget callers (receivers, previews); cancelling that job stops only its own event. `isPlaying` stays `true` through fade-outs so the M4 "ringing out" tail is accurate.
+   - Each strike's player is released in its own completion/error callback; a 25 s cap guards a missing completion callback.
+
+4. **Platform Seam `AudioBackend`:**
+   - `AudioManager` / `PowerManager` / `MediaPlayer` sit behind `AudioBackend` (`AndroidAudioBackend`) so focus, wake-lock, strike spacing, in-call and fade behaviour are covered by JVM tests with virtual time.
+
+5. **Haptic Details:**
+   - On an `earsSealed` bell, strike 1 plays only the Jyoti swell (a `bellPulse` would replace it on the single actuator); later strikes still pulse. The swell starts together with strike 1 rather than delaying the bell, preserving boundary timing.
+   - During a call the bell is skipped and a `bellPulse` (or the swell) stands in.
+   - `holdRamp()` exists in `HapticCuePlayer` but is wired into the session's `HoldToConfirmButton` usage in M5 (`core/designsystem` must not depend on `core/audio`).
+
+6. **Muted-Stream Detection by Polling:**
+   - Android has no public callback for stream-volume changes. `BellPlayer.outputMuted(output)` re-checks `getStreamVolume` once a second while collected (only while the Settings screen or editor is visible). The warning shows in Settings and in the editor's Bell sheet; the Session Start bar warning arrives with the M5 session UI.
+
+7. **Preview UX:**
+   - Bell sheet: tapping a sound chip selects it and auditions one plain strike; the *Preview bell* / *Stop preview* button rings the bell as configured (strikes, vibrate, Jyoti swell). Closing the sheet or leaving the editor stops the preview. Previewing never edits or autosaves the sequence.
+   - Settings: releasing the volume slider rings one soft-bowl strike at the new volume on the chosen stream.
+

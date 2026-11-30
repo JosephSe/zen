@@ -3,12 +3,19 @@ package dev.zen.app.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.zen.core.audio.BellCatalog
+import dev.zen.core.audio.BellCue
+import dev.zen.core.audio.BellPlayer
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.ThemeMode
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.ZenSettings
+import dev.zen.core.datastore.toBellPlayback
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -17,18 +24,28 @@ import javax.inject.Inject
 data class SettingsUiState(
     val settings: ZenSettings = ZenSettings(),
     val isLoaded: Boolean = false,
+    /** The selected bell stream is at volume 0. */
+    val isOutputMuted: Boolean = false,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SettingsViewModel
 @Inject
 constructor(
     private val settingsRepository: SettingsRepository,
+    private val bellPlayer: BellPlayer,
 ) : ViewModel() {
+    /** Latest slider value, so the release preview never races the DataStore write. */
+    private var pendingVolumePct: Float? = null
+
     val uiState: StateFlow<SettingsUiState> =
         settingsRepository.settings
-            .map { settings -> SettingsUiState(settings = settings, isLoaded = true) }
-            .stateIn(
+            .flatMapLatest { settings ->
+                bellPlayer.outputMuted(settings.audioOutput).map { muted ->
+                    SettingsUiState(settings = settings, isLoaded = true, isOutputMuted = muted)
+                }
+            }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000L),
                 initialValue = SettingsUiState(),
@@ -47,8 +64,18 @@ constructor(
     }
 
     fun onBellVolumeChanged(volumePct: Float) {
+        pendingVolumePct = volumePct
         viewModelScope.launch {
             settingsRepository.setBellVolumePct(volumePct)
+        }
+    }
+
+    /** Rings one soft-bowl strike at the chosen volume when the slider is released. */
+    fun onBellVolumePreview() {
+        viewModelScope.launch {
+            val playback = settingsRepository.settings.first().toBellPlayback()
+            val volumePct = pendingVolumePct ?: playback.volumePct
+            bellPlayer.launch(BellCue(BellCatalog.BOWL_SOFT), playback.copy(volumePct = volumePct, vibrateWithBell = false))
         }
     }
 

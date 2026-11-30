@@ -80,6 +80,10 @@
     <string name="bell_vibrate">Vibrate with bell</string>
     <string name="bell_ears_sealed">Jyoti-safe haptic swell</string>
     <string name="bell_ears_sealed_hint">Feel the transition through your lap or cushion with ears closed</string>
-    <string name="bell_preview_pending">Sound preview arrives with the audio engine.</string>
+    <string name="bell_preview">Preview bell</string>
+    <string name="bell_preview_stop">Stop preview</string>
+    <string name="bell_output_muted">Your %1$s volume is at zero, so bells will be silent. Raise it with the volume keys.</string>
+    <string name="bell_output_alarm">alarm</string>
+    <string name="bell_output_media">media</string>
     <string name="bell_chip">%1$s × %2$d</string>
 </resources>

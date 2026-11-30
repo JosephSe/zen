@@ -1,5 +1,6 @@
 package dev.zen.feature.sequences.ui.editor
 
+import dev.zen.core.common.AudioOutput
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.MeditationSequence
 import dev.zen.feature.sequences.domain.SequenceId
@@ -32,6 +33,10 @@ data class SequenceEditorUiState(
     val revision: Long = 0L,
     /** Set after Start persisted the sequence; the screen navigates and calls `onStartHandled()`. */
     val pendingStart: SequenceId? = null,
+    /** Transient audio status; never part of the saved buffer. */
+    val isBellPreviewPlaying: Boolean = false,
+    /** The selected system stream is at volume 0 (muted-stream warning). */
+    val mutedOutput: AudioOutput? = null,
 ) {
     val isEditable: Boolean get() = !isLoading && !notFound
     val isUnsavedDraft: Boolean get() = sequenceId.isNew

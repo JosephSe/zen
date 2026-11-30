@@ -1,2 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Bounded `zen:bell` partial wake lock keeps the CPU awake through overlapping bell decays. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Bead ticks, bell pulses and the Jyoti-safe haptic swell. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+</manifest>

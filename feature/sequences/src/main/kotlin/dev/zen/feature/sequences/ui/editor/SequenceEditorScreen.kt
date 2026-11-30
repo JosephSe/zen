@@ -168,6 +168,10 @@ fun SequenceEditorScreen(
                     title = stringResource(R.string.editor_start_bell),
                     bell = bell,
                     onBellChange = actions::setStartBell,
+                    isPreviewPlaying = uiState.isBellPreviewPlaying,
+                    mutedOutput = uiState.mutedOutput,
+                    onPreview = actions::previewBell,
+                    onStopPreview = actions::stopBellPreview,
                     onDismiss = { bellTarget = null },
                 )
             }
@@ -177,6 +181,10 @@ fun SequenceEditorScreen(
                 title = stringResource(R.string.bell_sheet_final_title),
                 bell = uiState.finalBell,
                 onBellChange = actions::setFinalBell,
+                isPreviewPlaying = uiState.isBellPreviewPlaying,
+                mutedOutput = uiState.mutedOutput,
+                onPreview = actions::previewBell,
+                onStopPreview = actions::stopBellPreview,
                 onDismiss = { bellTarget = null },
             )
 
@@ -188,6 +196,10 @@ fun SequenceEditorScreen(
                     stringResource(if (uiState.isFinalBellStage(index)) R.string.bell_sheet_final_title else R.string.bell_sheet_title),
                     bell = uiState.bellForStage(index),
                     onBellChange = { actions.setStageBell(target.uiKey, it) },
+                    isPreviewPlaying = uiState.isBellPreviewPlaying,
+                    mutedOutput = uiState.mutedOutput,
+                    onPreview = actions::previewBell,
+                    onStopPreview = actions::stopBellPreview,
                     onDismiss = { bellTarget = null },
                 )
             }

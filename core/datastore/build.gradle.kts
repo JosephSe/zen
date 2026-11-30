@@ -9,6 +9,7 @@ android {
 
 dependencies {
     api(projects.core.common)
+    api(projects.core.audio)
     implementation(libs.androidx.datastore.preferences)
 
     testImplementation(projects.core.testing)
