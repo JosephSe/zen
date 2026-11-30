@@ -35,7 +35,7 @@ When asked to *"build the next milestone"* (or *"continue building Zen"*):
 - [x] **M2 — Sequences Data, Templates & Editor:** Polymorphic stages (`Timed`, `Count` Zero-Look Mala, `OpenHorizon` Paravastha), stable-ID Room upsert, **Kriya Sadhana** & calm templates, List & Editor screens (ViewModel-owned 500 ms autosave buffer).
 - [x] **M3 — Synthesized Audio & Pixel Rich Haptics:** `tools/bellsynth/bellsynth.py` + `res/raw/` bowls/gongs, `BellPlayerImpl` (`-54..0 dB` bedside whisper attenuation + `1%–100%` gain, 1 player per strike, single audio focus, muted-stream warning), `HapticCuePlayerImpl` (`PRIMITIVE_LOW_TICK` bead/milestone ticks, `PRIMITIVE_SLOW_RISE` hold ramp, `jyotiSwell`).
 - [x] **M4 — Shared Scheduling & Session Engine:** Pure `SessionTimeline` (test-first), `core/scheduling` (`AlarmClockSchedulerImpl`, `WakeLockScheduler`, `TimeChangeReceiver`), `SessionControllerImpl`, `SessionService` (`specialUse` FGS + ringing-out tail), `BellAlarmReceiver`.
-- [ ] **M5 — Eyes-Closed Session UI, Summary & History:** Immersive `Timed` / `Count` (full-screen tap + `KEYCODE_VOLUME_DOWN`) / `OpenHorizon` UI, `#000000` OLED veil, `HoldToConfirmButton`, Summary, History, Home active banner.
+- [x] **M5 — Eyes-Closed Session UI, Summary & History:** Immersive `Timed` / `Count` (full-screen tap + `KEYCODE_VOLUME_DOWN`) / `OpenHorizon` UI, `#000000` OLED veil, `HoldToConfirmButton`, Summary, History, Home active banner.
 - [ ] **M6 — Polish, Accessibility & Signed Release:** TalkBack + `200%` font scaling, adaptive vector launcher icon, R8 `assembleRelease` verification, signing docs.
 
 ### Phase 2 (`P1`–`P2`): Liminal OBE & REM Sleep Cueing Lab — [`0002-liminal-obe-rem.md`](0002-liminal-obe-rem.md)

@@ -10,7 +10,6 @@
     <string name="home_active_banner_liminal">Liminal session in progress — return</string>
     <string name="cd_open_settings">Settings</string>
     <string name="cd_navigate_back">Back</string>
-    <string name="session_started">Sit started. Pause or end it from the notification; the eyes-closed player arrives next.</string>
     <string name="session_busy">Another practice is already running.</string>
     <string name="session_not_found">This sequence no longer exists.</string>
 

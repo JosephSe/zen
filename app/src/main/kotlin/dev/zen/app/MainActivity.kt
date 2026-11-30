@@ -1,14 +1,17 @@
 package dev.zen.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalView
@@ -18,12 +21,18 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
 import dev.zen.app.navigation.ZenNavHost
+import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.navigation.navigateToSession
 import dev.zen.feature.sequences.navigation.sequencesGraph
+import dev.zen.feature.sequences.session.EXTRA_OPEN_SESSION
 import dev.zen.feature.sequences.session.SessionController
+import dev.zen.feature.sequences.session.SessionKeyRouter
 import dev.zen.feature.sequences.session.StartResult
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -34,6 +43,12 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var sessionController: SessionController
+
+    @Inject
+    lateinit var sessionKeyRouter: SessionKeyRouter
+
+    /** "Open the session screen" requests from outside Compose (start result, notification tap). */
+    private val openSessionRequests = Channel<Unit>(Channel.CONFLATED)
 
     private val mainViewModel: MainViewModel by viewModels()
 
@@ -49,9 +64,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) handleDeepLink(intent)
         setContent {
             val settings by mainViewModel.settings.collectAsStateWithLifecycle()
             val navController = rememberNavController()
+            LaunchedEffect(navController) {
+                openSessionRequests.receiveAsFlow().collect { navController.navigateToSession() }
+            }
 
             ZenTheme(
                 themeMode = settings.theme,
@@ -71,6 +90,9 @@ class MainActivity : ComponentActivity() {
                 ZenNavHost(
                     navController = navController,
                     featureEntries = featureEntries,
+                    onReturnToActiveSession = { practice ->
+                        if (practice == ActivePracticeType.SEQUENCE) openSessionRequests.trySend(Unit)
+                    },
                     registerFeatureGraphs = { controller ->
                         sequencesGraph(
                             navController = controller,
@@ -95,13 +117,32 @@ class MainActivity : ComponentActivity() {
 
     private fun startSession(id: SequenceId) {
         lifecycleScope.launch {
-            val message =
-                when (sessionController.start(id)) {
-                    StartResult.STARTED -> R.string.session_started
-                    StartResult.BUSY -> R.string.session_busy
-                    StartResult.NOT_FOUND -> R.string.session_not_found
+            when (sessionController.start(id)) {
+                StartResult.STARTED -> openSessionRequests.trySend(Unit)
+
+                StartResult.BUSY -> {
+                    Toast.makeText(this@MainActivity, R.string.session_busy, Toast.LENGTH_LONG).show()
+                    // Our own sit is the one running: take the user back to it.
+                    if (sessionController.session.value?.runtime?.isFinished == false) openSessionRequests.trySend(Unit)
                 }
-            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+
+                StartResult.NOT_FOUND -> Toast.makeText(this@MainActivity, R.string.session_not_found, Toast.LENGTH_LONG).show()
+            }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLink(intent)
+    }
+
+    /** Volume Down counts a breath only while a Count stage is on screen (plan §4.5); otherwise it changes volume. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = sessionKeyRouter.dispatch(keyCode, KeyEvent.ACTION_DOWN, event.repeatCount) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = sessionKeyRouter.dispatch(keyCode, KeyEvent.ACTION_UP, event.repeatCount) || super.onKeyUp(keyCode, event)
+
+    private fun handleDeepLink(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_SESSION, false) == true) openSessionRequests.trySend(Unit)
     }
 }

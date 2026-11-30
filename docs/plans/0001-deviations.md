@@ -134,3 +134,35 @@ This document records unavoidable toolchain, API, and library adjustments made r
 9. **Background Reliability in Settings:**
    - `BackgroundReliabilityChecker` is an interface (`AndroidBackgroundReliabilityChecker`) so the Settings ViewModel stays JVM-testable. Settings shows exact-alarm, battery-optimization and notification status, re-checked on every resume, with a *Fix* deep link for each.
 
+
+## M5 — Eyes-Closed Session UI, Summary & History
+
+1. **Session Route Carries No Arguments:**
+   - `SessionRoute` and `SessionSummaryRoute` are argument-free `data object`s. There is only ever one sit, and `SessionController` owns it, so the screen reads it from the controller instead of a nav argument. *Start* still runs in `MainActivity` (it owns the notification-permission prompt). On `STARTED` it navigates to the session screen. On `BUSY` it shows a toast and returns to the running sit if it is ours.
+   - On entry, `SessionViewModel` calls `restoreIfNeeded()`, so a session screen restored after process death waits for the snapshot before deciding there is no sit and leaving.
+
+2. **Volume Down via `onKeyDown`/`onKeyUp` + `SessionKeyRouter`:**
+   - Lint marks `ComponentActivity.dispatchKeyEvent` as `RestrictedApi`, so `MainActivity` intercepts in `onKeyDown`/`onKeyUp` instead.
+   - A singleton `SessionKeyRouter` forwards Volume Down to the session screen. The screen attaches while it is composed and claims the key only while a `Count` stage is running and not paused.
+   - Only `repeatCount == 0` counts a breath. Auto-repeats and the matching key-up of a claimed press are swallowed, so they neither count nor change volume. In every other state the key falls through to normal volume control.
+
+3. **Count-Stage Veil Gestures:**
+   - In a `Count` stage the veil falls after 2 s and stays down while you count. A tap on the veil counts a breath without lifting it, because lighting the screen on every breath would defeat the veil. A long press brings the controls back.
+   - In `Timed` and `OpenHorizon` stages any tap lifts the veil, which falls again after `dimAfterSeconds` (minimum 2 s).
+   - A stage change under the veil keeps it down. Pausing (for example from the notification) lifts it so the paused state is visible. `ZeroPhotonVeil` gains an optional `onLongPress`.
+
+4. **No Separate "Pitch-Black Veil" Setting:**
+   - `ZenSettings` has only `zeroPhotonVeil` (on/off), so the veil always shows a dim numeral (`veilContent` colour, brightness 0.01). The pitch-black option (hide numerals entirely) is left for a later settings pass. `ZeroPhotonVeil(pitchBlack = …)` already supports it.
+
+5. **Summary Source:**
+   - Summary reads the finished runtime the controller keeps until `dismissFinished()`, which gives exact meditated ms, breaths and stage counts. If that is gone (process death after the end), it falls back to the newest `session_log` row.
+   - Summary and History share one `SessionRecord` domain model. *Repeat* is hidden when the sequence was deleted (`sequence_id` is `NULL`). Both *Done* and Back dismiss the finished session.
+
+6. **Notification Deep Link:**
+   - The notification content intent and the `AlarmClockInfo` show-intent both carry `EXTRA_OPEN_SESSION`. `MainActivity` handles it in `onCreate` (fresh launch only) and in `onNewIntent`, and opens the session screen with `launchSingleTop`. Tapping a completion notification opens the session screen, which forwards straight to Summary, or back out if the sit was already dismissed.
+
+7. **Outer Ring = Known Durations Only:**
+   - The thin sequence ring covers `Timed` durations plus `OpenHorizon` minimums, the same `plannedMs` the log uses. `Count` stages add nothing, and a Count-only sequence shows no outer ring. Prep is excluded.
+
+8. **Real-Device Timing ADR Pending:**
+   - `docs/adr/0001-session-timing.md` records the timing invariants. Its real-device findings section is still empty because no Pixel was connected during M5, so the §10 manual checklist is still to be run on hardware.

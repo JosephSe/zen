@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -63,6 +64,7 @@ fun SequencesListRouteScreen(
     onOpenSequence: (SequenceId) -> Unit,
     onNewSequence: () -> Unit,
     onStartSequence: (SequenceId) -> Unit,
+    onOpenHistory: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val copySuffix = stringResource(R.string.sequences_copy_suffix)
@@ -77,6 +79,7 @@ fun SequencesListRouteScreen(
         onDelete = viewModel::delete,
         onUndoDelete = viewModel::undoDelete,
         onUndoDismissed = viewModel::onUndoDismissed,
+        onOpenHistory = onOpenHistory,
     )
 }
 
@@ -94,6 +97,7 @@ fun SequencesListScreen(
     onUndoDelete: () -> Unit,
     onUndoDismissed: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenHistory: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var renameTarget by remember { mutableStateOf<SequenceCardUi?>(null) }
@@ -121,6 +125,14 @@ fun SequencesListScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = onOpenHistory,
+                        modifier = Modifier.zenMinTouchTarget().testTag("sequences_history_button"),
+                    ) {
+                        Icon(Icons.Rounded.History, contentDescription = stringResource(R.string.cd_open_history))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),

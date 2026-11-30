@@ -1,0 +1,165 @@
+package dev.zen.feature.sequences.ui.session
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import dev.zen.core.designsystem.theme.ZenTheme
+import dev.zen.feature.sequences.domain.SessionRuntime
+import dev.zen.feature.sequences.domain.SessionTimeline
+import dev.zen.feature.sequences.session.SessionPhase
+import dev.zen.feature.sequences.testing.SessionFixtures.count
+import dev.zen.feature.sequences.testing.SessionFixtures.plan
+import dev.zen.feature.sequences.testing.SessionFixtures.timed
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.time.Duration.Companion.minutes
+
+@RunWith(AndroidJUnit4::class)
+class SessionScreenTest {
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    /** Stateful stand-in for the controller: the real timeline on a manual clock. */
+    private class Harness(runtime: SessionRuntime) {
+        var runtime by mutableStateOf(runtime)
+        var now = 0L
+        var skips = 0
+        var ends = 0
+        var countTaps = 0
+
+        fun tap() {
+            countTaps++
+            now += 1_000L
+            runtime = SessionTimeline.recordTap(runtime, now).runtime
+        }
+
+        fun togglePause() {
+            runtime = if (runtime.isPaused) SessionTimeline.resume(runtime, now) else SessionTimeline.pause(runtime, now)
+        }
+    }
+
+    private fun show(harness: Harness, veilEnabled: Boolean = true) {
+        composeTestRule.setContent {
+            ZenTheme {
+                SessionScreen(
+                    model = SessionScreenModel.from(harness.runtime, harness.now),
+                    veilEnabled = veilEnabled,
+                    dimAfterSeconds = 10,
+                    onTogglePause = harness::togglePause,
+                    onSkip = { harness.skips++ },
+                    onEnd = { harness.ends++ },
+                    onCountTap = harness::tap,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun countStage_tapsAnywhereAdvanceTheMala() {
+        val harness = Harness(SessionTimeline.start(plan(count(5), timed(1.minutes)), 0L, 0L).runtime)
+        show(harness, veilEnabled = false)
+
+        composeTestRule.onNodeWithTag("session_readout").assertTextEquals("0 / 5")
+        composeTestRule.onNodeWithText("Tap anywhere or press Volume Down per breath").assertIsDisplayed()
+        repeat(3) { composeTestRule.onNodeWithTag("session_canvas").performClick() }
+
+        composeTestRule.onNodeWithTag("session_readout").assertTextEquals("3 / 5")
+        assertThat(harness.countTaps).isEqualTo(3)
+    }
+
+    @Test
+    fun countStage_lastTapAutoAdvancesToTheNextStage() {
+        val harness = Harness(SessionTimeline.start(plan(count(2), timed(1.minutes)), 0L, 0L).runtime)
+        show(harness, veilEnabled = false)
+
+        repeat(2) { composeTestRule.onNodeWithTag("session_canvas").performClick() }
+
+        assertThat(SessionScreenModel.from(harness.runtime, harness.now).phase).isEqualTo(SessionPhase.TIMED)
+        composeTestRule.onNodeWithTag("session_readout").assertTextEquals("01:00")
+        composeTestRule.onNodeWithTag("session_stage_label").assertTextEquals("Stage 2 · 2 of 2")
+    }
+
+    @Test
+    fun timedStage_canvasTapNeverCounts() {
+        val harness = Harness(SessionTimeline.start(plan(timed(1.minutes)), 0L, 0L).runtime)
+        show(harness, veilEnabled = false)
+
+        composeTestRule.onNodeWithTag("session_canvas").performClick()
+
+        assertThat(harness.countTaps).isEqualTo(0)
+        composeTestRule.onNodeWithTag("session_readout").assertTextEquals("01:00")
+    }
+
+    @Test
+    fun skip_firesOnlyAfterTheFullHold() {
+        val harness = Harness(SessionTimeline.start(plan(timed(1.minutes)), 0L, 0L).runtime)
+        composeTestRule.mainClock.autoAdvance = false
+        show(harness, veilEnabled = false)
+        val skip = composeTestRule.onNodeWithTag("session_skip")
+
+        skip.performTouchInput { down(center) }
+        composeTestRule.mainClock.advanceTimeBy(800L)
+        skip.performTouchInput { up() }
+        composeTestRule.mainClock.advanceTimeBy(100L)
+        assertThat(harness.skips).isEqualTo(0)
+
+        skip.performTouchInput { down(center) }
+        composeTestRule.mainClock.advanceTimeBy(1_600L)
+        skip.performTouchInput { up() }
+        composeTestRule.mainClock.advanceTimeBy(100L)
+        assertThat(harness.skips).isEqualTo(1)
+        assertThat(harness.ends).isEqualTo(0)
+    }
+
+    @Test
+    fun pauseButton_togglesAndShowsPausedCaption() {
+        val harness = Harness(SessionTimeline.start(plan(timed(1.minutes)), 0L, 0L).runtime)
+        show(harness)
+
+        composeTestRule.onNodeWithTag("session_pause").performClick()
+
+        composeTestRule.onNodeWithText("Resume").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("session_caption").assertTextEquals("Paused")
+    }
+
+    @Test
+    fun veil_fallsAfterTheDelayAndATapLiftsIt() {
+        val harness = Harness(SessionTimeline.start(plan(timed(5.minutes)), 0L, 0L).runtime)
+        composeTestRule.mainClock.autoAdvance = false
+        show(harness)
+        composeTestRule.mainClock.advanceTimeBy(1_000L)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertDoesNotExist()
+
+        composeTestRule.mainClock.advanceTimeBy(10_500L)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("zero_photon_veil").performClick()
+        composeTestRule.mainClock.advanceTimeBy(1_000L)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertDoesNotExist()
+    }
+
+    @Test
+    fun countStage_tapOnTheVeilCountsWithoutLiftingIt() {
+        val harness = Harness(SessionTimeline.start(plan(count(10), timed(1.minutes)), 0L, 0L).runtime)
+        composeTestRule.mainClock.autoAdvance = false
+        show(harness)
+        composeTestRule.mainClock.advanceTimeBy(2_500L)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("zero_photon_veil").performClick()
+        composeTestRule.mainClock.advanceTimeBy(1_000L)
+
+        assertThat(harness.countTaps).isEqualTo(1)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertIsDisplayed()
+    }
+}

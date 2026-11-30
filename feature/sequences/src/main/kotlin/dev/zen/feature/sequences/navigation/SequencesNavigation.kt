@@ -1,12 +1,16 @@
 package dev.zen.feature.sequences.navigation
 
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.ui.editor.SequenceEditorRouteScreen
+import dev.zen.feature.sequences.ui.history.HistoryRouteScreen
 import dev.zen.feature.sequences.ui.list.SequencesListRouteScreen
+import dev.zen.feature.sequences.ui.session.SessionRouteScreen
+import dev.zen.feature.sequences.ui.summary.SessionSummaryRouteScreen
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -16,11 +20,26 @@ data object SequencesListRoute
 @Serializable
 data class SequenceEditorRoute(val sequenceId: Long = 0L)
 
+/** The one active sit; the screen reads it from `SessionController`, so the route carries nothing. */
+@Serializable
+data object SessionRoute
+
+@Serializable
+data object SessionSummaryRoute
+
+@Serializable
+data object HistoryRoute
+
+/** Opens (or returns to) the active session screen without stacking duplicates. */
+fun NavController.navigateToSession() {
+    navigate(SessionRoute) { launchSingleTop = true }
+}
+
 /**
  * Registers the Sequences screens.
  *
- * @param onStartSession called once a sequence is persisted and should start. The session
- *   screen arrives in M4/M5; until then the host decides what to do.
+ * @param onStartSession asks the host to start a sit (it owns the notification-permission prompt)
+ *   and then to open [SessionRoute] via [navigateToSession].
  */
 fun NavGraphBuilder.sequencesGraph(
     navController: NavHostController,
@@ -33,6 +52,7 @@ fun NavGraphBuilder.sequencesGraph(
             onOpenSequence = { id -> navController.navigate(SequenceEditorRoute(id.value)) },
             onNewSequence = { navController.navigate(SequenceEditorRoute()) },
             onStartSequence = onStartSession,
+            onOpenHistory = { navController.navigate(HistoryRoute) },
         )
     }
     composable<SequenceEditorRoute> {
@@ -40,6 +60,34 @@ fun NavGraphBuilder.sequencesGraph(
             viewModel = hiltViewModel(),
             onBack = { navController.popBackStack() },
             onStart = onStartSession,
+        )
+    }
+    composable<SessionRoute> {
+        SessionRouteScreen(
+            viewModel = hiltViewModel(),
+            onFinished = {
+                navController.navigate(SessionSummaryRoute) {
+                    popUpTo<SessionRoute> { inclusive = true }
+                    launchSingleTop = true
+                }
+            },
+            onExit = { navController.popBackStack() },
+        )
+    }
+    composable<SessionSummaryRoute> {
+        SessionSummaryRouteScreen(
+            viewModel = hiltViewModel(),
+            onDone = { navController.popBackStack() },
+            onRepeat = { id ->
+                navController.popBackStack()
+                onStartSession(id)
+            },
+        )
+    }
+    composable<HistoryRoute> {
+        HistoryRouteScreen(
+            viewModel = hiltViewModel(),
+            onBack = { navController.popBackStack() },
         )
     }
 }

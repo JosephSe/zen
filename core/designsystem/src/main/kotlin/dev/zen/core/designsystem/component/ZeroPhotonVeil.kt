@@ -9,7 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -30,6 +30,7 @@ fun ZeroPhotonVeil(
     modifier: Modifier = Modifier,
     pitchBlack: Boolean = false,
     onTap: (() -> Unit)? = null,
+    onLongPress: (() -> Unit)? = null,
     content: @Composable BoxScope.(contentColor: Color) -> Unit = {},
 ) {
     val veilBackground = Color.Black
@@ -49,11 +50,12 @@ fun ZeroPhotonVeil(
                 .background(veilBackground)
                 .testTag("zero_photon_veil")
                 .then(
-                    if (onTap != null) {
-                        Modifier.clickable(
+                    if (onTap != null || onLongPress != null) {
+                        Modifier.combinedClickable(
                             interactionSource = interactionSource,
                             indication = null,
-                            onClick = onTap,
+                            onLongClick = onLongPress,
+                            onClick = onTap ?: {},
                         )
                     } else {
                         Modifier

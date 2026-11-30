@@ -10,6 +10,8 @@ import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.feature.sequences.SequencesFeatureEntry
 import dev.zen.feature.sequences.data.SequenceRepository
 import dev.zen.feature.sequences.data.SequenceRepositoryImpl
+import dev.zen.feature.sequences.data.SessionHistoryRepository
+import dev.zen.feature.sequences.data.SessionHistoryRepositoryImpl
 import dev.zen.feature.sequences.data.TemplateSeeder
 import dev.zen.feature.sequences.session.BootCountProvider
 import dev.zen.feature.sequences.session.SessionAlarms
@@ -50,4 +52,7 @@ abstract class SequencesModule {
 
     @Binds
     abstract fun bindBootCountProvider(impl: SystemBootCountProvider): BootCountProvider
+
+    @Binds
+    abstract fun bindSessionHistoryRepository(impl: SessionHistoryRepositoryImpl): SessionHistoryRepository
 }

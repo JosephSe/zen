@@ -72,11 +72,15 @@ constructor(
     override fun bootCount(): Int = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 }
 
-/** Opens the app's launcher activity (the feature module does not know `MainActivity`). */
+/** Intent extra that asks the launcher activity to open the session screen (notification deep link). */
+const val EXTRA_OPEN_SESSION = "dev.zen.extra.OPEN_SESSION"
+
+/** Opens the app's launcher activity on the session screen (the feature module does not know `MainActivity`). */
 internal fun launchAppPendingIntent(context: Context): PendingIntent {
     val launch =
         context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?: Intent(Intent.ACTION_MAIN).setPackage(context.packageName)
     launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    launch.putExtra(EXTRA_OPEN_SESSION, true)
     return PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 }

@@ -110,4 +110,44 @@
         <item quantity="one">Paused · %1$d / %2$d breath</item>
         <item quantity="other">Paused · %1$d / %2$d breaths</item>
     </plurals>
+
+    <!-- Session screen -->
+    <string name="session_cd_count_breath">Count breath</string>
+    <string name="session_cd_show_controls">Show controls</string>
+    <string name="session_count_hint">Tap anywhere or press Volume Down per breath</string>
+    <string name="session_stage_fallback">Stage %1$d</string>
+    <string name="session_hold_skip">Skip stage</string>
+    <string name="session_hold_end">End · bow out</string>
+    <string name="session_count_readout">%1$d / %2$d</string>
+    <string name="session_past_readout">+%1$s</string>
+    <plurals name="session_breaths_word">
+        <item quantity="one">breath</item>
+        <item quantity="other">breaths</item>
+    </plurals>
+    <string name="session_open_until">then open stillness</string>
+    <string name="session_open_past">past %1$s</string>
+    <string name="session_interrupted_title">Sit interrupted</string>
+
+    <!-- Summary -->
+    <string name="summary_meditated_label">meditated</string>
+    <string name="summary_unavailable">No sit to summarize</string>
+    <string name="summary_repeat">Repeat</string>
+    <string name="summary_done">Done</string>
+    <string name="summary_breaths">Breaths counted</string>
+    <string name="summary_stages">Stages completed</string>
+    <string name="summary_stages_value">%1$d of %2$d</string>
+    <string name="summary_skipped">Stages skipped</string>
+
+    <!-- History -->
+    <string name="history_title">History</string>
+    <string name="cd_open_history">Open history</string>
+    <string name="history_empty">No sits yet. Completed and early-ended sits appear here.</string>
+    <plurals name="history_totals">
+        <item quantity="one">%1$d sit · %2$s</item>
+        <item quantity="other">%1$d sits · %2$s</item>
+    </plurals>
+    <plurals name="history_breaths">
+        <item quantity="one">%1$d breath</item>
+        <item quantity="other">%1$d breaths</item>
+    </plurals>
 </resources>
