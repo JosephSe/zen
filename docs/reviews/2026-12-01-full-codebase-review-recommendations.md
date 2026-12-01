@@ -482,6 +482,7 @@
 
 ### 53. `RoundsExpander` unbounded expansion cap (allows 48k+ stages serialized to DataStore)
 - **Impact / Area:** Low — Input Bounds / Performance (`:feature:sequences`)
+- **Status:** ✅ Done in `8cfffff` (enforced in the editor; not at sit start)
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/domain/Rounds.kt`
 - **Problem:** Combining maximum bounds across nested rounds and stages permits `RoundsExpander` to emit 48,000+ flattened runtime stages serialized into DataStore.
