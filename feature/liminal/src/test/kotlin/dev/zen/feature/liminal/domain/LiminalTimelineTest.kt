@@ -170,14 +170,20 @@ class LiminalTimelineTest {
         assertThat(night.transitionSeq).isGreaterThan(afterPulse1.transitionSeq)
     }
 
+    // The phone screen ignores taps while the 3-minute conditioning counts down; so does a wrist tap.
     @Test
-    fun bookmark_betweenWindowsOrDuringConditioning_cancelsNothing() {
+    fun aTapDuringConditioning_isIgnored_andChangesNothing() {
         val night = start()
-        val duringConditioning = LiminalTimeline.tap(night, t0 + 20_000L)
-        assertThat(duringConditioning.kind).isEqualTo(NightTapKind.BOOKMARKED)
-        assertThat(duringConditioning.cancelledPulses).isEqualTo(0)
-        assertThat(duringConditioning.runtime.pendingCues).isEqualTo(night.pendingCues)
 
+        val duringConditioning = LiminalTimeline.tap(night, t0 + 20_000L)
+
+        assertThat(duringConditioning.kind).isEqualTo(NightTapKind.IGNORED)
+        assertThat(duringConditioning.runtime).isEqualTo(night)
+    }
+
+    @Test
+    fun bookmark_betweenWindows_cancelsNothing() {
+        val night = start()
         val (asleep, _) = runUntil(night, t0 + ms(1.hours))
         val between = LiminalTimeline.tap(asleep, t0 + ms(1.hours))
         assertThat(between.cancelledPulses).isEqualTo(0)

@@ -195,9 +195,13 @@ object LiminalTimeline {
         return NightTransition(withStillnessSample(night), candidate)
     }
 
-    /** A single blind tap: acknowledges a ringing WBTB wake, otherwise bookmarks a phenomenon. */
+    /**
+     * A single blind tap: acknowledges a ringing WBTB wake, otherwise bookmarks a phenomenon. While
+     * the bedtime conditioning counts down nobody is dreaming yet, so a tap (from the phone screen or
+     * the wrist) is ignored.
+     */
     fun tap(runtime: NightRuntime, nowElapsed: Long): NightTapResult = when {
-        runtime.isFinished -> NightTapResult(runtime, NightTapKind.IGNORED)
+        runtime.isFinished || runtime.phase == NightPhase.CONDITIONING -> NightTapResult(runtime, NightTapKind.IGNORED)
         runtime.phase == NightPhase.WBTB_WAKE -> NightTapResult(acknowledgeWake(runtime, nowElapsed), NightTapKind.WAKE_ACKNOWLEDGED)
         else -> bookmark(runtime, nowElapsed)
     }

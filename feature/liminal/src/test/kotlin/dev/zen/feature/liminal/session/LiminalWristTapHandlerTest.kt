@@ -5,6 +5,7 @@ import dev.zen.core.testing.FakeClock
 import dev.zen.core.wrist.WristTapResult
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalConfig
+import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.testing.FakeLiminalController
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -29,6 +30,14 @@ class LiminalWristTapHandlerTest {
         assertThat(handler.onWristTap()).isEqualTo(WristTapResult.BOOKMARKED)
         assertThat(controller.restores).isEqualTo(1)
         assertThat(controller.taps).isEqualTo(1)
+    }
+
+    @Test
+    fun whileConditioning_aWristTapIsIgnored_andLogsNoBookmark() = runTest {
+        controller.start(LiminalConfig(profile = AcousticProfile(id = 1L, name = "Pillow"), runBedtimeConditioning = true))
+
+        assertThat(handler.onWristTap()).isEqualTo(WristTapResult.IGNORED)
+        assertThat(controller.night.value?.runtime?.events.orEmpty().map { it.kind }).doesNotContain(NightEventKind.USER_BOOKMARK)
     }
 
     @Test
