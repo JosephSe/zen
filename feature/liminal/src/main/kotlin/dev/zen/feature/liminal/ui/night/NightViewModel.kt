@@ -10,13 +10,17 @@ import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.session.ActiveNight
 import dev.zen.feature.liminal.session.LiminalController
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -29,6 +33,7 @@ data class NightUiState(
 )
 
 /** Screen-side view of [LiminalController]; the controller owns the night, its haptics and the clock of record. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class NightViewModel
 @Inject
@@ -43,13 +48,20 @@ constructor(
 
     private val loaded = MutableStateFlow(false)
 
+    /** Only the conditioning countdown moves with time; the rest of the night must not wake the CPU. */
     private val ticker =
-        flow {
-            while (true) {
-                emit(Unit)
-                delay(TICK_MS)
+        controller.night
+            .map { it?.runtime?.phase == NightPhase.CONDITIONING }
+            .distinctUntilChanged()
+            .flatMapLatest { conditioning ->
+                flow {
+                    emit(Unit)
+                    while (conditioning) {
+                        delay(TICK_MS)
+                        emit(Unit)
+                    }
+                }
             }
-        }
 
     val uiState: StateFlow<NightUiState> =
         combine(controller.night, loaded, controller.recordingMemo, ticker) { night, isLoaded, recording, _ -> state(night, isLoaded, recording) }

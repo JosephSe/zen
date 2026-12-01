@@ -353,3 +353,7 @@ Neither the session screen nor the night screen handled system Back, so an accid
 
 Each memo row was swipe-to-delete around a horizontal scrubber, and a dismissed row unlinked its `.m4a` at once. The swipe is gone, and with it the row's TalkBack custom action, which duplicated the labelled delete button. Deleting now goes through `PendingDeletion` and the same *Undo* snackbar as the histories: the memo leaves the list, and the file is removed when the snackbar goes away or the summary is closed. If the process dies first, the recording is kept.
 
+## Fix — The Night Screen Ticked All Night
+
+`NightViewModel` rebuilt the screen every 500 ms for the whole night, while *keep screen on* held the phone awake, although only the 3-minute conditioning countdown changes with time. The ticker now runs only in the conditioning phase; afterwards the screen updates when the night or the recorder changes. The once-a-minute pixel drift of the status line is unchanged. The battery effect has not been measured.
+

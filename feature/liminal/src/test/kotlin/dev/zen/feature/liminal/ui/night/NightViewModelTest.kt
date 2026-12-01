@@ -2,6 +2,7 @@ package dev.zen.feature.liminal.ui.night
 
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.common.Clock
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeHapticCuePlayer
 import dev.zen.core.testing.MainDispatcherRule
@@ -16,6 +17,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -63,6 +65,46 @@ class NightViewModelTest {
         runCurrent()
         assertThat(controller.taps).isEqualTo(1)
         assertThat(controller.night.value?.runtime?.count(NightEventKind.USER_BOOKMARK)).isEqualTo(1)
+    }
+
+    /** Reads of the clock, one per screen state built. */
+    private class CountingClock(
+        private val inner: Clock,
+    ) : Clock by inner {
+        var reads = 0
+
+        override fun elapsedRealtime(): Long {
+            reads++
+            return inner.elapsedRealtime()
+        }
+    }
+
+    @Test
+    fun theScreenTicksOnlyWhileConditioning() = runTest(mainDispatcherRule.testDispatcher) {
+        controller.start(config)
+        val counting = CountingClock(clock)
+        val vm = NightViewModel(controller, counting, haptics, backgroundScope)
+        backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+        val countdown = vm.uiState.value.model?.conditioningRemainingMs ?: 0L
+        clock.advanceByMillis(1_000L)
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertThat(vm.uiState.value.model?.conditioningRemainingMs).isEqualTo(countdown - 1_000L)
+
+        clock.advanceByMillis(181_000L)
+        controller.onAlarm("", 0)
+        runCurrent()
+        assertThat(vm.uiState.value.model?.phase).isEqualTo(NightPhase.SILENCE_GATE)
+        val readsAtLightsOut = counting.reads
+        advanceTimeBy(60 * 60 * 1_000L)
+        runCurrent()
+
+        assertThat(counting.reads).isEqualTo(readsAtLightsOut)
+        // The night still reaches the screen without a tick.
+        vm.tap()
+        runCurrent()
+        assertThat(vm.uiState.value.model?.bookmarks).isEqualTo(1)
     }
 
     @Test
