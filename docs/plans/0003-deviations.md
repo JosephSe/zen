@@ -464,3 +464,7 @@ Three mismatches. A drag reorder recorded one Undo step per slot it crossed, so 
 ## Fix — Screens Undid Each Other's Window Settings
 
 `KeepScreenOnEffect`, `ImmersiveModeEffect` and `ScreenBrightnessEffect` each reset the window when they left (screen-on off, bars shown, the brightness they had found). In a navigation transition both screens run their effects together and the outgoing one's clean-up comes last, so it could undo the incoming screen's settings: a night screen left lit or with its bars showing. `WindowRequests` (one per view) now holds each composable's request under its own token: the screen stays on and the bars stay hidden while any screen asks, the newest brightness request wins, and the window's own brightness returns only when the last one leaves. `ImmersiveModeEffect` also hides the bars again on every `ON_RESUME`, since returning from another app or the lock screen shows them. The transitions themselves have not been watched on the phone.
+
+## Fix — Rotating During the Notification Prompt Dropped the Sit
+
+`MainActivity` kept the sit waiting on the `POST_NOTIFICATIONS` answer in a plain field, so rotating while the prompt was up recreated the activity without it and the answer started nothing. `PendingStartState` now saves it (sequence id and depth) in the instance state and `onCreate` restores it before the result arrives. Covered by a test of the save and restore; the activity itself is not driven in a test (it is a Hilt entry point and the app module has no Hilt test setup), and the rotation has not been tried on the phone.
