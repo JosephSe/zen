@@ -3,6 +3,8 @@ package dev.zen.feature.liminal.ui.setup
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.zen.core.audio.StreamStep
+import dev.zen.core.audio.StreamVolumes
 import dev.zen.core.common.Clock
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.wrist.WristLink
@@ -20,11 +22,17 @@ import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.session.LiminalController
 import dev.zen.feature.liminal.session.NightStartResult
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -65,11 +73,23 @@ data class NightSetupUiState(
     val micDenied: Boolean = false,
     /** A paired watch with Zen installed answered; `null` until checked. */
     val watchReachable: Boolean? = null,
+    /** The live step of the chosen profile's stream; `null` until read. */
+    val streamStep: StreamStep? = null,
 ) {
+    /** The chosen profile's stream is off: every chime tonight would be silent. */
+    val streamMuted: Boolean get() = streamStep != null && streamStep.max > 0 && streamStep.current == 0
+
+    /** Plan 0002 §3.2: the stream sits at another step than the one the floor was measured at. */
+    val streamChangedSinceCalibration: Boolean
+        get() {
+            val calibrated = profile?.calibratedStreamStep ?: return false
+            return streamStep != null && streamStep.max > 0 && !streamMuted && streamStep.current != calibrated
+        }
+
     /** Voice recall is on but the microphone is not allowed (refused or revoked): nights record nothing. */
     val voiceNeedsMic: Boolean get() = (choices.voiceRecall && !micGranted) || micDenied
 
-    val profile: AcousticProfile? get() = profiles.firstOrNull { it.id == choices.profileId } ?: profiles.firstOrNull()
+    val profile: AcousticProfile? get() = profiles.chosen(choices.profileId)
 
     /** Plan 0002 §1.2: a charging phone does not belong on bedding. */
     val chargingOnBedding: Boolean get() = choices.placement == PlacementMode.MATTRESS_PILLOW && power.isCharging
@@ -87,6 +107,7 @@ data class NightSetupUiState(
  * Liminal setup hub (plan 0002 §8 L3.1): protocol preset, placement with safety guidance, profile and
  * conditioning. Defaults to the choices of the most recent night.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class NightSetupViewModel
 @Inject
@@ -99,17 +120,26 @@ constructor(
     private val settings: SettingsRepository,
     private val mic: MicPermission,
     private val wrist: WristLink,
+    private val streamVolumes: StreamVolumes,
 ) : ViewModel() {
     private val choices = MutableStateFlow<NightChoices?>(null)
-    private val power = MutableStateFlow(powerStatus.current())
+
+    /** Live, so plugging in or unplugging on this screen updates the bedding warning at once. */
+    private val power: Flow<PowerState> = powerStatus.observe().onStart { emit(powerStatus.current()) }.distinctUntilChanged()
     private val flags = MutableStateFlow(Flags())
     private val micGranted = MutableStateFlow(mic.granted())
     private val watchReachable = MutableStateFlow<Boolean?>(null)
 
+    /** The live step of the chosen profile's stream. */
+    private val streamStep: Flow<StreamStep?> =
+        combine(profiles.observeProfiles(), choices) { list, chosen -> chosen?.let { list.chosen(it.profileId)?.audioOutput } }
+            .distinctUntilChanged()
+            .flatMapLatest { output -> output?.let(streamVolumes::observe) ?: flowOf(null) }
+
     val uiState: StateFlow<NightSetupUiState> =
-        combine(profiles.observeProfiles(), choices, power, flags, combine(micGranted, watchReachable, ::Pair)) { list, chosen, powerState, flag, (granted, watch) ->
+        combine(profiles.observeProfiles(), choices, power, flags, combine(micGranted, watchReachable, streamStep, ::Triple)) { list, chosen, powerState, flag, (granted, watch, step) ->
             if (chosen == null) {
-                NightSetupUiState(power = powerState, micGranted = granted, watchReachable = watch)
+                NightSetupUiState(power = powerState, micGranted = granted, watchReachable = watch, streamStep = step)
             } else {
                 val state =
                     NightSetupUiState(
@@ -122,6 +152,7 @@ constructor(
                         micGranted = granted,
                         micDenied = flag.micDenied,
                         watchReachable = watch,
+                        streamStep = step,
                     )
                 state.copy(preview = state.profile?.let { preview(config(chosen, it, granted)) })
             }
@@ -186,9 +217,8 @@ constructor(
         flags.value = flags.value.copy(micDenied = true)
     }
 
-    /** Re-reads the charger state, the microphone permission and the watch (call on resume). */
-    fun refreshPower() {
-        power.value = powerStatus.current()
+    /** Re-reads the microphone permission and the watch (call on resume); the charger and volume are followed live. */
+    fun refresh() {
         micGranted.value = mic.granted()
         viewModelScope.launch { watchReachable.value = wrist.reachable() }
     }
@@ -248,3 +278,6 @@ constructor(
         )
     }
 }
+
+/** The profile chosen by [id], or the first when it is gone or unset. */
+private fun List<AcousticProfile>.chosen(id: Long?): AcousticProfile? = firstOrNull { it.id == id } ?: firstOrNull()

@@ -1,8 +1,15 @@
 package dev.zen.feature.liminal.data
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.BatteryManager
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import javax.inject.Inject
 
 data class PowerState(
@@ -12,8 +19,11 @@ data class PowerState(
 )
 
 /** Reads charging state for the mattress-placement safety warning (plan 0002 §1.2). */
-fun interface PowerStatus {
+interface PowerStatus {
     fun current(): PowerState
+
+    /** [current] now and after every change: plugging in, unplugging, the level moving. */
+    fun observe(): Flow<PowerState>
 }
 
 class AndroidPowerStatus
@@ -28,4 +38,17 @@ constructor(
             batteryPct = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 } ?: -1,
         )
     }
+
+    /** `ACTION_BATTERY_CHANGED` is sticky, so the first state arrives as soon as the receiver is in. */
+    override fun observe(): Flow<PowerState> = callbackFlow {
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    trySend(current())
+                }
+            }
+        context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED)
+        trySend(current())
+        awaitClose { context.unregisterReceiver(receiver) }
+    }.distinctUntilChanged()
 }

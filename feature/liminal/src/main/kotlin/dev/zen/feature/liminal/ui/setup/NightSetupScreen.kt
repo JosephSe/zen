@@ -48,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.audio.BellCatalog
+import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -56,6 +57,7 @@ import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.WristCueMode
+import dev.zen.feature.liminal.ui.VolumeKeysAdjust
 import dev.zen.feature.liminal.ui.formatDb
 import java.util.Date
 
@@ -67,7 +69,9 @@ fun NightSetupRouteScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshPower() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+    // The volume keys fix a stream warning directly: they move the chosen profile's stream here.
+    VolumeKeysAdjust(state.profile?.audioOutput)
     // The silent night notification carries End night; ask once, then start whatever the answer.
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.start(onStarted) }
     // K3: the microphone is asked for only when voice recall is switched on.
@@ -178,6 +182,7 @@ fun NightSetupScreen(
                     ProfileRow(profile = profile, selected = profile.id == state.profile?.id, onClick = { onProfileSelected(profile.id) })
                 }
             }
+            StreamWarning(state)
 
             SwitchRow(
                 title = stringResource(R.string.setup_conditioning),
@@ -361,6 +366,26 @@ private fun ProfileRow(profile: AcousticProfile, selected: Boolean, onClick: () 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** Plan 0002 §3.2: the chosen profile's stream is off, or not at the step its floor was measured at. */
+@Composable
+private fun StreamWarning(state: NightSetupUiState) {
+    val profile = state.profile ?: return
+    val step = state.streamStep ?: return
+    val stream =
+        stringResource(
+            when (profile.audioOutput) {
+                AudioOutput.ALARM -> R.string.profile_output_alarm
+                AudioOutput.MEDIA -> R.string.profile_output_media
+            },
+        )
+    when {
+        state.streamMuted -> Warning(stringResource(R.string.setup_stream_muted, stream, profile.calibratedStreamStep), "setup_stream_muted")
+
+        state.streamChangedSinceCalibration ->
+            Warning(stringResource(R.string.profile_stream_changed, step.current, step.max, profile.calibratedStreamStep), "setup_stream_changed")
     }
 }
 

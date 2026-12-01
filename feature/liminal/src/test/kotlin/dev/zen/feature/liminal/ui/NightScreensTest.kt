@@ -34,6 +34,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.audio.StreamStep
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.testing.FakeClock
 import dev.zen.feature.liminal.data.PowerState
@@ -308,6 +309,26 @@ class NightScreensTest {
         composeTestRule.onNodeWithTag("setup_conditioning").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("setup_start").performScrollTo().performClick()
         assertThat(events).containsExactly("mode:WBTB_CANWILD", "placement:NIGHTSTAND", "conditioning:false", "start").inOrder()
+    }
+
+    @Test
+    fun setup_warnsWhenTheProfilesStreamIsOff_orNotAtItsCalibratedStep() {
+        val profile = AcousticProfile(id = 1L, name = "Pillow", calibratedStreamStep = 3)
+        var state by mutableStateOf(NightSetupUiState(loading = false, profiles = listOf(profile), streamStep = StreamStep(0, 7)))
+        composeTestRule.setContent {
+            ZenTheme {
+                NightSetupScreen(state, {}, {}, {}, {}, {}, {})
+            }
+        }
+        composeTestRule.onNodeWithTag("setup_stream_muted").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("setup_stream_changed").assertDoesNotExist()
+
+        state = state.copy(streamStep = StreamStep(5, 7))
+        composeTestRule.onNodeWithTag("setup_stream_changed").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("setup_stream_muted").assertDoesNotExist()
+
+        state = state.copy(streamStep = StreamStep(3, 7))
+        composeTestRule.onNodeWithTag("setup_stream_changed").assertDoesNotExist()
     }
 
     @Test

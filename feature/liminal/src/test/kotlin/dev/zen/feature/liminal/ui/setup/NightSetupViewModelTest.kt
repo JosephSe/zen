@@ -1,9 +1,12 @@
 package dev.zen.feature.liminal.ui.setup
 
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.audio.StreamStep
+import dev.zen.core.common.AudioOutput
 import dev.zen.core.datastore.ZenSettings
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeSettingsRepository
+import dev.zen.core.testing.FakeStreamVolumes
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.liminal.data.PowerState
 import dev.zen.feature.liminal.domain.AcousticProfile
@@ -13,6 +16,7 @@ import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.testing.FakeAcousticProfileRepository
 import dev.zen.feature.liminal.testing.FakeLiminalController
 import dev.zen.feature.liminal.testing.FakeNightHistoryRepository
+import dev.zen.feature.liminal.testing.FakePowerStatus
 import dev.zen.feature.liminal.testing.FakeWristLink
 import dev.zen.feature.liminal.testing.NightFixtures.record
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -39,13 +43,14 @@ class NightSetupViewModelTest {
             listOf(AcousticProfile(id = 1L, name = "Pillow"), AcousticProfile(id = 2L, name = "Nightstand", whisperFloorDb = -30f)),
         )
     private val history = FakeNightHistoryRepository()
-    private var power = PowerState(isCharging = false, batteryPct = 80)
+    private val power = FakePowerStatus()
+    private val streams = FakeStreamVolumes()
     private val settings = FakeSettingsRepository()
     private var micGranted = false
     private val wrist = FakeWristLink(reachable = false)
 
     private fun TestScope.viewModel(): NightSetupViewModel {
-        val vm = NightSetupViewModel(profiles, history, controller, { power }, clock, settings, { micGranted }, wrist)
+        val vm = NightSetupViewModel(profiles, history, controller, power, clock, settings, { micGranted }, wrist, streams)
         backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
         return vm
@@ -86,12 +91,12 @@ class NightSetupViewModelTest {
         assertThat(vm.uiState.value.preview?.cueWalls).containsExactly(wall0 + 5.hours.inWholeMilliseconds)
     }
 
+    // Plugging in or unplugging on this screen changed nothing until the next resume.
     @Test
-    fun chargingWarning_onlyForTheMattressAndRefreshedOnResume() = runTest(mainDispatcherRule.testDispatcher) {
+    fun chargingWarning_onlyForTheMattress_andFollowsTheChargerLive() = runTest(mainDispatcherRule.testDispatcher) {
         val vm = viewModel()
         assertThat(vm.uiState.value.chargingOnBedding).isFalse()
-        power = PowerState(isCharging = true, batteryPct = 30)
-        vm.refreshPower()
+        power.state.value = PowerState(isCharging = true, batteryPct = 30)
         runCurrent()
         assertThat(vm.uiState.value.chargingOnBedding).isTrue()
         assertThat(vm.uiState.value.lowBattery).isFalse()
@@ -99,10 +104,46 @@ class NightSetupViewModelTest {
         runCurrent()
         assertThat(vm.uiState.value.chargingOnBedding).isFalse()
 
-        power = PowerState(isCharging = false, batteryPct = 30)
-        vm.refreshPower()
+        power.state.value = PowerState(isCharging = false, batteryPct = 30)
         runCurrent()
         assertThat(vm.uiState.value.lowBattery).isTrue()
+    }
+
+    // Plan 0002 §3.2: every calibrated dB is relative to the stream step the floor was measured at.
+    @Test
+    fun aStreamStepChangedSinceCalibration_warnsLive_forTheChosenProfilesStream() = runTest(mainDispatcherRule.testDispatcher) {
+        profiles.profiles.value =
+            listOf(
+                AcousticProfile(id = 1L, name = "Pillow", calibratedStreamStep = 3),
+                AcousticProfile(id = 2L, name = "Speaker", calibratedStreamStep = 5, audioOutput = AudioOutput.MEDIA),
+            )
+        streams[AudioOutput.ALARM] = StreamStep(3, 7)
+        streams[AudioOutput.MEDIA] = StreamStep(9, 15)
+        val vm = viewModel()
+        assertThat(vm.uiState.value.streamStep).isEqualTo(StreamStep(3, 7))
+        assertThat(vm.uiState.value.streamChangedSinceCalibration).isFalse()
+
+        streams[AudioOutput.ALARM] = StreamStep(4, 7)
+        runCurrent()
+        assertThat(vm.uiState.value.streamChangedSinceCalibration).isTrue()
+
+        vm.onProfileSelected(2L)
+        runCurrent()
+        assertThat(vm.uiState.value.streamStep).isEqualTo(StreamStep(9, 15))
+        assertThat(vm.uiState.value.streamChangedSinceCalibration).isTrue()
+        assertThat(vm.uiState.value.streamMuted).isFalse()
+    }
+
+    @Test
+    fun aMutedStream_warnsThatTheChimesWouldBeSilent_insteadOfAStepChange() = runTest(mainDispatcherRule.testDispatcher) {
+        streams[AudioOutput.ALARM] = StreamStep(0, 7)
+        val vm = viewModel()
+        assertThat(vm.uiState.value.streamMuted).isTrue()
+        assertThat(vm.uiState.value.streamChangedSinceCalibration).isFalse()
+
+        streams[AudioOutput.ALARM] = StreamStep(1, 7)
+        runCurrent()
+        assertThat(vm.uiState.value.streamMuted).isFalse()
     }
 
     @Test
@@ -175,12 +216,12 @@ class NightSetupViewModelTest {
         val vm = viewModel()
         assertThat(vm.uiState.value.watchReachable).isNull()
 
-        vm.refreshPower()
+        vm.refresh()
         runCurrent()
         assertThat(vm.uiState.value.watchReachable).isFalse()
 
         wrist.reachable = true
-        vm.refreshPower()
+        vm.refresh()
         runCurrent()
         assertThat(vm.uiState.value.watchReachable).isTrue()
     }
@@ -214,7 +255,7 @@ class NightSetupViewModelTest {
         assertThat(controller.started.single().voiceRecall).isFalse()
 
         micGranted = true
-        vm.refreshPower()
+        vm.refresh()
         runCurrent()
         assertThat(vm.uiState.value.voiceNeedsMic).isFalse()
     }

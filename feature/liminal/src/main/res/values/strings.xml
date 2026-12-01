@@ -77,6 +77,7 @@
     <string name="setup_placement_mattress_body">10–25 cm from your ear, unplugged, with more than half the battery. Turn on Airplane mode and Do Not Disturb. If you are tossing and turning when a Ghost Chime is due, it waits 10 minutes.</string>
     <string name="setup_placement_nightstand">Nightstand</string>
     <string name="setup_placement_nightstand_body">Safe while charging. Calibrate a profile for this spot: chimes travel further.</string>
+    <string name="setup_stream_muted">%1$s is off, so tonight\'s chimes would be silent. Turn it up to step %2$d, where this profile was calibrated.</string>
     <string name="setup_charging_warning">The phone is charging. Unplug it before it goes on the bedding, or choose Nightstand.</string>
     <string name="setup_low_battery">Battery at %1$d %%. A night next to the pillow needs more than half.</string>
     <string name="setup_profile_heading">Acoustic profile</string>
