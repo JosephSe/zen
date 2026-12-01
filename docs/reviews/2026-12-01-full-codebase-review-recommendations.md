@@ -507,6 +507,7 @@
 
 ### 56. `SessionNotifications.postCompletion` lacks untitled fallback and fires on manual `ENDED_EARLY`
 - **Impact / Area:** Low — Notification Hygiene (`:feature:sequences`)
+- **Status:** ✅ Done in `667044f`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/session/SessionNotifications.kt`
 - **Problem:** Completion notifications can display an empty sequence title instead of an untitled fallback, and fire even when the user manually ended the sit early (`ENDED_EARLY`).
