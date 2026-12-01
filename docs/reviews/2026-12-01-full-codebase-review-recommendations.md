@@ -57,6 +57,7 @@
 
 ### 5. `WristNightService` crashes with `ForegroundServiceDidNotStartInTimeException` when `enterForeground()` fails
 - **Impact / Area:** Critical — Wear Crash (`:wear`)
+- **Status:** ✅ Done in `5d1796b`
 - **Files:**
   - `wear/src/main/kotlin/dev/zen/wear/WristNightService.kt:57-62, 129-149`
 - **Problem:** `WristNightService` is started with `startForegroundService()`, yet when `enterForeground()` catches a `SecurityException` (for missing or revoked body-sensor/HR permission), it calls `stopSelf()` without ever invoking `startForeground()`, triggering a platform `ForegroundServiceDidNotStartInTimeException` crash.
