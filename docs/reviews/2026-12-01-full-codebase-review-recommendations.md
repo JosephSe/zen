@@ -122,6 +122,7 @@
 
 ### 12. Bookmarking near a gated window breaks stillness gating for the rest of the night
 - **Impact / Area:** High — Overnight REM/Stillness Logic (`:feature:liminal`)
+- **Status:** ✅ Done in `be2de8a`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/domain/LiminalTimeline.kt:310-323`
 - **Problem:** When a tap arrives at or right after a gated window start before `onAlarm`, `bookmark()` filters out `pulseIndex == 0` but never clears `stillnessSampling = false` or calls `withStillnessSample()`, leaving the accelerometer registered and breaking stillness gating for all subsequent windows.
