@@ -130,6 +130,7 @@
 
 ### 13. `ZeroPhotonVeil` drops mid-hold on `HoldToConfirmButton` in Count stages
 - **Impact / Area:** High — Eyes-Closed Ergonomics (`:feature:sequences`)
+- **Status:** ✅ Done in `f6d7072`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/session/SessionScreen.kt:117-135`
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/session/SessionScreenModel.kt:113`
