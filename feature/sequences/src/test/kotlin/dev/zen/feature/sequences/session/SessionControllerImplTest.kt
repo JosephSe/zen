@@ -27,11 +27,13 @@ import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.TapFeedback
 import dev.zen.feature.sequences.domain.WaveModality
 import dev.zen.feature.sequences.testing.FakeSequenceRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -125,7 +127,7 @@ class SessionControllerImplTest {
 
     private fun TestScope.controller(vararg sequences: MeditationSequence) = controller(FakeSequenceRepository(sequences.toList()))
 
-    private fun TestScope.controller(repository: FakeSequenceRepository) = SessionControllerImpl(
+    private fun TestScope.controller(repository: FakeSequenceRepository, appScope: CoroutineScope = backgroundScope) = SessionControllerImpl(
         clock = clock,
         repository = repository,
         sessionLogDao = logDao,
@@ -141,7 +143,7 @@ class SessionControllerImplTest {
             if (serviceThrows) throw IllegalStateException("ForegroundServiceStartNotAllowedException")
         },
         bootCountProvider = { bootCount },
-        appScope = backgroundScope,
+        appScope = appScope,
     )
 
     private val token: String get() = alarms.armed?.token.orEmpty()
@@ -468,6 +470,63 @@ class SessionControllerImplTest {
         controller.onAlarm(token, 0)
         assertThat(controller.session.value?.runtime?.cursor).isEqualTo(RuntimeCursor.InStage(1))
         assertThat(wave.calls).containsExactly("start@0", "stop").inOrder()
+    }
+
+    // Stopping the outgoing wave cancels the shared vibrator, so it must happen before the bell starts.
+    @Test
+    fun aStageChange_stopsTheWaveBeforeItRingsTheTransitionBell() = runTest {
+        // Bells start at once here, as they can on the real app scope.
+        val eager = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val controller =
+            controller(
+                FakeSequenceRepository(listOf(sequence(StageSpec.Timed(1.minutes, wave = pacer.copy(modality = WaveModality.HAPTIC)), StageSpec.Timed(1.minutes)))),
+                appScope = eager,
+            )
+        controller.start(SequenceId(1L))
+        val bellsBefore = bellPlayer.played.size
+        var bellsAtStop = -1
+        wave.onCall = { call -> if (call == "stop") bellsAtStop = bellPlayer.played.size }
+
+        clock.advanceByMillis(60_000L)
+        controller.onAlarm(token, 0)
+
+        assertThat(bellsAtStop).isEqualTo(bellsBefore)
+        assertThat(bellPlayer.played.last().first).isEqualTo(BellCue("chime_wood"))
+    }
+
+    @Test
+    fun aCountTapEndingAWaveStage_stopsTheWaveBeforeItRingsTheTransitionBell() = runTest {
+        val eager = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val controller =
+            controller(
+                FakeSequenceRepository(listOf(sequence(StageSpec.Count(1, minIntervalMs = 0L, wave = pacer.copy(modality = WaveModality.HAPTIC)), StageSpec.Timed(1.minutes)))),
+                appScope = eager,
+            )
+        controller.start(SequenceId(1L))
+        val bellsBefore = bellPlayer.played.size
+        var bellsAtStop = -1
+        wave.onCall = { call -> if (call == "stop") bellsAtStop = bellPlayer.played.size }
+
+        assertThat(controller.recordCountTap()).isEqualTo(TapFeedback.StageComplete)
+
+        assertThat(bellsAtStop).isEqualTo(bellsBefore)
+        assertThat(bellPlayer.played.size).isEqualTo(bellsBefore + 1)
+    }
+
+    // After Doze the alarm crossed into a vibrating wave stage: its first bead must not tick over the swell.
+    @Test
+    fun anOverdueAlarmIntoAHapticWaveStage_judgesTheBeadTickByTheNewStage() = runTest {
+        val controller =
+            controller(sequence(StageSpec.Timed(1.minutes), StageSpec.Count(5, wave = pacer.copy(modality = WaveModality.HAPTIC), autoCountFromWave = true)))
+        controller.start(SequenceId(1L))
+
+        clock.advanceByMillis(69_000L)
+        controller.onAlarm(token, alarms.armed?.seq ?: -1)
+
+        val cursor = controller.session.value?.runtime?.cursor as RuntimeCursor.InStage
+        assertThat(cursor.index).isEqualTo(1)
+        assertThat(cursor.currentCount).isEqualTo(1)
+        assertThat(haptics.calls).doesNotContain("bead")
     }
 
     @Test

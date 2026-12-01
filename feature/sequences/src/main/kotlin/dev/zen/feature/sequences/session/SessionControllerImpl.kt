@@ -139,11 +139,17 @@ constructor(
         }
         when (feedback) {
             TapFeedback.Bead -> haptics.beadTick()
+
             TapFeedback.Milestone -> haptics.milestoneTick()
-            TapFeedback.StageComplete -> ring(bell)
+
+            TapFeedback.StageComplete -> {
+                // The outgoing wave is stopped first: stopping it cancels the vibrator the bell's swell is on.
+                syncWave()
+                ring(bell)
+            }
+
             null -> Unit
         }
-        if (feedback == TapFeedback.StageComplete) syncWave()
         return feedback
     }
 
@@ -158,8 +164,9 @@ constructor(
                 if (active.token != token || active.runtime.transitionSeq != sequenceNumber || active.runtime.isFinished) {
                     return@withLock false
                 }
-                waveHaptics = SessionTimeline.activeWave(active.runtime)?.modality?.let { it != WaveModality.HARMONIC_AUDIO } ?: false
                 val transition = SessionTimeline.advanceDueTransitions(active.runtime, clock.elapsedRealtime())
+                // The wave now on the actuator decides, after any stage change (e.g. an alarm late from Doze).
+                waveHaptics = SessionTimeline.activeWave(transition.runtime)?.modality?.let { it != WaveModality.HARMONIC_AUDIO } ?: false
                 bell = transition.bell
                 waveBead = transition.feedback
                 // Commit even when nothing was due (an early delivery): this re-arms the alarm.
@@ -168,6 +175,8 @@ constructor(
             }
         if (!handled) return
         startService()
+        // The outgoing wave is stopped first: stopping it cancels the vibrator the bell's swell is on.
+        syncWave()
         ring(bell)
         // A wave-counted bead is felt as a tick, unless the wave's own swell is on the actuator.
         if (!waveHaptics) {
@@ -177,7 +186,6 @@ constructor(
                 TapFeedback.StageComplete, null -> Unit
             }
         }
-        syncWave()
     }
 
     override suspend fun restoreIfNeeded() {
