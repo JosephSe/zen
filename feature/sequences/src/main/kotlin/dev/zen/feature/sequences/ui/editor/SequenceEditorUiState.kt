@@ -8,6 +8,7 @@ import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.SequenceSummary
 import dev.zen.feature.sequences.domain.Stage
+import dev.zen.feature.sequences.domain.playedStages
 import dev.zen.feature.sequences.domain.summarize
 import java.time.Instant
 import kotlin.time.Duration
@@ -48,7 +49,13 @@ data class SequenceEditorUiState(
 ) {
     val isEditable: Boolean get() = !isLoading && !notFound
     val isUnsavedDraft: Boolean get() = sequenceId.isNew
-    val canAddStage: Boolean get() = stages.size < SequenceRules.MAX_STAGES
+
+    /** Stages a sit of this sequence plays, Repeat blocks unrolled; at most [SequenceRules.PLAYED_STAGES_MAX]. */
+    val playedStages: Int get() = stages.sumOf { it.stage.spec.playedStages }
+    val canAddStage: Boolean get() = stages.size < SequenceRules.MAX_STAGES && playedStages < SequenceRules.PLAYED_STAGES_MAX
+
+    /** How many stages the stage [uiKey] may unroll into without the sit going over the cap. */
+    fun playedStagesAllowedFor(uiKey: String): Int = SequenceRules.PLAYED_STAGES_MAX - (playedStages - (stages.firstOrNull { it.uiKey == uiKey }?.stage?.spec?.playedStages ?: 0))
     val canDeleteStage: Boolean get() = stages.size > SequenceRules.MIN_STAGES
     val summary: SequenceSummary get() = summarize(stages.map { it.stage.spec })
 

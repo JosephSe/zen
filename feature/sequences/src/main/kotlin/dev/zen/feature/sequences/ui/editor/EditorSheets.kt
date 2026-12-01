@@ -68,6 +68,7 @@ import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.WaveModality
 import dev.zen.feature.sequences.domain.WavePreset
 import dev.zen.feature.sequences.domain.formatClock
+import dev.zen.feature.sequences.domain.playedStages
 import dev.zen.feature.sequences.domain.waveConfig
 import dev.zen.feature.sequences.ui.MutedOutputWarning
 import java.util.Locale
@@ -103,6 +104,7 @@ internal fun StageSpecSheet(
     canUndo: Boolean,
     onUndo: () -> Unit,
     onDismiss: () -> Unit,
+    playedStagesAllowed: Int = SequenceRules.PLAYED_STAGES_MAX,
 ) {
     ZenModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -130,7 +132,7 @@ internal fun StageSpecSheet(
 
                 is StageSpec.OpenHorizon -> OpenHorizonSpecEditor(spec = spec, onSpecChange = onSpecChange)
 
-                is StageSpec.Rounds -> RoundsSpecEditor(spec = spec, onSpecChange = onSpecChange)
+                is StageSpec.Rounds -> RoundsSpecEditor(spec = spec, onSpecChange = onSpecChange, playedStagesAllowed = playedStagesAllowed)
             }
 
             if (spec is StageSpec.Timed || spec is StageSpec.Count) {
@@ -199,8 +201,14 @@ private fun StageKindPicker(
 private fun RoundsSpecEditor(
     spec: StageSpec.Rounds,
     onSpecChange: (StageSpec) -> Unit,
+    playedStagesAllowed: Int = SequenceRules.PLAYED_STAGES_MAX,
 ) {
     fun withSteps(steps: List<RoundStep>) = onSpecChange(spec.copy(steps = steps))
+
+    // A sit plays at most SequenceRules.PLAYED_STAGES_MAX stages once Repeat blocks are unrolled.
+    fun fits(candidate: StageSpec.Rounds) = candidate.playedStages <= playedStagesAllowed
+    val canAddStep = fits(spec.copy(steps = spec.steps + RoundStep("", RoundsRules.DEFAULT_STEP)))
+    val canAddRound = fits(spec.copy(rounds = spec.rounds + 1))
 
     Column(
         modifier = Modifier.testTag("rounds_editor"),
@@ -242,6 +250,7 @@ private fun RoundsSpecEditor(
         if (spec.steps.size < RoundsRules.STEPS_MAX) {
             OutlinedButton(
                 onClick = { withSteps(spec.steps + RoundStep("", RoundsRules.DEFAULT_STEP)) },
+                enabled = canAddStep,
                 modifier = Modifier.zenMinTouchTarget().testTag("rounds_add_step"),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null)
@@ -256,7 +265,7 @@ private fun RoundsSpecEditor(
             value = spec.rounds.toString(),
             label = roundsLabel,
             canDecrement = spec.rounds > RoundsRules.ROUNDS_MIN,
-            canIncrement = spec.rounds < RoundsRules.ROUNDS_MAX,
+            canIncrement = spec.rounds < RoundsRules.ROUNDS_MAX && canAddRound,
             onDecrement = { onSpecChange(spec.copy(rounds = (spec.rounds - 1).coerceAtLeast(RoundsRules.ROUNDS_MIN))) },
             onIncrement = { onSpecChange(spec.copy(rounds = (spec.rounds + 1).coerceAtMost(RoundsRules.ROUNDS_MAX))) },
             modifier = Modifier.testTag("rounds_count"),
@@ -266,10 +275,19 @@ private fun RoundsSpecEditor(
                 FilterChip(
                     selected = spec.rounds == preset,
                     onClick = { onSpecChange(spec.copy(rounds = preset)) },
+                    enabled = spec.rounds == preset || fits(spec.copy(rounds = preset)),
                     label = { Text(preset.toString()) },
                     modifier = Modifier.zenMinTouchTarget(),
                 )
             }
+        }
+        if (!canAddRound || !canAddStep) {
+            Text(
+                stringResource(R.string.spec_rounds_cap, SequenceRules.PLAYED_STAGES_MAX),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("rounds_cap_note"),
+            )
         }
 
         val restLabel = stringResource(R.string.spec_rounds_rest)

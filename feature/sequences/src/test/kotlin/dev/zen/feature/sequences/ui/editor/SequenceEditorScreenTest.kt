@@ -41,12 +41,14 @@ import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.RoundStep
 import dev.zen.feature.sequences.domain.SadhanaDepth
+import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.Stage
 import dev.zen.feature.sequences.domain.StageId
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.WaveModality
 import dev.zen.feature.sequences.domain.convertTo
+import dev.zen.feature.sequences.domain.playedStages
 import dev.zen.feature.sequences.domain.waveConfig
 import dev.zen.feature.sequences.domain.withWave
 import org.junit.Rule
@@ -380,6 +382,29 @@ class SequenceEditorScreenTest {
         val label = composeTestRule.onNode(hasText("Short") and hasAnyAncestor(hasTestTag("depth_short"))).getUnclippedBoundsInRoot()
         val stepper = composeTestRule.onNodeWithContentDescription("Increase Short").getUnclippedBoundsInRoot()
         assertThat(stepper.top).isAtLeast(label.bottom)
+    }
+
+    @Test
+    fun aRepeatBlockAtTheCap_cannotGrow_andSaysWhy() {
+        val big = StageSpec.Rounds(List(8) { RoundStep("s$it", 5.seconds) }, rounds = 108, restBetween = 5.seconds)
+        val small = StageSpec.Rounds(listOf(RoundStep("Nabhi", 30.seconds)), rounds = SequenceRules.PLAYED_STAGES_MAX - big.playedStages)
+        val state =
+            singleStageState().copy(
+                stages =
+                listOf(
+                    EditorStage("stage-0", Stage(StageId.NEW, "", big, Bell("bowl_soft"))),
+                    EditorStage("stage-1", Stage(StageId.NEW, "", small, Bell("bowl_soft"))),
+                ),
+            )
+        val actions = FakeActions(state)
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+        composeTestRule.onNodeWithTag("spec_chip_1").performScrollTo().performClick()
+
+        composeTestRule.onNodeWithContentDescription("Increase Rounds").performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("rounds_add_step").performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("rounds_cap_note").performScrollTo().assertIsDisplayed()
     }
 
     @Test

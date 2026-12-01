@@ -68,6 +68,7 @@
     <string name="spec_rounds_add_step">Add step</string>
     <string name="spec_rounds_remove_step">Remove step %1$d</string>
     <string name="spec_rounds_count">Rounds</string>
+    <string name="spec_rounds_cap">A sit plays at most %1$d steps, breaks and stages in all, so this block cannot grow further.</string>
     <string name="spec_rounds_rest">Break between rounds</string>
     <string name="spec_rounds_rest_off">None</string>
     <string name="spec_rounds_total">One round %1$s · whole block %2$s</string>

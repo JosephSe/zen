@@ -19,6 +19,7 @@ import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.RoundStep
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.WaveModality
@@ -630,5 +631,24 @@ class SequenceEditorViewModelTest {
         assertThat(viewModel.uiState.value.undoStageKey).isNull()
         viewModel.undo()
         assertThat(viewModel.uiState.value.undoStageKey).isEqualTo(keys[1])
+    }
+
+    @Test
+    fun anEditThatWouldPlayMoreThanTheCap_isRefused_andNoStageCanBeAddedAtTheCap() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val first = viewModel.uiState.value.stages.single().uiKey
+        viewModel.setStageKind(first, StageKind.ROUNDS)
+        val big = StageSpec.Rounds(List(8) { RoundStep("s$it", 5.seconds) }, rounds = 108, restBetween = 5.seconds)
+        viewModel.setStageSpec(first, big)
+        assertThat(viewModel.uiState.value.stages.single().stage.spec).isEqualTo(big)
+
+        viewModel.addStage()
+        val second = viewModel.uiState.value.stages.last().uiKey
+        viewModel.setStageKind(second, StageKind.ROUNDS)
+        val before = viewModel.uiState.value.stages.last().stage.spec
+        viewModel.setStageSpec(second, big)
+
+        assertThat(viewModel.uiState.value.stages.last().stage.spec).isEqualTo(before)
+        assertThat(viewModel.uiState.value.playedStages).isAtMost(SequenceRules.PLAYED_STAGES_MAX)
     }
 }

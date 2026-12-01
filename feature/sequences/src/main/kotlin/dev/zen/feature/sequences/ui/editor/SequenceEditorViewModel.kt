@@ -354,7 +354,9 @@ constructor(
             before = null
             if (!state.isEditable) return@update state
             val next = transform(state)
-            if (next == state) {
+            // Nothing may grow a sit past the cap on stages it plays (a Repeat block's rounds or steps, a new stage).
+            val tooLong = next.playedStages > SequenceRules.PLAYED_STAGES_MAX && next.playedStages > state.playedStages
+            if (next == state || tooLong) {
                 state
             } else {
                 before = state

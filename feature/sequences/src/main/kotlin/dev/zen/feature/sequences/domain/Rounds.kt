@@ -22,6 +22,13 @@ object RoundsRules {
     val ROUNDS_PRESETS: List<Int> = listOf(3, 6, 9, 12, 24, 36)
 }
 
+/** How many stages this plays once Repeat blocks are unrolled ([RoundsExpander]): every step of every round, and the breaks. */
+val StageSpec.playedStages: Int
+    get() = when (this) {
+        is StageSpec.Rounds -> steps.size * rounds + if (restBetween > Duration.ZERO) rounds - 1 else 0
+        else -> 1
+    }
+
 /**
  * Unrolls Repeat blocks for one sit. Each step becomes a Timed stage named `"<step> r/N"` (just
  * `"<step>"` for a single round), each break a Timed stage named `"Break"`. Every change inside the

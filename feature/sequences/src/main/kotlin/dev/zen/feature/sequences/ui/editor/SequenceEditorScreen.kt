@@ -192,6 +192,7 @@ fun SequenceEditorScreen(
             onUndo = actions::undo,
             onAutoCountChange = { actions.setAutoCountFromWave(specStage.uiKey, it) },
             onDismiss = { specSheetKey = null },
+            playedStagesAllowed = uiState.playedStagesAllowedFor(specStage.uiKey),
         )
     }
 

@@ -10,6 +10,12 @@ object SequenceRules {
     const val MIN_STAGES = 1
     const val MAX_STAGES = 50
 
+    /**
+     * Stages one sit may play once Repeat blocks are unrolled. The whole unrolled plan is saved on
+     * every change in a sit (to survive process death), so 50 blocks of 108 × 8 must not get there.
+     */
+    const val PLAYED_STAGES_MAX = 1_000
+
     val TIMED_MIN: Duration = 5.seconds
     val TIMED_MAX: Duration = 4.hours
     val OPEN_MIN: Duration = Duration.ZERO

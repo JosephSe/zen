@@ -206,4 +206,14 @@ class RoundsTest {
         assertThat(summary.isEstimate).isFalse()
         assertThat(summary.label()).isEqualTo("7 min 10 s")
     }
+
+    // 50 Repeat stages of 108 rounds × 8 steps unrolled into ~48 000 stages, all saved on every change.
+    @Test
+    fun playedStages_countWhatTheExpanderPlays() {
+        val block = StageSpec.Rounds(List(3) { RoundStep("s$it", 10.seconds) }, rounds = 4, restBetween = 5.seconds)
+        assertThat(block.playedStages).isEqualTo(3 * 4 + 3)
+        assertThat(RoundsExpander.expand(Stage(StageId.NEW, "", block, Bell("bowl_soft")))).hasSize(block.playedStages)
+        assertThat(StageSpec.Timed(1.minutes).playedStages).isEqualTo(1)
+        assertThat(SequenceRules.PLAYED_STAGES_MAX).isAtMost(1_000)
+    }
 }
