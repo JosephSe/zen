@@ -69,6 +69,11 @@ fun NightSetupRouteScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshPower() }
     // The silent night notification carries End night; ask once, then start whatever the answer.
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.start(onStarted) }
+    // K3: the microphone is asked for only when voice recall is switched on.
+    val micPermission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) viewModel.onVoiceRecallChanged(true) else viewModel.onMicDenied()
+        }
     NightSetupScreen(
         state = state,
         onBack = onBack,
@@ -76,6 +81,10 @@ fun NightSetupRouteScreen(
         onPlacementSelected = viewModel::onPlacementSelected,
         onProfileSelected = viewModel::onProfileSelected,
         onConditioningChanged = viewModel::onConditioningChanged,
+        onVoiceRecallChanged = { enabled ->
+            val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (!enabled || granted) viewModel.onVoiceRecallChanged(enabled) else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        },
         onStart = {
             val granted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             if (granted) viewModel.start(onStarted) else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -94,6 +103,7 @@ fun NightSetupScreen(
     onConditioningChanged: (Boolean) -> Unit,
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
+    onVoiceRecallChanged: (Boolean) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -164,25 +174,21 @@ fun NightSetupScreen(
                 }
             }
 
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .zenMinTouchTarget()
-                    .toggleable(value = state.choices.conditioning, role = Role.Switch, onValueChange = onConditioningChanged)
-                    .testTag("setup_conditioning"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.setup_conditioning), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(R.string.setup_conditioning_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(checked = state.choices.conditioning, onCheckedChange = null)
-            }
+            SwitchRow(
+                title = stringResource(R.string.setup_conditioning),
+                body = stringResource(R.string.setup_conditioning_body),
+                checked = state.choices.conditioning,
+                onCheckedChange = onConditioningChanged,
+                tag = "setup_conditioning",
+            )
+            SwitchRow(
+                title = stringResource(R.string.setup_voice_recall),
+                body = stringResource(R.string.setup_voice_recall_body),
+                checked = state.choices.voiceRecall && state.micGranted,
+                onCheckedChange = onVoiceRecallChanged,
+                tag = "setup_voice_recall",
+            )
+            if (state.voiceNeedsMic) Warning(stringResource(R.string.setup_voice_recall_mic), "setup_voice_recall_mic")
 
             state.preview?.let { PlanPreview(it, state.choices.mode) }
             Text(
@@ -199,6 +205,31 @@ fun NightSetupScreen(
                 Text(stringResource(R.string.setup_start))
             }
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    body: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    tag: String,
+) {
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .zenMinTouchTarget()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

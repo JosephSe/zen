@@ -77,6 +77,8 @@ data class NightEvent(
     val levelDb: Float? = null,
     val windowIndex: Int? = null,
     val pulseIndex: Int? = null,
+    /** Voice memo file name (plan 0003 §3); bookmarks only. */
+    val audioMemo: String? = null,
 )
 
 /**

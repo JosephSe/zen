@@ -20,11 +20,15 @@ data class NightScreenModel(
     val bookmarks: Int,
     /** Wall time of the next Ghost Chime or wake bowl. */
     val nextCueWall: Long?,
+    /** A 2-finger hold records a voice memo (plan 0003 §3). */
+    val voiceRecall: Boolean = false,
+    /** A voice memo is recording right now. */
+    val recordingMemo: Boolean = false,
 ) {
     val isFinished: Boolean get() = phase == NightPhase.FINISHED
 
     companion object {
-        fun from(runtime: NightRuntime, nowElapsed: Long): NightScreenModel {
+        fun from(runtime: NightRuntime, nowElapsed: Long, recordingMemo: Boolean = false): NightScreenModel {
             val conditioning = runtime.phase == NightPhase.CONDITIONING
             val remaining = if (conditioning) (runtime.sleepStartElapsed - nowElapsed).coerceIn(0L, LiminalTimeline.CONDITIONING_MS) else 0L
             val next = runtime.pendingCues.firstOrNull { it.kind == CueKind.GHOST || it.kind == CueKind.WAKE }
@@ -37,6 +41,8 @@ data class NightScreenModel(
                 conditioningPulseCount = LiminalTimeline.CONDITIONING_OFFSETS_MS.size,
                 bookmarks = runtime.count(NightEventKind.USER_BOOKMARK),
                 nextCueWall = next?.atElapsed?.let(runtime::wallTimeOf),
+                voiceRecall = runtime.config.voiceRecall,
+                recordingMemo = recordingMemo && !runtime.isFinished,
             )
         }
     }

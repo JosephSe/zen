@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- L4: keeps accelerometer readings flowing for the 6 min before a Ghost Chime window. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- K3: 2-finger voice recall on the night screen; asked only when switched on. Memos never leave filesDir. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application>
         <service

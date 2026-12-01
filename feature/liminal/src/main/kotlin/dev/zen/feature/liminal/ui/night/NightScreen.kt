@@ -1,8 +1,8 @@
 package dev.zen.feature.liminal.ui.night
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,15 +21,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -66,6 +72,8 @@ fun NightRouteScreen(
         onOpenSummary = onOpenSummary,
         onHoldStart = viewModel::onHoldStart,
         onHoldCancel = viewModel::onHoldCancel,
+        onMemoStart = viewModel::startMemo,
+        onMemoStop = viewModel::stopMemo,
     )
 }
 
@@ -84,6 +92,8 @@ fun NightScreen(
     modifier: Modifier = Modifier,
     onHoldStart: () -> Unit = {},
     onHoldCancel: () -> Unit = {},
+    onMemoStart: () -> Unit = {},
+    onMemoStop: () -> Unit = {},
 ) {
     ZenTheme(themeMode = ThemeMode.NIGHT_AMBER) {
         KeepScreenOnEffect(model != null && !model.isFinished)
@@ -93,7 +103,7 @@ fun NightScreen(
                 model == null -> Unit
                 model.phase == NightPhase.CONDITIONING -> ConditioningContent(model, onEnd, onHoldStart, onHoldCancel)
                 model.isFinished -> NightComplete(onOpenSummary)
-                else -> NightContent(model, onTap, onEnd, onHoldStart, onHoldCancel)
+                else -> NightContent(model, onTap, onEnd, onHoldStart, onHoldCancel, onMemoStart, onMemoStop)
             }
         }
     }
@@ -106,20 +116,40 @@ private fun NightContent(
     onEnd: () -> Unit,
     onHoldStart: () -> Unit,
     onHoldCancel: () -> Unit,
+    onMemoStart: () -> Unit,
+    onMemoStop: () -> Unit,
 ) {
     val dim = ZenTheme.colors.veilContent
     val waking = model.phase == NightPhase.WBTB_WAKE
     val tapLabel = stringResource(if (waking) R.string.night_tap_wake else R.string.night_tap_bookmark)
+    val memoLabel = stringResource(if (model.recordingMemo) R.string.night_memo_stop else R.string.night_memo_start)
+    val memoAction = if (model.recordingMemo) onMemoStop else onMemoStart
+    val voiceEnabled = model.voiceRecall && !waking
+    val tap by rememberUpdatedState(onTap)
+    val memoStart by rememberUpdatedState(onMemoStart)
+    val memoStop by rememberUpdatedState(onMemoStop)
     Box(
         modifier =
         Modifier
             .fillMaxSize()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClickLabel = tapLabel,
-                onClick = onTap,
-            ).testTag("night_tap_area"),
+            .pointerInput(voiceEnabled) {
+                detectNightTouch(voiceEnabled) { action ->
+                    when (action) {
+                        NightTouchTracker.Action.TAP -> tap()
+                        NightTouchTracker.Action.START_MEMO -> memoStart()
+                        NightTouchTracker.Action.STOP_MEMO -> memoStop()
+                        NightTouchTracker.Action.NONE -> Unit
+                    }
+                }
+            }.semantics {
+                onClick(label = tapLabel) {
+                    onTap()
+                    true
+                }
+                if (model.voiceRecall && !waking) {
+                    customActions = listOf(CustomAccessibilityAction(memoLabel) { memoAction().let { true } })
+                }
+            }.testTag("night_tap_area"),
     )
     Column(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.immersiveSafe).padding(horizontal = 24.dp, vertical = 16.dp),
@@ -152,9 +182,9 @@ private fun DriftingStatus(model: NightScreenModel) {
             minute++
         }
     }
-    val phase = stringResource(phaseLabel(model.phase))
+    val phase = stringResource(if (model.recordingMemo) R.string.night_memo_recording else phaseLabel(model.phase))
     val text =
-        if (model.bookmarks > 0) {
+        if (model.bookmarks > 0 && !model.recordingMemo) {
             phase + " · " + pluralStringResource(R.plurals.night_bookmarks, model.bookmarks, model.bookmarks)
         } else {
             phase
@@ -193,6 +223,45 @@ private fun NightComplete(onOpenSummary: () -> Unit) {
         ) {
             Text(stringResource(R.string.night_open_summary))
         }
+    }
+}
+
+/**
+ * The whole dark surface: one finger taps (bookmark / wake), two fingers held 400 ms record a voice
+ * memo until every finger lifts. Leaving the screen mid-memo stops it.
+ */
+private suspend fun PointerInputScope.detectNightTouch(
+    voiceEnabled: Boolean,
+    dispatch: (NightTouchTracker.Action) -> Unit,
+) {
+    val tracker = NightTouchTracker(voiceEnabled)
+    try {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            var now = down.uptimeMillis
+            dispatch(tracker.onPointers(1, now))
+            while (true) {
+                val deadline = tracker.deadlineMs
+                val event =
+                    if (deadline == null) {
+                        awaitPointerEvent()
+                    } else {
+                        withTimeoutOrNull((deadline - now).coerceAtLeast(0L)) { awaitPointerEvent() }
+                    }
+                if (event == null) {
+                    now = deadline ?: now
+                    dispatch(tracker.onTimeout(now))
+                    continue
+                }
+                now = event.changes.maxOf { it.uptimeMillis }
+                val pressed = event.changes.count { it.pressed }
+                event.changes.forEach { it.consume() }
+                dispatch(tracker.onPointers(pressed, now))
+                if (pressed == 0) break
+            }
+        }
+    } finally {
+        dispatch(tracker.cancel())
     }
 }
 

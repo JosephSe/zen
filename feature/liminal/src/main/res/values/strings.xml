@@ -83,6 +83,9 @@
     <string name="setup_profile_detail">%1$s · chimes at %2$s</string>
     <string name="setup_conditioning">Bedtime conditioning</string>
     <string name="setup_conditioning_body">Three minutes, four totems at an awake level, so the sound means “am I dreaming?” before sleep.</string>
+    <string name="setup_voice_recall">2-finger voice recall</string>
+    <string name="setup_voice_recall_body">Hold two fingers on the dark screen to bookmark and speak a short memo, up to 3 minutes. Lift to finish. Recordings stay on this phone.</string>
+    <string name="setup_voice_recall_mic">Voice recall needs the microphone. Turn the switch on again to allow it, or allow it in system settings.</string>
     <string name="setup_preview_tlr">Starting now: lights-out %1$s · Ghost Chimes from %2$s</string>
     <string name="setup_preview_wbtb">Starting now: lights-out %1$s · wake bowl at %2$s</string>
     <string name="setup_guidance">Once started, the screen turns black. Tap anywhere to bookmark a phenomenon; hold End night for 1.5 s to stop.</string>
@@ -98,6 +101,9 @@
     <string name="night_screen_sleeping">Sleep well · tap anywhere to bookmark</string>
     <string name="night_screen_bridge">Stay awake and still · the nod chime says lie down</string>
     <string name="night_tap_bookmark">Bookmark a phenomenon</string>
+    <string name="night_memo_start">Record a voice memo</string>
+    <string name="night_memo_stop">Stop the voice memo</string>
+    <string name="night_memo_recording">Listening · lift your fingers to finish</string>
     <string name="night_tap_wake">I’m awake</string>
     <string name="night_open_summary">Morning summary</string>
     <plurals name="night_bookmarks">
@@ -133,6 +139,14 @@
     <string name="summary_event_wake">Wake bowl · attempt %1$d</string>
     <string name="summary_event_deferred">Ghost Chime deferred (movement)</string>
     <string name="summary_event_bookmark">Bookmark</string>
+    <string name="summary_event_bookmark_memo">Bookmark · voice memo</string>
+    <string name="summary_memos_heading">Voice memos</string>
+    <string name="summary_memos_hint">Swipe a memo left to delete it. Recordings never leave this phone.</string>
+    <string name="summary_memo_title">%1$s · %2$s / %3$s</string>
+    <string name="summary_memo_title_plain">%1$s</string>
+    <string name="summary_memo_play">Play the %1$s memo</string>
+    <string name="summary_memo_pause">Pause the %1$s memo</string>
+    <string name="summary_memo_delete">Delete the %1$s memo</string>
     <string name="summary_journal_heading">How was it?</string>
     <string name="summary_note_label">Journal</string>
     <string name="tag_vibrations">Vibrations</string>

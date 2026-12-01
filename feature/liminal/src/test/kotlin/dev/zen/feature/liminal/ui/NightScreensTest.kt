@@ -1,16 +1,24 @@
 package dev.zen.feature.liminal.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.designsystem.theme.ZenTheme
@@ -30,8 +38,10 @@ import dev.zen.feature.liminal.ui.night.NightScreenModel
 import dev.zen.feature.liminal.ui.setup.NightChoices
 import dev.zen.feature.liminal.ui.setup.NightSetupScreen
 import dev.zen.feature.liminal.ui.setup.NightSetupUiState
+import dev.zen.feature.liminal.ui.summary.MemoPlayback
 import dev.zen.feature.liminal.ui.summary.NightSummaryScreen
 import dev.zen.feature.liminal.ui.summary.NightSummaryUiState
+import dev.zen.feature.liminal.ui.summary.VoiceMemoItem
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,8 +65,71 @@ class NightScreensTest {
                 onTap = { events += "tap" },
                 onEnd = { events += "end" },
                 onOpenSummary = { events += "summary" },
+                onMemoStart = { events += "memo_start" },
+                onMemoStop = { events += "memo_stop" },
             )
         }
+    }
+
+    private fun voiceNight(recording: Boolean = false): NightScreenModel {
+        val runtime = LiminalTimeline.start(config.copy(runBedtimeConditioning = false, voiceRecall = true), t0, 0L)
+        return NightScreenModel.from(runtime, t0 + 1L, recordingMemo = recording)
+    }
+
+    /** Two fingers down, held [holdMs], then both lifted. */
+    private fun twoFingerHold(holdMs: Long) {
+        composeTestRule.onNodeWithTag("night_tap_area").performTouchInput {
+            down(0, center)
+            down(1, center + Offset(80f, 0f))
+            advanceEventTime(holdMs)
+            move()
+            up(1)
+            up(0)
+        }
+    }
+
+    @Test
+    fun twoFingerHold_recordsAMemo_insteadOfTapping() {
+        val events = mutableListOf<String>()
+        night(voiceNight(), events)
+
+        twoFingerHold(holdMs = 600L)
+
+        assertThat(events).containsExactly("memo_start", "memo_stop").inOrder()
+    }
+
+    @Test
+    fun aShortTwoFingerTouch_doesNothing_andOneFingerStillBookmarks() {
+        val events = mutableListOf<String>()
+        night(voiceNight(), events)
+
+        twoFingerHold(holdMs = 150L)
+        composeTestRule.onNodeWithTag("night_tap_area").performClick()
+
+        assertThat(events).containsExactly("tap")
+    }
+
+    @Test
+    fun withoutVoiceRecall_aTwoFingerHoldNeverRecords() {
+        val events = mutableListOf<String>()
+        night(NightScreenModel.from(LiminalTimeline.start(config.copy(runBedtimeConditioning = false), t0, 0L), t0 + 1L), events)
+
+        twoFingerHold(holdMs = 600L)
+
+        assertThat(events).isEmpty()
+        composeTestRule.onNodeWithTag("night_tap_area").assert(SemanticsMatcher.keyNotDefined(SemanticsActions.CustomActions))
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun recording_saysSo_andOffersAStopActionForTalkBack() {
+        val events = mutableListOf<String>()
+        night(voiceNight(recording = true), events)
+
+        composeTestRule.onNodeWithTag("night_status").assertTextEquals("Listening · lift your fingers to finish")
+        composeTestRule.onNodeWithTag("night_tap_area").performCustomAccessibilityActionWithLabel("Stop the voice memo")
+
+        assertThat(events).containsExactly("memo_stop")
     }
 
     @Test
@@ -175,6 +248,42 @@ class NightScreensTest {
         }
         composeTestRule.onNodeWithTag("summary_sweet_spot_none").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("summary_adopt_0").assertDoesNotExist()
+    }
+
+    @Test
+    fun summary_voiceMemos_playScrubAndDelete() {
+        val events = mutableListOf<String>()
+        val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a")
+        val night = record(events = listOf(chime(300), memo))
+        composeTestRule.setContent {
+            ZenTheme {
+                NightSummaryScreen(
+                    state =
+                    NightSummaryUiState(
+                        loading = false,
+                        record = night,
+                        profile = profile,
+                        memos = listOf(VoiceMemoItem("night_1_2.m4a", memo.atWall, 42_000L)),
+                        playback = MemoPlayback("night_1_2.m4a", 5_000L, playing = true),
+                    ),
+                    onDone = {},
+                    onAdopt = {},
+                    onTagToggled = {},
+                    onNoteChange = {},
+                    onToggleMemo = { events += "toggle:$it" },
+                    onSeekMemo = { name, _ -> events += "seek:$name" },
+                    onDeleteMemo = { events += "delete:$it" },
+                )
+            }
+        }
+        val tag = memo.atWall
+        composeTestRule.onNodeWithTag("summary_memo_$tag").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("00:05 / 00:42", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("summary_memo_play_$tag").performClick()
+        composeTestRule.onNodeWithTag("summary_memo_scrub_$tag").performTouchInput { click(center) }
+        composeTestRule.onNodeWithTag("summary_memo_delete_$tag").performClick()
+
+        assertThat(events).containsExactly("toggle:night_1_2.m4a", "seek:night_1_2.m4a", "delete:night_1_2.m4a").inOrder()
     }
 
     @Test

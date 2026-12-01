@@ -13,6 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -29,7 +30,7 @@ class NightViewModelTest {
     private val config = LiminalConfig(profile = AcousticProfile(id = 1L, name = "p"))
 
     private fun TestScope.viewModel(): NightViewModel {
-        val vm = NightViewModel(controller, clock, haptics)
+        val vm = NightViewModel(controller, clock, haptics, backgroundScope)
         backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
         return vm
@@ -72,5 +73,57 @@ class NightViewModelTest {
         assertThat(haptics.calls).containsExactly("hold", "cancel").inOrder()
         assertThat(controller.ends).isEqualTo(1)
         assertThat(controller.night.value?.runtime?.isFinished).isTrue()
+    }
+
+    @Test
+    fun memoHold_recordsUntilRelease_andTheModelShowsIt() = runTest(mainDispatcherRule.testDispatcher) {
+        controller.start(config.copy(runBedtimeConditioning = false, voiceRecall = true))
+        val vm = viewModel()
+        assertThat(vm.uiState.value.model?.voiceRecall).isTrue()
+
+        vm.startMemo()
+        runCurrent()
+        assertThat(vm.uiState.value.model?.recordingMemo).isTrue()
+
+        vm.stopMemo()
+        runCurrent()
+        assertThat(vm.uiState.value.model?.recordingMemo).isFalse()
+        assertThat(controller.memoStops).isEqualTo(1)
+
+        // The cancelled ceiling never fires a second stop.
+        advanceTimeBy(NightViewModel.MEMO_CEILING_MS + 1L)
+        runCurrent()
+        assertThat(controller.memoStops).isEqualTo(1)
+    }
+
+    @Test
+    fun memoHold_stopsAtTheThreeMinuteCeiling() = runTest(mainDispatcherRule.testDispatcher) {
+        controller.start(config.copy(runBedtimeConditioning = false, voiceRecall = true))
+        val vm = viewModel()
+
+        vm.startMemo()
+        runCurrent()
+        advanceTimeBy(NightViewModel.MEMO_CEILING_MS - 1L)
+        runCurrent()
+        assertThat(controller.memoStops).isEqualTo(0)
+        advanceTimeBy(2L)
+        runCurrent()
+
+        assertThat(controller.memoStops).isEqualTo(1)
+        assertThat(vm.uiState.value.model?.recordingMemo).isFalse()
+    }
+
+    @Test
+    fun aRefusedMemo_armsNoCeiling() = runTest(mainDispatcherRule.testDispatcher) {
+        controller.start(config.copy(runBedtimeConditioning = false))
+        controller.memoAvailable = false
+        val vm = viewModel()
+
+        vm.startMemo()
+        advanceTimeBy(NightViewModel.MEMO_CEILING_MS + 1L)
+        runCurrent()
+
+        assertThat(controller.memoStarts).isEqualTo(1)
+        assertThat(controller.memoStops).isEqualTo(0)
     }
 }

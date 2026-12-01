@@ -150,6 +150,53 @@ class ZenMigrationsTest {
         }
     }
 
+    @Test
+    fun migrate4To5_addsNullableMemoPath_keepingEvents() {
+        helper.createDatabase(DB_NAME, 4).use { db ->
+            insertNightWithBookmark(db)
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 5, true, ZenMigrations.MIGRATION_4_5).use { db ->
+            db.query("SELECT kind, at_wall, audio_memo_path FROM liminal_events WHERE id = 21").use { c ->
+                assertThat(c.moveToFirst()).isTrue()
+                assertThat(c.getString(0)).isEqualTo("USER_BOOKMARK")
+                assertThat(c.getLong(1)).isEqualTo(6_000L)
+                assertThat(c.isNull(2)).isTrue()
+            }
+            db.execSQL("UPDATE liminal_events SET audio_memo_path = 'night_1000_6000.m4a' WHERE id = 21")
+            db.query("SELECT audio_memo_path FROM liminal_events WHERE id = 21").use { c ->
+                c.moveToFirst()
+                assertThat(c.getString(0)).isEqualTo("night_1000_6000.m4a")
+            }
+        }
+    }
+
+    @Test
+    fun migrate1To5_chainsAllMigrations() {
+        helper.createDatabase(DB_NAME, 1).use { db ->
+            insertSequenceWithCountStage(db)
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 5, true, *ZenMigrations.ALL).use { db ->
+            assertWaveDefaults(db)
+            assertDepthDefaults(db)
+            insertNightWithBookmark(db)
+            db.query("SELECT audio_memo_path FROM liminal_events WHERE id = 21").use { c ->
+                c.moveToFirst()
+                assertThat(c.isNull(0)).isTrue()
+            }
+        }
+    }
+
+    private fun insertNightWithBookmark(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "INSERT INTO liminal_sessions (id, mode, placement_mode, profile_name, totem_sound_id, started_at, ended_at, " +
+                "conditioning_completed, cues_fired, cues_deferred, bookmarks_count, outcome) " +
+                "VALUES (5, 'PASSIVE_TLR', 'MATTRESS_PILLOW', 'p', 'totem_theta_shimmer', 1000, 9000, 1, 1, 0, 1, 'COMPLETED')",
+        )
+        db.execSQL("INSERT INTO liminal_events (id, session_id, kind, at_wall) VALUES (21, 5, 'USER_BOOKMARK', 6000)")
+    }
+
     private fun assertDepthDefaults(db: SupportSQLiteDatabase) {
         db.query("SELECT s.name, s.target_count, s.short_count, s.deep_count, q.harmonic_progression FROM stages s JOIN sequences q ON q.id = s.sequence_id WHERE s.id = 11").use { c ->
             assertThat(c.moveToFirst()).isTrue()

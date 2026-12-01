@@ -136,6 +136,21 @@ class LiminalTimelineTest {
     }
 
     @Test
+    fun attachMemo_linksTheBookmarkMadeAtThatMoment_once() {
+        val (night, _) = runUntil(start(), t0 + ms(1.hours))
+        val bookmarked = LiminalTimeline.tap(night, t0 + ms(1.hours)).runtime
+        val other = LiminalTimeline.tap(bookmarked, t0 + ms(2.hours)).runtime
+
+        val linked = LiminalTimeline.attachMemo(other, t0 + ms(1.hours), "night_a.m4a")
+
+        val bookmarks = linked.events.filter { it.kind == NightEventKind.USER_BOOKMARK }
+        assertThat(bookmarks.map { it.audioMemo }).containsExactly("night_a.m4a", null).inOrder()
+        assertThat(linked.transitionSeq).isEqualTo(other.transitionSeq)
+        assertThat(LiminalTimeline.attachMemo(linked, t0 + ms(1.hours), "night_b.m4a")).isEqualTo(linked)
+        assertThat(LiminalTimeline.attachMemo(linked, t0 + ms(3.hours), "night_c.m4a")).isEqualTo(linked)
+    }
+
+    @Test
     fun bookmark_cancelsTheRestOfTheCurrentWindowOnly() {
         val start = start()
         val firstPulse = start.pendingCues.first { it.kind == CueKind.GHOST }.atElapsed

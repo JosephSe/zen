@@ -117,3 +117,56 @@ This document records adjustments made relative to `docs/plans/0003-kriya-pacer-
    - `session_log` and History do not record it.
    - The Start sheet does not remember the last depth.
    - The editor cannot audition the whole ladder.
+
+## K3 — Dark-Screen 2-Finger Voice Recall
+
+1. **Room v5, Not v4:**
+   - K1 and K2 took v3 and v4, so K3 ships `MIGRATION_4_5` (`ALTER TABLE liminal_events ADD COLUMN audio_memo_path TEXT`) and `schemas/…/5.json`.
+   - `MigrationTestHelper` covers 4→5 (the bookmark is kept, the path is `NULL`) and the full 1→5 chain. A DAO test covers listing, unlinking and late linking of memo paths.
+   - The column holds only the file name (`night_<startedWall>_<bookmarkWall>.m4a`) inside `filesDir/liminal_memos`, not a full path. `VoiceMemoStore` refuses any other name, so a stored value can never point outside that folder.
+
+2. **File Naming:**
+   - The plan names files `session_<id>_<epoch>.m4a`. A night only gets its `liminal_sessions` id when it is logged at the end, so the name uses the night's start wall time instead.
+
+3. **Where the Setting Lives:**
+   - There is no separate Liminal Settings screen, so *2-finger voice recall* is a switch on the night setup screen, below bedtime conditioning. It is remembered in `ZenSettings.liminalVoiceRecall` (default off).
+   - `RECORD_AUDIO` is declared in `:feature:liminal` and requested only when the switch is turned on. If the request is refused, the switch stays off and a hint explains why.
+   - If the permission is later revoked, the switch shows off with the same hint, and nights start without voice recall.
+   - The choice is snapshotted into `LiminalConfig.voiceRecall`, which the runtime codec carries with a default of `false`. The snapshot version stays `1`, and a test decodes a payload written before K3.
+
+4. **Gesture Rules (`NightTouchTracker`, pure and unit-tested):**
+   - One finger is the blind tap whatever its length. It no longer goes through `clickable`, so a long press also bookmarks.
+   - Two or more fingers held for 400 ms start the memo. Recording stops only when every finger has lifted, so lifting one finger by accident keeps recording.
+   - Two fingers lifted before 400 ms do nothing at all (no bookmark), so a failed hold never double-bookmarks.
+   - The hold does nothing during conditioning and while the WBTB wake bowl rings (a single tap acknowledges it).
+   - TalkBack gets a *Record / Stop the voice memo* custom action on the night surface.
+
+5. **Bookmark First, Memo Linked After:**
+   - The hold bookmarks immediately, exactly like a tap, so it also withholds the rest of that chime's ladder.
+   - The memo name is linked to that bookmark only when recording stops and produced a usable file (at least 0.5 s). Otherwise the file is deleted and the bookmark stays plain. If the microphone cannot start, the bookmark also stays plain.
+   - Haptics reuse the existing vocabulary: `milestoneTick` (the soft double tick) means listening, and `beadTick` means the memo was kept.
+   - `startVoiceMemo` / `stopVoiceMemo` hold a separate `memoMutex`, taken before and never inside the controller `Mutex`. `MediaRecorder` calls run on the IO dispatcher and never inside the controller lock.
+   - *End night* finalizes a running memo first.
+   - If the night ends by itself while recording, the memo is linked to the already logged row (`attachMemoPath`, matched by start and bookmark wall times).
+
+6. **Recording Details:**
+   - `MediaRecorder` records MPEG-4 / AAC at 64 kbps, 24 kHz mono, from `AudioSource.MIC`.
+   - The 3-minute ceiling is a timer on the app scope (started by the night screen). The recorder's own `setMaxDuration` (3 min + 5 s) is a backstop.
+   - Recording relies on the night screen being in the foreground (it keeps the screen on). The night service stays `specialUse`, without a `microphone` FGS type.
+
+7. **Cleanup:**
+   - Deleting a memo unlinks it (`audio_memo_path = NULL`) and deletes the file. Deleting a night through `NightHistoryRepository.deleteNight` deletes its memo files after the rows.
+   - Before each new night, files that no logged bookmark links (for example, half-written after process death) are swept.
+   - A memo whose file is missing (for example, after restoring a backup) reads as a plain bookmark.
+   - The backup rules already include only the database and settings, so memo files are never backed up.
+
+8. **Morning Summary:**
+   - A *Voice memos* section lists each memo with its time, position / length, a play/pause button, a `Slider` scrubber and a delete button. Swiping a row left (Material3 `SwipeToDismissBox`) also deletes it, and TalkBack gets a delete custom action. There is no undo.
+   - Only one memo plays at a time, on the media stream (`USAGE_MEDIA`, speech). Lengths are read with `MediaMetadataRetriever` off the main thread.
+   - On the timeline strip, a bookmark with a memo has a dot on top. In the event list it reads *Bookmark · voice memo*.
+   - Night events are now observed live (`observeEventsFor`), so deleting a memo refreshes the open summary.
+
+9. **Not in K3:**
+   - There is no waveform. The plan's "waveform/play scrubber" is a plain scrubber, since drawing amplitude would need a decode pass or a sidecar file.
+   - Night History has no delete-night UI yet. `deleteNight` (with file cleanup) is ready in the repository.
+   - There are no device instrumentation tests for `MediaRecorder` / `MediaPlayer`. JVM tests use fakes behind `VoiceMemoRecorder` / `VoiceMemoPlayer`.

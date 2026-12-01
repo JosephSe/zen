@@ -35,4 +35,7 @@ data class LiminalEventEntity(
     val windowIndex: Int? = null,
     @ColumnInfo(name = "pulse_index")
     val pulseIndex: Int? = null,
+    /** File name of a voice memo in `filesDir/liminal_memos` (plan 0003 §3); `USER_BOOKMARK` rows only. */
+    @ColumnInfo(name = "audio_memo_path")
+    val audioMemoPath: String? = null,
 )

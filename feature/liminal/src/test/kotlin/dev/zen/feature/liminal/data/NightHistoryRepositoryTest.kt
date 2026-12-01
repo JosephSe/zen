@@ -17,7 +17,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
@@ -25,13 +27,18 @@ class NightHistoryRepositoryTest {
     private lateinit var db: ZenDatabase
     private lateinit var repo: NightHistoryRepositoryImpl
 
+    @get:Rule
+    val tmp = TemporaryFolder()
+    private lateinit var memos: VoiceMemoStore
+
     @Before
     fun setUp() {
+        memos = VoiceMemoStore(tmp.newFolder(VoiceMemoStore.DIR))
         db =
             Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ZenDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
-        repo = NightHistoryRepositoryImpl(db.liminalDao())
+        repo = NightHistoryRepositoryImpl(db.liminalDao(), memos)
     }
 
     @After
@@ -93,5 +100,63 @@ class NightHistoryRepositoryTest {
         assertThat(night?.notes).isEqualTo("Floated to the ceiling")
         assertThat(night?.tags).containsExactly(NightTag.VIBRATIONS, NightTag.OBE_EXIT)
         assertThat(db.liminalDao().observeSessions().first().single().tagsCsv).isEqualTo("VIBRATIONS,OBE_EXIT")
+    }
+
+    private suspend fun nightWithMemos(startedAt: Long, vararg names: String): Long = db.liminalDao().insertSessionWithEvents(
+        LiminalSessionEntity(
+            mode = "PASSIVE_TLR",
+            placementMode = "MATTRESS_PILLOW",
+            profileName = "Pillow",
+            totemSoundId = "totem_theta_shimmer",
+            startedAt = startedAt,
+            endedAt = startedAt + 10_000L,
+            conditioningCompleted = true,
+            cuesFired = 0,
+            cuesDeferred = 0,
+            bookmarksCount = names.size,
+            outcome = "COMPLETED",
+        ),
+        names.mapIndexed { i, name ->
+            memos.fileFor(name)?.writeText("aac")
+            LiminalEventEntity(sessionId = 0L, kind = "USER_BOOKMARK", atWall = startedAt + i + 1L, audioMemoPath = name)
+        },
+    )
+
+    @Test
+    fun deleteMemo_removesTheFile_keepsTheBookmark_andRefreshesTheOpenNight() = runTest {
+        val id = nightWithMemos(100L, "night_100_101.m4a", "night_100_102.m4a")
+        assertThat(repo.observeNight(id).first()?.voiceMemos?.map { it.audioMemo }).containsExactly("night_100_101.m4a", "night_100_102.m4a").inOrder()
+
+        repo.deleteMemo("night_100_101.m4a")
+
+        val night = repo.observeNight(id).first()
+        assertThat(night?.bookmarks).hasSize(2)
+        assertThat(night?.voiceMemos?.map { it.audioMemo }).containsExactly("night_100_102.m4a")
+        assertThat(memos.exists("night_100_101.m4a")).isFalse()
+        assertThat(memos.exists("night_100_102.m4a")).isTrue()
+    }
+
+    @Test
+    fun deleteNight_removesItsRowsAndOnlyItsMemoFiles() = runTest {
+        val gone = nightWithMemos(100L, "night_100_101.m4a")
+        val kept = nightWithMemos(200L, "night_200_201.m4a")
+
+        repo.deleteNight(gone)
+
+        assertThat(repo.observeNight(gone).first()).isNull()
+        assertThat(db.liminalDao().eventsFor(gone)).isEmpty()
+        assertThat(memos.exists("night_100_101.m4a")).isFalse()
+        assertThat(repo.observeNight(kept).first()?.voiceMemos).hasSize(1)
+    }
+
+    @Test
+    fun aMemoWhoseFileIsMissing_readsAsAPlainBookmark() = runTest {
+        val id = nightWithMemos(100L, "night_100_101.m4a")
+        memos.delete("night_100_101.m4a")
+
+        val night = repo.observeNight(id).first()
+
+        assertThat(night?.bookmarks).hasSize(1)
+        assertThat(night?.voiceMemos).isEmpty()
     }
 }

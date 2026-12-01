@@ -69,7 +69,15 @@ object ZenMigrations {
             }
         }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    /** v5 links a bookmark to its dark-screen voice memo (plan 0003 §3); `NULL` = no memo. */
+    val MIGRATION_4_5: Migration =
+        object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `liminal_events` ADD COLUMN `audio_memo_path` TEXT")
+            }
+        }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
     const val DEFAULT_PROFILE_NAME = "Next to Pillow (Quiet)"
     const val DEFAULT_TOTEM_SOUND_ID = "totem_theta_shimmer"

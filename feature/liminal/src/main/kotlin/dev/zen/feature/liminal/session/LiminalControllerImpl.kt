@@ -15,6 +15,8 @@ import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
 import dev.zen.core.datastore.ActiveLiminalDataStore
 import dev.zen.core.datastore.ActiveLiminalSnapshot
+import dev.zen.feature.liminal.data.VoiceMemoRecorder
+import dev.zen.feature.liminal.data.VoiceMemoStore
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.CueKind
 import dev.zen.feature.liminal.domain.GateDecision
@@ -22,6 +24,7 @@ import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightOutcome
+import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.NightRuntime
 import dev.zen.feature.liminal.domain.NightTapKind
 import dev.zen.feature.liminal.domain.PlannedCue
@@ -49,14 +52,23 @@ constructor(
     private val serviceLauncher: LiminalServiceLauncher,
     private val bootCountProvider: BootCountProvider,
     private val gates: RemGates,
+    private val memos: VoiceMemoStore,
+    private val recorder: VoiceMemoRecorder,
 ) : LiminalController {
     private val mutex = Mutex()
     private val _night = MutableStateFlow<ActiveNight?>(null)
     override val night: StateFlow<ActiveNight?> = _night.asStateFlow()
 
+    /** Serializes the recorder; taken before (never inside) [mutex]. */
+    private val memoMutex = Mutex()
+    private var memo: PendingMemo? = null
+    private val _recordingMemo = MutableStateFlow(false)
+    override val recordingMemo: StateFlow<Boolean> = _recordingMemo.asStateFlow()
+
     @Volatile private var cueJob: Job? = null
 
     override suspend fun start(config: LiminalConfig): NightStartResult {
+        if (_night.value?.runtime?.isFinished != false) sweepOrphanMemos()
         val started =
             mutex.withLock {
                 if (_night.value?.runtime?.isFinished == false) return@withLock false
@@ -90,8 +102,61 @@ constructor(
         return kind
     }
 
+    override suspend fun startVoiceMemo(): Boolean = memoMutex.withLock {
+        if (memo != null) return@withLock true
+        val bookmarked =
+            mutex.withLock {
+                val active = _night.value ?: return@withLock null
+                val runtime = active.runtime
+                val allowed = runtime.config.voiceRecall && !runtime.isFinished && runtime.phase !in NO_MEMO_PHASES
+                if (!allowed) return@withLock null
+                val now = clock.elapsedRealtime()
+                val result = LiminalTimeline.tap(runtime, now)
+                if (result.kind != NightTapKind.BOOKMARKED) return@withLock null
+                commit(active.token, result.runtime)
+                PendingMemo(
+                    token = active.token,
+                    bookmarkElapsed = now,
+                    nightStartedWall = runtime.startedWall,
+                    bookmarkWall = runtime.wallTimeOf(now),
+                    name = memos.newName(runtime.startedWall, runtime.wallTimeOf(now)),
+                )
+            } ?: return@withLock false
+        // Soft double pulse: "listening".
+        haptics.milestoneTick()
+        val file = memos.fileFor(bookmarked.name) ?: return@withLock false
+        if (!recorder.start(file)) return@withLock false
+        memo = bookmarked
+        _recordingMemo.value = true
+        true
+    }
+
+    override suspend fun stopVoiceMemo() = memoMutex.withLock {
+        val pending = memo ?: return@withLock
+        memo = null
+        _recordingMemo.value = false
+        if (recorder.stop() == null) {
+            memos.delete(pending.name)
+            return@withLock
+        }
+        // One soft closing tick: "kept".
+        haptics.beadTick()
+        val linked =
+            mutex.withLock {
+                val active = _night.value
+                if (active == null || active.token != pending.token || active.runtime.isFinished) return@withLock false
+                commit(active.token, LiminalTimeline.attachMemo(active.runtime, pending.bookmarkElapsed, pending.name))
+                true
+            }
+        if (linked) return@withLock
+        // The night ended (and was logged) while recording: link the row directly.
+        val rows = runCatching { liminalDao.attachMemoPath(pending.nightStartedWall, pending.bookmarkWall, pending.name) }.getOrDefault(0)
+        if (rows == 0) memos.delete(pending.name)
+    }
+
     override suspend fun end() {
         stopCue()
+        stopVoiceMemo()
         mutex.withLock {
             val active = _night.value ?: return@withLock
             if (active.runtime.isFinished) return@withLock
@@ -212,10 +277,18 @@ constructor(
                         levelDb = event.levelDb,
                         windowIndex = event.windowIndex,
                         pulseIndex = event.pulseIndex,
+                        audioMemoPath = event.audioMemo,
                     )
                 },
             )
         }.onFailure { Log.e(TAG, "Could not log night", it) }
+    }
+
+    /** Before a new night: drops memo files no logged bookmark links (half-written after process death). */
+    private suspend fun sweepOrphanMemos() {
+        if (memoMutex.withLock { memo != null }) return
+        runCatching { memos.deleteOrphans(liminalDao.allMemoPaths().toSet()) }
+            .onFailure { Log.w(TAG, "Could not sweep voice memos", it) }
     }
 
     /** The movement sensor runs exactly while the runtime says so (L4); idempotent both ways. */
@@ -247,12 +320,23 @@ constructor(
         cueJob = null
     }
 
+    private data class PendingMemo(
+        val token: String,
+        val bookmarkElapsed: Long,
+        val nightStartedWall: Long,
+        val bookmarkWall: Long,
+        val name: String,
+    )
+
     companion object {
         private const val TAG = "ZenLiminal"
         private const val STALE_GRACE_MS = 60 * 60 * 1_000L
 
         /** A WBTB night whose end is still open is abandoned 14 h after its last save. */
         private const val OPEN_ENDED_STALE_MS = 14 * 60 * 60 * 1_000L
+
+        /** Awake priming, and a ringing wake (a tap acknowledges it), never record. */
+        private val NO_MEMO_PHASES = setOf(NightPhase.CONDITIONING, NightPhase.WBTB_WAKE)
 
         /** The totem is reserved for lucidity cues; the wake and the "lie down" nod use plain bells. */
         fun soundFor(kind: CueKind, profile: AcousticProfile): String = when (kind) {

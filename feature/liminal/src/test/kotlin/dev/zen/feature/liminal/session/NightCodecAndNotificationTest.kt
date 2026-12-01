@@ -42,6 +42,24 @@ class NightCodecAndNotificationTest {
         assertThat(NightRuntimeCodec.decode(NightRuntimeCodec.encode(listening))).isEqualTo(listening)
         val finished = LiminalTimeline.end(bookmarked, wakeAt + 20_000L)
         assertThat(NightRuntimeCodec.decode(NightRuntimeCodec.encode(finished))).isEqualTo(finished)
+        // K3: the voice recall switch and a bookmark's memo survive too.
+        val recalled =
+            LiminalTimeline.attachMemo(bookmarked, wakeAt + 10_000L, "night_1_2.m4a")
+                .let { it.copy(config = it.config.copy(voiceRecall = true)) }
+        assertThat(NightRuntimeCodec.decode(NightRuntimeCodec.encode(recalled))).isEqualTo(recalled)
+    }
+
+    @Test
+    fun codec_readsAPayloadWrittenBeforeVoiceRecall() {
+        val encoded = NightRuntimeCodec.encode(LiminalTimeline.tap(LiminalTimeline.start(config, 0L, 0L), 5_000L).runtime)
+        val legacy = encoded.replace(",\"voiceRecall\":false", "").replace(",\"audioMemo\":null", "")
+        assertThat(legacy).doesNotContain("voiceRecall")
+        assertThat(legacy).doesNotContain("audioMemo")
+
+        val decoded = NightRuntimeCodec.decode(legacy)
+
+        assertThat(decoded?.config?.voiceRecall).isFalse()
+        assertThat(decoded?.events?.single()?.audioMemo).isNull()
     }
 
     @Test

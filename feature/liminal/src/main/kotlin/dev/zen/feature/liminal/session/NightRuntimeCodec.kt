@@ -64,6 +64,7 @@ object NightRuntimeCodec {
         val wbtbBridgeMs: Long,
         val wbtbReboundOffsetsMs: List<Long>,
         val placementMode: String,
+        val voiceRecall: Boolean = false,
     )
 
     @Serializable
@@ -88,6 +89,7 @@ object NightRuntimeCodec {
         val levelDb: Float? = null,
         val windowIndex: Int? = null,
         val pulseIndex: Int? = null,
+        val audioMemo: String? = null,
     )
 
     @Serializable
@@ -130,6 +132,7 @@ object NightRuntimeCodec {
                 wbtbBridgeMs = wbtbBridgeDuration.inWholeMilliseconds,
                 wbtbReboundOffsetsMs = wbtbReboundOffsets.map { it.inWholeMilliseconds },
                 placementMode = placementMode.name,
+                voiceRecall = voiceRecall,
             )
         },
         startedElapsed = startedElapsed,
@@ -138,7 +141,7 @@ object NightRuntimeCodec {
         phase = phase.name,
         pendingCues = pendingCues.map { CueDto(it.kind.name, it.atElapsed, it.levelDb, it.windowIndex, it.pulseIndex) },
         boundaries = boundaries.map { BoundaryDto(it.kind.name, it.atElapsed) },
-        events = events.map { EventDto(it.kind.name, it.atElapsed, it.levelDb, it.windowIndex, it.pulseIndex) },
+        events = events.map { EventDto(it.kind.name, it.atElapsed, it.levelDb, it.windowIndex, it.pulseIndex, it.audioMemo) },
         conditioningCompleted = conditioningCompleted,
         wakeAcknowledgedElapsed = wakeAcknowledgedElapsed,
         endsAtElapsed = endsAtElapsed,
@@ -168,6 +171,7 @@ object NightRuntimeCodec {
                 wbtbBridgeDuration = wbtbBridgeMs.milliseconds,
                 wbtbReboundOffsets = wbtbReboundOffsetsMs.map { it.milliseconds },
                 placementMode = PlacementMode.valueOf(placementMode),
+                voiceRecall = voiceRecall,
             )
         },
         startedElapsed = startedElapsed,
@@ -176,7 +180,7 @@ object NightRuntimeCodec {
         phase = NightPhase.valueOf(phase),
         pendingCues = pendingCues.map { PlannedCue(CueKind.valueOf(it.kind), it.atElapsed, it.levelDb, it.windowIndex, it.pulseIndex) },
         boundaries = boundaries.map { NightBoundary(NightBoundaryKind.valueOf(it.kind), it.atElapsed) },
-        events = events.map { NightEvent(NightEventKind.valueOf(it.kind), it.atElapsed, it.levelDb, it.windowIndex, it.pulseIndex) },
+        events = events.map { NightEvent(NightEventKind.valueOf(it.kind), it.atElapsed, it.levelDb, it.windowIndex, it.pulseIndex, it.audioMemo) },
         conditioningCompleted = conditioningCompleted,
         wakeAcknowledgedElapsed = wakeAcknowledgedElapsed,
         endsAtElapsed = endsAtElapsed,

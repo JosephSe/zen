@@ -63,6 +63,30 @@ interface LiminalDao {
     @Query("SELECT * FROM liminal_events WHERE session_id = :sessionId ORDER BY at_wall ASC, id ASC")
     suspend fun eventsFor(sessionId: Long): List<LiminalEventEntity>
 
+    /** Re-emits when the night's events change (e.g. a voice memo is deleted). */
+    @Query("SELECT * FROM liminal_events WHERE session_id = :sessionId ORDER BY at_wall ASC, id ASC")
+    fun observeEventsFor(sessionId: Long): Flow<List<LiminalEventEntity>>
+
     @Query("DELETE FROM liminal_sessions WHERE id = :id")
     suspend fun deleteSession(id: Long)
+
+    @Query("SELECT audio_memo_path FROM liminal_events WHERE session_id = :sessionId AND audio_memo_path IS NOT NULL")
+    suspend fun memoPathsFor(sessionId: Long): List<String>
+
+    @Query("SELECT audio_memo_path FROM liminal_events WHERE audio_memo_path IS NOT NULL")
+    suspend fun allMemoPaths(): List<String>
+
+    /** Unlinks a deleted voice memo; the bookmark itself stays. */
+    @Query("UPDATE liminal_events SET audio_memo_path = NULL WHERE audio_memo_path = :path")
+    suspend fun clearMemoPath(path: String)
+
+    /**
+     * Links [path] to the bookmark at [atWall] of the night that started at [startedAt]; for a memo
+     * that finished after its night was already logged. Returns the rows changed.
+     */
+    @Query(
+        "UPDATE liminal_events SET audio_memo_path = :path WHERE kind = 'USER_BOOKMARK' AND at_wall = :atWall " +
+            "AND session_id = (SELECT id FROM liminal_sessions WHERE started_at = :startedAt ORDER BY id DESC LIMIT 1)",
+    )
+    suspend fun attachMemoPath(startedAt: Long, atWall: Long, path: String): Int
 }

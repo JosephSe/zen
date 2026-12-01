@@ -44,4 +44,6 @@ data class LiminalConfig(
     val wbtbBridgeDuration: Duration = 8.minutes,
     val wbtbReboundOffsets: List<Duration> = listOf(20.minutes, 35.minutes, 50.minutes),
     val placementMode: PlacementMode = PlacementMode.MATTRESS_PILLOW,
+    /** 2-finger hold records a voice memo on the night screen (plan 0003 §3); needs the microphone. */
+    val voiceRecall: Boolean = false,
 )

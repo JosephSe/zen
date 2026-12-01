@@ -16,4 +16,6 @@ data class ZenSettings(
     val defaultFinalBell: String = "gong_temple",
     val templatesSeeded: Boolean = false,
     val showCompletionNotification: Boolean = true,
+    /** Liminal 2-finger hold voice recall (plan 0003 §3); off until the user turns it on. */
+    val liminalVoiceRecall: Boolean = false,
 )

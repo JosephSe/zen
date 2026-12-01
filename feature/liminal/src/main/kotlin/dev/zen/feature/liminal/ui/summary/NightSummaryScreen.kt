@@ -3,7 +3,9 @@ package dev.zen.feature.liminal.ui.summary
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,17 +18,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,10 +47,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zen.core.common.DurationFormatter
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.LiminalMode
@@ -70,6 +85,9 @@ fun NightSummaryRouteScreen(
         onAdopt = viewModel::adopt,
         onTagToggled = viewModel::onTagToggled,
         onNoteChange = viewModel::onNoteChange,
+        onToggleMemo = viewModel::toggleMemo,
+        onSeekMemo = viewModel::seekMemo,
+        onDeleteMemo = viewModel::deleteMemo,
     )
 }
 
@@ -81,6 +99,9 @@ fun NightSummaryScreen(
     onTagToggled: (NightTag) -> Unit,
     onNoteChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onToggleMemo: (String) -> Unit = {},
+    onSeekMemo: (String, Long) -> Unit = { _, _ -> },
+    onDeleteMemo: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val time = remember(context) { DateFormat.getTimeFormat(context) }
@@ -117,6 +138,7 @@ fun NightSummaryScreen(
                 Stats(record, clock)
                 TimelineStrip(record, state.sweetSpots)
                 SweetSpotSection(state, clock, onAdopt)
+                VoiceMemoSection(state, clock, onToggleMemo, onSeekMemo, onDeleteMemo)
                 EventList(record, state.sweetSpots, clock)
                 Journal(record.tags, state.noteInput, onTagToggled, onNoteChange)
             } else if (!state.loading) {
@@ -196,8 +218,11 @@ private fun TimelineStrip(record: NightRecord, spots: List<SweetSpot>) {
 
                 NightEventKind.GHOST_CUE_DEFERRED -> drawCircle(cueColor, 3.dp.toPx(), Offset(px, base - 6.dp.toPx()))
 
-                NightEventKind.USER_BOOKMARK ->
+                NightEventKind.USER_BOOKMARK -> {
                     drawLine(bookmarkColor, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                    // A voice memo: a dot on top of its bookmark.
+                    if (event.audioMemo != null) drawCircle(bookmarkColor, 4.dp.toPx(), Offset(px, 4.dp.toPx()))
+                }
             }
         }
     }
@@ -251,6 +276,108 @@ private fun SweetSpotSection(state: NightSummaryUiState, clock: (Long) -> String
 }
 
 @Composable
+private fun VoiceMemoSection(
+    state: NightSummaryUiState,
+    clock: (Long) -> String,
+    onToggle: (String) -> Unit,
+    onSeek: (String, Long) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    if (state.memos.isEmpty()) return
+    Text(stringResource(R.string.summary_memos_heading), style = MaterialTheme.typography.titleMedium)
+    Text(
+        text = stringResource(R.string.summary_memos_hint),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    state.memos.forEach { memo ->
+        key(memo.name) {
+            val playback = state.playback?.takeIf { it.name == memo.name }
+            VoiceMemoRow(memo, playback, clock, onToggle, onSeek, onDelete)
+        }
+    }
+}
+
+@Composable
+private fun VoiceMemoRow(
+    memo: VoiceMemoItem,
+    playback: MemoPlayback?,
+    clock: (Long) -> String,
+    onToggle: (String) -> Unit,
+    onSeek: (String, Long) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    val time = clock(memo.atWall)
+    val deleteLabel = stringResource(R.string.summary_memo_delete, time)
+    val swipe = rememberSwipeToDismissBoxState()
+    SwipeToDismissBox(
+        state = swipe,
+        enableDismissFromStartToEnd = false,
+        onDismiss = { onDelete(memo.name) },
+        backgroundContent = {
+            Box(
+                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+            }
+        },
+        modifier =
+        Modifier.testTag("summary_memo_${memo.atWall}").semantics {
+            customActions =
+                listOf(
+                    CustomAccessibilityAction(deleteLabel) {
+                        onDelete(memo.name)
+                        true
+                    },
+                )
+        },
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val playing = playback?.playing == true
+                IconButton(onClick = { onToggle(memo.name) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_memo_play_${memo.atWall}")) {
+                    Icon(
+                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(if (playing) R.string.summary_memo_pause else R.string.summary_memo_play, time),
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    val length = memo.durationMs
+                    val position = playback?.positionMs ?: 0L
+                    Text(
+                        text =
+                        if (length != null) {
+                            stringResource(R.string.summary_memo_title, time, DurationFormatter.formatCountUp(position), DurationFormatter.formatCountUp(length))
+                        } else {
+                            stringResource(R.string.summary_memo_title_plain, time)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (length != null && length > 0L) {
+                        Slider(
+                            value = position.coerceIn(0L, length).toFloat(),
+                            onValueChange = { onSeek(memo.name, it.toLong()) },
+                            valueRange = 0f..length.toFloat(),
+                            modifier = Modifier.fillMaxWidth().testTag("summary_memo_scrub_${memo.atWall}"),
+                        )
+                    }
+                }
+                IconButton(onClick = { onDelete(memo.name) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_memo_delete_${memo.atWall}")) {
+                    Icon(Icons.Rounded.Delete, contentDescription = deleteLabel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun EventList(record: NightRecord, spots: List<SweetSpot>, clock: (Long) -> String) {
     val events = record.events.filter { it.kind != NightEventKind.CONDITIONING_PULSE }
     if (events.isEmpty()) return
@@ -283,7 +410,8 @@ private fun eventLabel(event: NightLogEvent): String {
 
         NightEventKind.GHOST_CUE_DEFERRED -> stringResource(R.string.summary_event_deferred)
 
-        NightEventKind.USER_BOOKMARK -> stringResource(R.string.summary_event_bookmark)
+        NightEventKind.USER_BOOKMARK ->
+            stringResource(if (event.audioMemo != null) R.string.summary_event_bookmark_memo else R.string.summary_event_bookmark)
 
         NightEventKind.CONDITIONING_PULSE -> stringResource(R.string.night_phase_conditioning)
     }

@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.common.Clock
+import dev.zen.core.datastore.SettingsRepository
 import dev.zen.feature.liminal.data.AcousticProfileRepository
+import dev.zen.feature.liminal.data.MicPermission
 import dev.zen.feature.liminal.data.NightHistoryRepository
 import dev.zen.feature.liminal.data.PowerState
 import dev.zen.feature.liminal.data.PowerStatus
@@ -30,6 +32,8 @@ data class NightChoices(
     val placement: PlacementMode = PlacementMode.MATTRESS_PILLOW,
     val profileId: Long? = null,
     val conditioning: Boolean = true,
+    /** 2-finger hold voice memos (plan 0003 §3); remembered in settings. */
+    val voiceRecall: Boolean = false,
 )
 
 /** Wall-clock preview of tonight's plan if started now. */
@@ -48,7 +52,13 @@ data class NightSetupUiState(
     /** A daytime sit is running, so the night could not start. */
     val busy: Boolean = false,
     val starting: Boolean = false,
+    val micGranted: Boolean = false,
+    /** The microphone request was just refused. */
+    val micDenied: Boolean = false,
 ) {
+    /** Voice recall is on but the microphone is not allowed (refused or revoked): nights record nothing. */
+    val voiceNeedsMic: Boolean get() = (choices.voiceRecall && !micGranted) || micDenied
+
     val profile: AcousticProfile? get() = profiles.firstOrNull { it.id == choices.profileId } ?: profiles.firstOrNull()
 
     /** Plan 0002 §1.2: a charging phone does not belong on bedding. */
@@ -76,15 +86,18 @@ constructor(
     private val controller: LiminalController,
     private val powerStatus: PowerStatus,
     private val clock: Clock,
+    private val settings: SettingsRepository,
+    private val mic: MicPermission,
 ) : ViewModel() {
     private val choices = MutableStateFlow<NightChoices?>(null)
     private val power = MutableStateFlow(powerStatus.current())
     private val flags = MutableStateFlow(Flags())
+    private val micGranted = MutableStateFlow(mic.granted())
 
     val uiState: StateFlow<NightSetupUiState> =
-        combine(profiles.observeProfiles(), choices, power, flags) { list, chosen, powerState, flag ->
+        combine(profiles.observeProfiles(), choices, power, flags, micGranted) { list, chosen, powerState, flag, granted ->
             if (chosen == null) {
-                NightSetupUiState(power = powerState)
+                NightSetupUiState(power = powerState, micGranted = granted)
             } else {
                 val state =
                     NightSetupUiState(
@@ -94,8 +107,10 @@ constructor(
                         power = powerState,
                         busy = flag.busy,
                         starting = flag.starting,
+                        micGranted = granted,
+                        micDenied = flag.micDenied,
                     )
-                state.copy(preview = state.profile?.let { preview(config(chosen, it)) })
+                state.copy(preview = state.profile?.let { preview(config(chosen, it, granted)) })
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), NightSetupUiState())
 
@@ -103,14 +118,16 @@ constructor(
         viewModelScope.launch {
             val list = profiles.observeProfiles().first()
             val last = history.observeNights().first().firstOrNull()
+            val voiceRecall = settings.settings.first().liminalVoiceRecall
             choices.value =
                 if (last == null) {
-                    NightChoices(profileId = list.firstOrNull()?.id)
+                    NightChoices(profileId = list.firstOrNull()?.id, voiceRecall = voiceRecall)
                 } else {
                     NightChoices(
                         mode = last.mode,
                         placement = last.placementMode,
                         profileId = (list.firstOrNull { it.name == last.profileName } ?: list.firstOrNull())?.id,
+                        voiceRecall = voiceRecall,
                     )
                 }
         }
@@ -124,9 +141,25 @@ constructor(
 
     fun onConditioningChanged(enabled: Boolean) = edit { it.copy(conditioning = enabled) }
 
-    /** Re-reads the charger state (call on resume). */
+    /**
+     * Switches 2-finger voice recall and remembers it. The screen asks for the microphone before
+     * turning it on, and calls [onMicDenied] instead when refused.
+     */
+    fun onVoiceRecallChanged(enabled: Boolean) {
+        micGranted.value = mic.granted()
+        edit { it.copy(voiceRecall = enabled) }
+        viewModelScope.launch { settings.update { it.copy(liminalVoiceRecall = enabled) } }
+    }
+
+    fun onMicDenied() {
+        onVoiceRecallChanged(false)
+        flags.value = flags.value.copy(micDenied = true)
+    }
+
+    /** Re-reads the charger state and the microphone permission (call on resume). */
     fun refreshPower() {
         power.value = powerStatus.current()
+        micGranted.value = mic.granted()
     }
 
     /**
@@ -139,7 +172,7 @@ constructor(
         if (state.starting) return
         flags.value = Flags(starting = true)
         viewModelScope.launch {
-            val result = controller.start(config(state.choices, profile))
+            val result = controller.start(config(state.choices, profile, mic.granted()))
             val ownNightRunning = controller.night.value?.runtime?.isFinished == false
             flags.value = Flags(busy = result == NightStartResult.BUSY && !ownNightRunning)
             if (result == NightStartResult.STARTED || ownNightRunning) onStarted()
@@ -149,7 +182,7 @@ constructor(
     private fun edit(change: (NightChoices) -> NightChoices) {
         val current = choices.value ?: return
         choices.value = change(current)
-        flags.value = flags.value.copy(busy = false)
+        flags.value = flags.value.copy(busy = false, micDenied = false)
     }
 
     private fun preview(config: LiminalConfig): NightPlanPreview {
@@ -167,14 +200,17 @@ constructor(
     private data class Flags(
         val busy: Boolean = false,
         val starting: Boolean = false,
+        val micDenied: Boolean = false,
     )
 
     companion object {
-        fun config(choices: NightChoices, profile: AcousticProfile) = LiminalConfig(
+        /** Voice recall only reaches the night when the microphone is allowed right now. */
+        fun config(choices: NightChoices, profile: AcousticProfile, micGranted: Boolean) = LiminalConfig(
             mode = choices.mode,
             profile = profile,
             runBedtimeConditioning = choices.conditioning,
             placementMode = choices.placement,
+            voiceRecall = choices.voiceRecall && micGranted,
         )
     }
 }

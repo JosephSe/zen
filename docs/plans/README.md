@@ -49,6 +49,6 @@ When asked to *"build the next milestone"* (or *"continue building Zen"*):
 
 - [x] **K1 — Organic Pranic Wave Pacer (`P2`):** Real-time PCM `AudioTrack` spinal breath glide synthesizer + haptic sync + physiological breath-slowing curve + `autoCountFromWave` option.
 - [x] **K2 — Sadhana Depth Dial & Ascending Stage Bowls (`P2`):** `Short · Daily · Deep` non-destructive Start scaler + 4 pitched bowls (`bellsynth.py`) for ascending harmonic stage progression.
-- [ ] **K3 — Dark-Screen 2-Finger Voice Recall (`P3`):** Eyes-shut 2-finger hold offline `.m4a` voice memo recorder on the Night Screen + Morning Summary playback & disk cleanup.
+- [x] **K3 — Dark-Screen 2-Finger Voice Recall (`P3`):** Eyes-shut 2-finger hold offline `.m4a` voice memo recorder on the Night Screen + Morning Summary playback & disk cleanup.
 - [ ] **K4 — Sadhana ↔ Liminal Insights & Fitbit `Health Connect` REM Overlay (`P3`):** Offline correlation card pairing evening Kriya/*Paravastha* sits with early-morning OBE bookmarks + Android 14 `Health Connect` Fitbit REM stage overlay & `REM Hit Rate` window advisor.
 - [ ] **K5 — Optional Pixel Watch 1st Gen Companion (`:wear`, `P3+`):** Offline Wear OS module (`MessageClient` + `HealthServicesClient`) for live wrist HR/stillness REM gating, silent wrist Ghost Tap cues, and 1-tap wrist Bookmarks / Mala counts.

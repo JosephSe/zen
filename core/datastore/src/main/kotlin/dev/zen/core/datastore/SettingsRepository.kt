@@ -79,6 +79,7 @@ constructor(
             prefs[KEY_DEFAULT_FINAL_BELL] = updated.defaultFinalBell
             prefs[KEY_TEMPLATES_SEEDED] = updated.templatesSeeded
             prefs[KEY_SHOW_COMPLETION_NOTIFICATION] = updated.showCompletionNotification
+            prefs[KEY_LIMINAL_VOICE_RECALL] = updated.liminalVoiceRecall
         }
     }
 
@@ -158,6 +159,7 @@ constructor(
             templatesSeeded = this[KEY_TEMPLATES_SEEDED] ?: defaults.templatesSeeded,
             showCompletionNotification =
             this[KEY_SHOW_COMPLETION_NOTIFICATION] ?: defaults.showCompletionNotification,
+            liminalVoiceRecall = this[KEY_LIMINAL_VOICE_RECALL] ?: defaults.liminalVoiceRecall,
         )
     }
 
@@ -184,5 +186,6 @@ constructor(
         val KEY_DEFAULT_FINAL_BELL = stringPreferencesKey("default_final_bell")
         val KEY_TEMPLATES_SEEDED = booleanPreferencesKey("templates_seeded")
         val KEY_SHOW_COMPLETION_NOTIFICATION = booleanPreferencesKey("show_completion_notification")
+        val KEY_LIMINAL_VOICE_RECALL = booleanPreferencesKey("liminal_voice_recall")
     }
 }

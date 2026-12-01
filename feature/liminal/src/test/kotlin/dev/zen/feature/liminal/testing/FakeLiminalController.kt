@@ -40,6 +40,26 @@ class FakeLiminalController(
         return result.kind
     }
 
+    private val recording = MutableStateFlow(false)
+    override val recordingMemo: StateFlow<Boolean> = recording
+    var memoStarts = 0
+    var memoStops = 0
+
+    /** What [startVoiceMemo] returns. */
+    var memoAvailable = true
+
+    override suspend fun startVoiceMemo(): Boolean {
+        memoStarts++
+        if (!memoAvailable) return false
+        recording.value = true
+        return true
+    }
+
+    override suspend fun stopVoiceMemo() {
+        memoStops++
+        recording.value = false
+    }
+
     override suspend fun end() {
         ends++
         val active = state.value ?: return

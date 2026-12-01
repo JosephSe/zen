@@ -27,6 +27,22 @@ class FakeNightHistoryRepository(
         nights.value = nights.value.map { if (it.id == id) it.copy(notes = notes, tags = tags) else it }
     }
 
+    val deletedMemos = mutableListOf<String>()
+    val deletedNights = mutableListOf<Long>()
+
+    override suspend fun deleteMemo(name: String) {
+        deletedMemos += name
+        nights.value =
+            nights.value.map { night ->
+                night.copy(events = night.events.map { if (it.audioMemo == name) it.copy(audioMemo = null) else it })
+            }
+    }
+
+    override suspend fun deleteNight(id: Long) {
+        deletedNights += id
+        nights.value = nights.value.filterNot { it.id == id }
+    }
+
     fun add(record: NightRecord) {
         nights.value = listOf(record) + nights.value
     }

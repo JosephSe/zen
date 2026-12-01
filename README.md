@@ -4,13 +4,13 @@ A personal, strictly offline Android 14+ (`minSdk = 34`) instrument for **initia
 
 ## Status
 
-**12 of 16 milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K2`). Next: **`K3` — Dark-Screen 2-Finger Voice Recall**.
+**13 of 16 milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K3`). Next: **`K4` — Sadhana ↔ Liminal Insights & Fitbit `Health Connect` REM Overlay**.
 
 To keep building with an AI coding agent, start at **[`docs/plans/README.md`](docs/plans/README.md)** (*"Implement the next unchecked milestone in `docs/plans/README.md`"*):
 
 1. **[`docs/plans/0001-meditation-interval-timer.md`](docs/plans/0001-meditation-interval-timer.md)** (`M0`–`M6`, `P0`, **done**): Multi-module foundation, shared exact-alarm & synthesized-audio cores, and **Kriya & Meditation Sequences**.
 2. **[`docs/plans/0002-liminal-obe-rem.md`](docs/plans/0002-liminal-obe-rem.md)** (`L1`–`L4`, `P1`–`P2`, **done**): **Liminal OBE & REM Lab**.
-3. **[`docs/plans/0003-kriya-pacer-and-mastery.md`](docs/plans/0003-kriya-pacer-and-mastery.md)** (`K1`–`K5`, `P2`–`P3`, **`K1`–`K2` done**): Pranic Wave pacer, Sadhana Depth Dial, dark-screen voice recall, Sadhana ↔ OBE correlation with an optional `Health Connect` REM overlay, and an optional Pixel Watch companion.
+3. **[`docs/plans/0003-kriya-pacer-and-mastery.md`](docs/plans/0003-kriya-pacer-and-mastery.md)** (`K1`–`K5`, `P2`–`P3`, **`K1`–`K3` done**): Pranic Wave pacer, Sadhana Depth Dial, dark-screen voice recall, Sadhana ↔ OBE correlation with an optional `Health Connect` REM overlay, and an optional Pixel Watch companion.
 
 Implementation differences from each plan are logged in `docs/plans/000N-deviations.md`.
 
@@ -56,7 +56,7 @@ Everything works offline. The app has no `INTERNET` permission.
 - **Summary & History:** time meditated, breaths counted, stages completed and skipped, and a history of every sit.
 - **Accessibility:** TalkBack labels and state descriptions throughout, layouts that hold up at 200 % font size, and large touch targets.
 
-### Liminal OBE & REM Lab (`L1`–`L4`)
+### Liminal OBE & REM Lab (`L1`–`L4`, `K3`)
 - **Acoustic profiles & whisper-floor calibration:** lie where the phone will sleep, and tap the moment you first hear tones rising from −54 dB. Ghost Chimes then play just above that floor. You get a warning if the system volume step has changed since calibration.
 - **Totems:** *Theta shimmer*, *Crystal drop* and *Distant bowl*. They have no strike: each swells in and fades out on its own, so you never move to dismiss it.
 - **Two night protocols:**
@@ -64,8 +64,9 @@ Everything works offline. The app has no `INTERNET` permission.
   - **WBTB + CANWILD:** a soft wake bowl at 5 h and 8 minutes awake at Kutastha. Ghost Chimes follow 20, 35 and 50 minutes after you nod off.
 - **Bedtime conditioning:** three minutes of totems at an audible level, pairing the sound with "am I dreaming?".
 - **Night screen:** `#000000` with 590 nm amber. One blind tap anywhere bookmarks a phenomenon and cancels the rest of that chime's escalation. *End night* uses a 1.5 s hold.
+- **2-finger voice recall** (opt-in on the night setup screen, asks for the microphone only then): hold two fingers on the dark night screen for 0.4 s. A soft double pulse means it is bookmarking and listening. Speak, then lift your fingers; one soft tick means the memo was kept. Memos stop by themselves at 3 minutes, never change the screen's light, and stay in the app's private storage (not backed up, never sent anywhere).
 - **Mattress stillness gate:** for phones next to the pillow or on the mattress. The accelerometer is sampled at low power for 6 minutes before each window, and a Ghost Chime waits 10 minutes if you are tossing and turning. There is a charging-safety warning for bedding placement.
-- **Morning summary & night history:** a timeline of chimes, deferrals and bookmarks, with *sweet spots* (a Ghost Chime in the 10 minutes before a bookmark).
+- **Morning summary & night history:** a timeline of chimes, deferrals and bookmarks, with *sweet spots* (a Ghost Chime in the 10 minutes before a bookmark). Voice memos play inline with a play/pause button and a scrubber; swipe one left (or use its delete button) to delete the recording, keeping its bookmark.
 
 ## Building & Installing
 

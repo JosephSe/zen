@@ -17,6 +17,7 @@ import dev.zen.core.testing.FakeActivePracticeCoordinator
 import dev.zen.core.testing.FakeBellPlayer
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeHapticCuePlayer
+import dev.zen.feature.liminal.data.VoiceMemoStore
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
@@ -27,14 +28,18 @@ import dev.zen.feature.liminal.domain.NightstandPassthroughGate
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.testing.AccelTraces
 import dev.zen.feature.liminal.testing.FakeAccelerometerSource
+import dev.zen.feature.liminal.testing.FakeVoiceMemoRecorder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import java.io.File
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
@@ -89,6 +94,12 @@ class LiminalControllerImplTest {
     private var serviceThrows = false
     private val accelerometer = FakeAccelerometerSource()
     private var mattressGate = MattressAccelerometerGate(accelerometer, clock)
+    private val recorder = FakeVoiceMemoRecorder()
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+    private val memoDir: File by lazy { tmp.newFolder(VoiceMemoStore.DIR) }
+    private val memos by lazy { VoiceMemoStore(memoDir) }
 
     private val profile =
         AcousticProfile(
@@ -127,6 +138,8 @@ class LiminalControllerImplTest {
         },
         bootCountProvider = { bootCount },
         gates = { placement -> if (placement == PlacementMode.NIGHTSTAND) NightstandPassthroughGate else mattressGate },
+        memos = memos,
+        recorder = recorder,
     )
 
     /** L2 engine tests run on the nightstand (no stillness alarms); the L4 tests pass the mattress. */
@@ -440,5 +453,140 @@ class LiminalControllerImplTest {
         assertThat(clock.elapsedRealtime()).isEqualTo(t0 + firstWindowAfterLightsOut)
         assertThat(played()).hasSize(1)
         assertThat(accelerometer.registrations).isEqualTo(0)
+    }
+
+    // K3: dark-screen voice recall.
+
+    private fun voiceConfig() = config().copy(runBedtimeConditioning = false, voiceRecall = true)
+
+    private suspend fun loggedMemos(): List<String?> = db.liminalDao().eventsFor(db.liminalDao().observeSessions().first().single().id)
+        .filter { it.kind == "USER_BOOKMARK" }
+        .map { it.audioMemoPath }
+
+    @Test
+    fun voiceMemo_holdBookmarksAndRecords_releaseLinksTheFile_andTheNightLogsIt() = runTest {
+        val controller = controller()
+        controller.start(voiceConfig())
+        clock.advanceByMillis(1.hours.inWholeMilliseconds)
+        val holdWall = clock.currentTimeMillis()
+
+        assertThat(controller.startVoiceMemo()).isTrue()
+        assertThat(controller.recordingMemo.value).isTrue()
+        assertThat(haptics.calls).containsExactly("milestone")
+        val runtime = controller.night.value?.runtime ?: error("no night")
+        assertThat(runtime.count(NightEventKind.USER_BOOKMARK)).isEqualTo(1)
+        assertThat(recorder.recording?.name).isEqualTo("night_${wall0}_$holdWall.m4a")
+
+        clock.advanceByMillis(20_000L)
+        controller.stopVoiceMemo()
+
+        assertThat(controller.recordingMemo.value).isFalse()
+        assertThat(haptics.calls).containsExactly("milestone", "bead").inOrder()
+        val linked = controller.night.value?.runtime?.events?.single { it.kind == NightEventKind.USER_BOOKMARK }
+        assertThat(linked?.audioMemo).isEqualTo("night_${wall0}_$holdWall.m4a")
+        assertThat(NightRuntimeCodec.decode(snapshots.state.value?.payloadJson.orEmpty())?.events?.last()?.audioMemo).isEqualTo(linked?.audioMemo)
+
+        controller.end()
+        assertThat(loggedMemos()).containsExactly("night_${wall0}_$holdWall.m4a")
+        assertThat(memos.exists("night_${wall0}_$holdWall.m4a")).isTrue()
+    }
+
+    @Test
+    fun voiceMemo_isRefusedWithoutVoiceRecall_duringConditioning_andWhileTheWakeRings() = runTest {
+        val off = controller()
+        off.start(config().copy(runBedtimeConditioning = false))
+        assertThat(off.startVoiceMemo()).isFalse()
+        off.end()
+
+        val conditioning = controller()
+        conditioning.dismissFinished()
+        conditioning.start(config().copy(voiceRecall = true))
+        assertThat(conditioning.startVoiceMemo()).isFalse()
+        conditioning.end()
+        conditioning.dismissFinished()
+
+        val wake = controller()
+        wake.start(config(mode = LiminalMode.WBTB_CANWILD).copy(runBedtimeConditioning = false, voiceRecall = true))
+        while (wake.night.value?.runtime?.phase != NightPhase.WBTB_WAKE) check(wake.deliverNext())
+        assertThat(wake.startVoiceMemo()).isFalse()
+        assertThat(wake.night.value?.runtime?.phase).isEqualTo(NightPhase.WBTB_WAKE)
+
+        assertThat(recorder.started).isEmpty()
+        assertThat(haptics.calls).doesNotContain("milestone")
+    }
+
+    @Test
+    fun voiceMemo_tooShortToKeep_deletesTheFile_butKeepsTheBookmark() = runTest {
+        val controller = controller()
+        controller.start(voiceConfig())
+        recorder.durationMs = null
+
+        controller.startVoiceMemo()
+        val file = recorder.recording ?: error("not recording")
+        controller.stopVoiceMemo()
+
+        assertThat(file.exists()).isFalse()
+        val bookmark = controller.night.value?.runtime?.events?.single { it.kind == NightEventKind.USER_BOOKMARK }
+        assertThat(bookmark?.audioMemo).isNull()
+        assertThat(haptics.calls).doesNotContain("bead")
+    }
+
+    @Test
+    fun voiceMemo_withoutTheMicrophone_isAPlainBookmark() = runTest {
+        val controller = controller()
+        controller.start(voiceConfig())
+        recorder.available = false
+
+        assertThat(controller.startVoiceMemo()).isFalse()
+        controller.stopVoiceMemo()
+
+        assertThat(controller.recordingMemo.value).isFalse()
+        assertThat(controller.night.value?.runtime?.count(NightEventKind.USER_BOOKMARK)).isEqualTo(1)
+        assertThat(memoDir.list()?.toList().orEmpty()).isEmpty()
+    }
+
+    @Test
+    fun endNight_whileRecording_keepsTheMemo() = runTest {
+        val controller = controller()
+        controller.start(voiceConfig())
+        controller.startVoiceMemo()
+
+        controller.end()
+
+        assertThat(recorder.recording).isNull()
+        assertThat(loggedMemos().single()).isNotNull()
+    }
+
+    @Test
+    fun aNightThatEndsByItselfWhileRecording_stillGetsTheMemo() = runTest {
+        val controller = controller()
+        controller.start(voiceConfig())
+        val endsAt = controller.night.value?.runtime?.endsAtElapsed ?: error("open-ended")
+        while ((alarms.armed?.atElapsed ?: error("no alarm")) < endsAt) check(controller.deliverNext())
+        clock.advanceByMillis(maxOf(0L, endsAt - 60_000L - clock.elapsedRealtime()))
+        assertThat(controller.startVoiceMemo()).isTrue()
+
+        check(controller.deliverNext())
+        assertThat(controller.night.value?.runtime?.isFinished).isTrue()
+        assertThat(loggedMemos().single()).isNull()
+        controller.stopVoiceMemo()
+
+        assertThat(loggedMemos().single()).isNotNull()
+        assertThat(memoDir.list()?.toList()).hasSize(1)
+    }
+
+    @Test
+    fun start_sweepsMemoFilesNoLoggedBookmarkLinks() = runTest {
+        val first = controller()
+        first.start(voiceConfig())
+        first.startVoiceMemo()
+        first.stopVoiceMemo()
+        first.end()
+        val kept = loggedMemos().single() ?: error("no memo")
+        memos.fileFor("night_1_2.m4a")?.writeText("half-written")
+
+        first.start(voiceConfig())
+
+        assertThat(memoDir.list()?.toList()).containsExactly(kept)
     }
 }

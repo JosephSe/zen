@@ -10,8 +10,13 @@ import dev.zen.feature.liminal.domain.NightOutcome
 import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.NightTag
 import dev.zen.feature.liminal.domain.PlacementMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,19 +35,27 @@ interface NightHistoryRepository {
     suspend fun latestId(): Long?
 
     suspend fun saveJournal(id: Long, notes: String, tags: Set<NightTag>)
+
+    /** Deletes a voice memo's file and unlinks it; its bookmark stays. */
+    suspend fun deleteMemo(name: String)
+
+    /** Deletes a night, its events and its voice memo files. */
+    suspend fun deleteNight(id: Long)
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class NightHistoryRepositoryImpl
 @Inject
 constructor(
     private val dao: LiminalDao,
+    private val memos: VoiceMemoStore,
 ) : NightHistoryRepository {
     override fun observeNights(): Flow<List<NightRecord>> = dao.observeSessions().map { rows -> rows.map { it.toRecord(emptyList()) } }
 
-    override fun observeNight(id: Long): Flow<NightRecord?> = dao.observeSession(id).map { it?.withEvents() }
+    override fun observeNight(id: Long): Flow<NightRecord?> = dao.observeSession(id).withLiveEvents()
 
-    override fun observeNightStartedAt(startedWall: Long): Flow<NightRecord?> = dao.observeSessionStartedAt(startedWall).map { it?.withEvents() }
+    override fun observeNightStartedAt(startedWall: Long): Flow<NightRecord?> = dao.observeSessionStartedAt(startedWall).withLiveEvents()
 
     override suspend fun latestId(): Long? = dao.observeSessions().first().firstOrNull()?.id
 
@@ -50,10 +63,31 @@ constructor(
         dao.updateJournal(id, notes, NightTag.format(tags))
     }
 
-    private suspend fun LiminalSessionEntity.withEvents(): NightRecord = toRecord(dao.eventsFor(id))
+    override suspend fun deleteMemo(name: String) {
+        dao.clearMemoPath(name)
+        memos.delete(name)
+    }
+
+    override suspend fun deleteNight(id: Long) {
+        val names = dao.memoPathsFor(id)
+        dao.deleteSession(id)
+        names.forEach { memos.delete(it) }
+    }
+
+    /** Events are observed too, so deleting a memo refreshes an open summary. Missing memo files read as none. */
+    private fun Flow<LiminalSessionEntity?>.withLiveEvents(): Flow<NightRecord?> = flatMapLatest { session ->
+        if (session == null) {
+            flowOf(null)
+        } else {
+            dao.observeEventsFor(session.id).map { events -> session.toRecord(events, memos::exists) }
+        }
+    }.flowOn(Dispatchers.IO)
 }
 
-internal fun LiminalSessionEntity.toRecord(events: List<LiminalEventEntity>): NightRecord = NightRecord(
+internal fun LiminalSessionEntity.toRecord(
+    events: List<LiminalEventEntity>,
+    memoExists: (String) -> Boolean = { true },
+): NightRecord = NightRecord(
     id = id,
     mode = LiminalMode.entries.firstOrNull { it.name == mode } ?: LiminalMode.PASSIVE_TLR,
     placementMode = PlacementMode.entries.firstOrNull { it.name == placementMode } ?: PlacementMode.MATTRESS_PILLOW,
@@ -71,6 +105,6 @@ internal fun LiminalSessionEntity.toRecord(events: List<LiminalEventEntity>): Ni
     events =
     events.mapNotNull { event ->
         val kind = NightEventKind.entries.firstOrNull { it.name == event.kind } ?: return@mapNotNull null
-        NightLogEvent(kind, event.atWall, event.levelDb, event.windowIndex, event.pulseIndex)
+        NightLogEvent(kind, event.atWall, event.levelDb, event.windowIndex, event.pulseIndex, event.audioMemoPath?.takeIf(memoExists))
     },
 )

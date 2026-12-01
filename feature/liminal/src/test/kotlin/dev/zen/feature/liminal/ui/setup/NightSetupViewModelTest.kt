@@ -1,7 +1,9 @@
 package dev.zen.feature.liminal.ui.setup
 
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.datastore.ZenSettings
 import dev.zen.core.testing.FakeClock
+import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.liminal.data.PowerState
 import dev.zen.feature.liminal.domain.AcousticProfile
@@ -36,9 +38,11 @@ class NightSetupViewModelTest {
         )
     private val history = FakeNightHistoryRepository()
     private var power = PowerState(isCharging = false, batteryPct = 80)
+    private val settings = FakeSettingsRepository()
+    private var micGranted = false
 
     private fun TestScope.viewModel(): NightSetupViewModel {
-        val vm = NightSetupViewModel(profiles, history, controller, { power }, clock)
+        val vm = NightSetupViewModel(profiles, history, controller, { power }, clock, settings, { micGranted })
         backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
         return vm
@@ -139,5 +143,55 @@ class NightSetupViewModelTest {
         assertThat(opened).isEqualTo(1)
         assertThat(controller.started).hasSize(1)
         assertThat(vm.uiState.value.busy).isFalse()
+    }
+
+    @Test
+    fun voiceRecall_isOffByDefault_andRemembered() = runTest(mainDispatcherRule.testDispatcher) {
+        micGranted = true
+        val vm = viewModel()
+        assertThat(vm.uiState.value.choices.voiceRecall).isFalse()
+
+        vm.onVoiceRecallChanged(true)
+        runCurrent()
+
+        assertThat(settings.current.liminalVoiceRecall).isTrue()
+        assertThat(vm.uiState.value.choices.voiceRecall).isTrue()
+        assertThat(vm.uiState.value.voiceNeedsMic).isFalse()
+        vm.start {}
+        runCurrent()
+        assertThat(controller.started.single().voiceRecall).isTrue()
+    }
+
+    @Test
+    fun voiceRecall_withARevokedMicrophone_warns_andTheNightRecordsNothing() = runTest(mainDispatcherRule.testDispatcher) {
+        settings.update { ZenSettings(liminalVoiceRecall = true) }
+        val vm = viewModel()
+
+        assertThat(vm.uiState.value.choices.voiceRecall).isTrue()
+        assertThat(vm.uiState.value.voiceNeedsMic).isTrue()
+        vm.start {}
+        runCurrent()
+        assertThat(controller.started.single().voiceRecall).isFalse()
+
+        micGranted = true
+        vm.refreshPower()
+        runCurrent()
+        assertThat(vm.uiState.value.voiceNeedsMic).isFalse()
+    }
+
+    @Test
+    fun aRefusedMicrophone_keepsVoiceRecallOff_andExplainsWhy() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel()
+
+        vm.onMicDenied()
+        runCurrent()
+
+        assertThat(vm.uiState.value.choices.voiceRecall).isFalse()
+        assertThat(settings.current.liminalVoiceRecall).isFalse()
+        assertThat(vm.uiState.value.voiceNeedsMic).isTrue()
+
+        vm.onConditioningChanged(false)
+        runCurrent()
+        assertThat(vm.uiState.value.voiceNeedsMic).isFalse()
     }
 }

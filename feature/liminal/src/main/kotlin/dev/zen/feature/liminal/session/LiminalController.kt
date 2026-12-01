@@ -31,6 +31,19 @@ interface LiminalController {
     /** Blind single tap: acknowledges a ringing WBTB wake, otherwise bookmarks. */
     suspend fun tap(): NightTapKind
 
+    /** `true` while a dark-screen voice memo is recording (plan 0003 §3). */
+    val recordingMemo: StateFlow<Boolean>
+
+    /**
+     * 2-finger hold: bookmarks now (like a tap) and starts recording a memo for that bookmark.
+     * Only after conditioning, outside a ringing wake, and when the night has voice recall on.
+     * `true` when recording started; a bookmark made before the microphone failed stays.
+     */
+    suspend fun startVoiceMemo(): Boolean
+
+    /** Fingers lifted or the ceiling passed: finalizes the memo and links it to its bookmark. */
+    suspend fun stopVoiceMemo()
+
     /** End Night (1.5 s hold or the notification action). */
     suspend fun end()
 

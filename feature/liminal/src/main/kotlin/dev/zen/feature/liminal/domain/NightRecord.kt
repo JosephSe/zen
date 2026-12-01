@@ -25,6 +25,8 @@ data class NightLogEvent(
     val levelDb: Float? = null,
     val windowIndex: Int? = null,
     val pulseIndex: Int? = null,
+    /** Voice memo file name in `filesDir/liminal_memos`; `null` when none (or its file is gone). */
+    val audioMemo: String? = null,
 )
 
 /** A finished night as read back from `liminal_sessions` + `liminal_events`. */
@@ -57,6 +59,9 @@ data class NightRecord(
         }
 
     val bookmarks: List<NightLogEvent> get() = events.filter { it.kind == NightEventKind.USER_BOOKMARK }
+
+    /** Bookmarks that carry a voice memo, oldest first. */
+    val voiceMemos: List<NightLogEvent> get() = bookmarks.filter { it.audioMemo != null }
 }
 
 /** A Ghost Chime that rang shortly before a bookmark: the volume that reached a lucid moment. */

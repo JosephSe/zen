@@ -42,6 +42,7 @@ class SettingsRepositoryTest {
         assertThat(defaults.defaultFinalBell).isEqualTo("gong_temple")
         assertThat(defaults.templatesSeeded).isFalse()
         assertThat(defaults.showCompletionNotification).isTrue()
+        assertThat(defaults.liminalVoiceRecall).isFalse()
     }
 
     @Test
@@ -67,6 +68,7 @@ class SettingsRepositoryTest {
             repo1.setDefaultFinalBell("bowl_bright")
             repo1.setTemplatesSeeded(true)
             repo1.setShowCompletionNotification(false)
+            repo1.update { it.copy(liminalVoiceRecall = true) }
         }
 
         runTest {
@@ -91,6 +93,7 @@ class SettingsRepositoryTest {
                 assertThat(restored.defaultFinalBell).isEqualTo("bowl_bright")
                 assertThat(restored.templatesSeeded).isTrue()
                 assertThat(restored.showCompletionNotification).isFalse()
+                assertThat(restored.liminalVoiceRecall).isTrue()
                 cancelAndIgnoreRemainingEvents()
             }
         }

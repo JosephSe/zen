@@ -15,6 +15,7 @@ import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeHapticCuePlayer
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.liminal.data.NightHistoryRepositoryImpl
+import dev.zen.feature.liminal.data.VoiceMemoStore
 import dev.zen.feature.liminal.domain.CueKind
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.NightEventKind
@@ -22,7 +23,10 @@ import dev.zen.feature.liminal.domain.NightTapKind
 import dev.zen.feature.liminal.domain.NightstandPassthroughGate
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.testing.FakeAcousticProfileRepository
+import dev.zen.feature.liminal.testing.FakeVoiceMemoPlayer
+import dev.zen.feature.liminal.testing.FakeVoiceMemoRecorder
 import dev.zen.feature.liminal.ui.summary.NightSummaryViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -32,6 +36,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 
 /**
@@ -75,6 +80,10 @@ class BookmarkToMorningSummaryTest {
     private val alarms = Alarms()
     private val profiles = FakeAcousticProfileRepository()
 
+    @get:Rule
+    val tmp = TemporaryFolder()
+    private val memos by lazy { VoiceMemoStore(tmp.newFolder(VoiceMemoStore.DIR)) }
+
     @Before
     fun setUp() {
         db =
@@ -102,6 +111,8 @@ class BookmarkToMorningSummaryTest {
                 serviceLauncher = {},
                 bootCountProvider = { 1 },
                 gates = { NightstandPassthroughGate },
+                memos = memos,
+                recorder = FakeVoiceMemoRecorder(),
             )
         val profile = profiles.get(1L)
         controller.start(LiminalConfig(profile = profile, runBedtimeConditioning = false, placementMode = PlacementMode.NIGHTSTAND))
@@ -126,9 +137,11 @@ class BookmarkToMorningSummaryTest {
             NightSummaryViewModel(
                 savedStateHandle = SavedStateHandle(),
                 controller = controller,
-                history = NightHistoryRepositoryImpl(db.liminalDao()),
+                history = NightHistoryRepositoryImpl(db.liminalDao(), memos),
                 profiles = profiles,
                 appScope = backgroundScope,
+                player = FakeVoiceMemoPlayer(),
+                io = Dispatchers.Unconfined,
             )
         backgroundScope.launch { vm.uiState.collect {} }
         val state = vm.uiState.first { !it.loading }
