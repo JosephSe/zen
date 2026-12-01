@@ -123,7 +123,7 @@ constructor(
         // One focus request per bell event, held until the last strike decays.
         val focus = backend.requestTransientFocus(settings.output)
         val gain = BellGain.of(settings)
-        val voices = mutableListOf<Pair<BellVoice, CompletableDeferred<Unit>>>()
+        val strikesRinging = mutableListOf<Strike>()
         try {
             val rawResId = BellCatalog.resolve(cue.soundId).rawResId
             coroutineScope {
@@ -131,37 +131,68 @@ constructor(
                     if (index > 0) delay(STRIKE_SPACING_MS)
                     // A pulse would replace the swell on the shared actuator; strike 1 keeps the swell.
                     if (pulse && !(cue.earsSealed && index == 0)) haptics.bellPulse()
-                    val voice = withContext(ioDispatcher) { backend.createVoice(rawResId, settings.output) } ?: return@repeat
-                    val done = CompletableDeferred<Unit>()
-                    voices += voice to done
-                    voice.setVolume(if (settings.fadeInMs > 0) 0f else gain)
+                    val voice = createVoice(rawResId, settings.output) ?: return@repeat
+                    val strike = Strike(voice)
+                    strikesRinging += strike
+                    strike.setLevel(if (settings.fadeInMs > 0) 0f else gain)
                     voice.start {
-                        done.complete(Unit)
+                        strike.done.complete(Unit)
                         voice.release()
                     }
-                    if (settings.fadeInMs > 0) launch { fade(voice, from = 0f, to = gain, durationMs = settings.fadeInMs) }
+                    if (settings.fadeInMs > 0) launch { fade(strike, to = gain, durationMs = settings.fadeInMs) }
                 }
             }
-            withTimeoutOrNull(MAX_DECAY_MS) { voices.forEach { it.second.await() } }
+            withTimeoutOrNull(MAX_DECAY_MS) { strikesRinging.forEach { it.done.await() } }
         } finally {
             withContext(NonCancellable) {
-                val ringing = voices.filterNot { it.second.isCompleted }.map { it.first }
+                val ringing = strikesRinging.filterNot { it.done.isCompleted }
                 if (ringing.isNotEmpty()) {
-                    coroutineScope { ringing.forEach { voice -> launch { fade(voice, from = gain, to = 0f, durationMs = STOP_FADE_MS) } } }
+                    // From wherever each strike has got to: one stopped mid-fade-in must not jump up to full gain first.
+                    coroutineScope { ringing.forEach { strike -> launch { fade(strike, to = 0f, durationMs = STOP_FADE_MS) } } }
                 }
-                voices.forEach { it.first.release() }
+                strikesRinging.forEach { it.voice.release() }
                 focus.release()
                 wakeLock.release()
             }
         }
     }
 
-    /** Raised-cosine software fade in [FADE_STEP_MS] steps. */
-    private suspend fun fade(voice: BellVoice, from: Float, to: Float, durationMs: Long) {
+    /** One strike and the volume it was last set to, which a fade-out starts from. */
+    private class Strike(
+        val voice: BellVoice,
+    ) {
+        val done = CompletableDeferred<Unit>()
+
+        @Volatile var level = 0f
+            private set
+
+        fun setLevel(gain: Float) {
+            level = gain
+            voice.setVolume(gain)
+        }
+    }
+
+    /**
+     * Makes a voice on the IO dispatcher. If the bell is cancelled while that runs, the finished
+     * voice is released here: it would otherwise be lost, native player and all.
+     */
+    private suspend fun createVoice(rawResId: Int, output: AudioOutput): BellVoice? {
+        var made: BellVoice? = null
+        try {
+            return withContext(ioDispatcher) { backend.createVoice(rawResId, output).also { made = it } }
+        } catch (e: CancellationException) {
+            made?.release()
+            throw e
+        }
+    }
+
+    /** Raised-cosine software fade from the strike's current level to [to], in [FADE_STEP_MS] steps. */
+    private suspend fun fade(strike: Strike, to: Float, durationMs: Long) {
+        val from = strike.level
         val steps = (durationMs / FADE_STEP_MS).coerceAtLeast(1L)
         for (step in 1..steps) {
             delay(FADE_STEP_MS)
-            voice.setVolume(from + (to - from) * BellGain.raisedCosine(step / steps.toFloat()))
+            strike.setLevel(from + (to - from) * BellGain.raisedCosine(step / steps.toFloat()))
         }
     }
 

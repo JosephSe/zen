@@ -42,6 +42,9 @@ class BellPlayerImplTest {
         var inCall = false
         var volume = 5
         var failVoices = false
+
+        /** Runs while a voice is being made, as a cancellation arriving mid-creation would. */
+        var whileCreating: (() -> Unit)? = null
         val voices = mutableListOf<FakeVoice>()
         var focusRequests = 0
         var focusReleases = 0
@@ -64,7 +67,10 @@ class BellPlayerImplTest {
 
         override fun createVoice(rawResId: Int, output: AudioOutput): BellVoice? {
             if (failVoices) return null
-            return FakeVoice(rawResId, output).also { voices += it }
+            return FakeVoice(rawResId, output).also {
+                voices += it
+                whileCreating?.invoke()
+            }
         }
     }
 
@@ -230,6 +236,41 @@ class BellPlayerImplTest {
         assertThat(volumes).isInOrder()
         backend.voices.single().finish()
         advanceUntilIdle()
+    }
+
+    // A player prepared on the IO thread and then abandoned would hold its native resources for good.
+    @Test
+    fun cancelledWhileAVoiceIsBeingCreated_releasesIt() = runTest {
+        val player = player()
+        lateinit var ringing: kotlinx.coroutines.Job
+        backend.whileCreating = { ringing.cancel() }
+        ringing = player.launch(BellCue(BellCatalog.BOWL_SOFT), BellPlaybackSettings())
+
+        advanceUntilIdle()
+
+        assertThat(backend.voices.single().released).isTrue()
+        assertThat(backend.focusReleases).isEqualTo(1)
+        assertThat(backend.wakeLockReleases).isEqualTo(1)
+    }
+
+    @Test
+    fun stoppedPartWayThroughAFadeIn_fadesOutFromWhereItHadGot_notFromFullGain() = runTest {
+        val player = player()
+        player.launch(BellCue(BellCatalog.BOWL_SOFT), BellPlaybackSettings(volumePct = 100f, attenuationDb = -20f, fadeInMs = 1_000L))
+        advanceTimeBy(500L)
+        val voice = backend.voices.single()
+        val reached = voice.volumes.last()
+        val before = voice.volumes.size
+        assertThat(reached).isGreaterThan(0f)
+        assertThat(reached).isLessThan(0.1f)
+
+        player.stop()
+        advanceUntilIdle()
+
+        val fadeOut = voice.volumes.drop(before)
+        assertThat(fadeOut).isNotEmpty()
+        assertThat(fadeOut.max()).isAtMost(reached + 1e-6f)
+        assertThat(fadeOut.last()).isWithin(1e-6f).of(0f)
     }
 
     @Test

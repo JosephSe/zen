@@ -388,3 +388,7 @@ Part of the watch's night ergonomics: the arm button was one tap to arm *and* to
 ## Fix — The Watch Screen in a Dark Room (part 2)
 
 Arming now asks for `POST_NOTIFICATIONS` (Wear OS 4+) and then arms whatever the answer, since the foreground service runs without it; denied, the armed notification and its way back from the watch face are simply not shown. The armed notification is an Ongoing Activity (`androidx.wear:wear-ongoing`, a new dependency alongside `androidx.wear:wear`, neither adding a permission): a chip on the watch face whose touch intent opens `WristActivity`, so the night screen is a tap from the watch face at 4 AM. The ambient mode, hold-to-disarm, fading banners, black theme and round-face margins of part 1 and this make up review item #23; nothing in it has been run on a watch, and whether the Ongoing Activity chip survives Wear OS's own bedtime and battery rules has not been seen.
+
+## Fix — A Cancelled Bell Could Leak a Player and Jump in Volume
+
+`BellPlayerImpl` made each strike's `MediaPlayer` on the IO dispatcher, and a bell cancelled while that ran lost the finished player (cancellation surfaces only when `withContext` returns), leaving its native resources held. The new player is now released in that case. Separately, a bell stopped part-way through its fade-in faded out from the full target gain, so the volume jumped up before it fell; each strike now remembers the volume it was last set to and the stop fade starts there.
