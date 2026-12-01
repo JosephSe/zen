@@ -4,7 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -55,6 +61,37 @@ class DurationPickerAndStageStripTest {
 
         composeTestRule.onNodeWithText("5 min").performClick()
         assertThat(latestDuration).isEqualTo(5.minutes)
+    }
+
+    // -5 s was disabled at 12 s with a 10 s minimum, so the minimum itself could not be reached.
+    @Test
+    fun durationPicker_stepsClampToTheBounds_andTheReadoutIsAPoliteLiveRegion() {
+        var latestDuration = 12.seconds
+        composeTestRule.setContent {
+            ZenTheme {
+                var duration by remember { mutableStateOf(12.seconds) }
+                DurationPicker(
+                    duration = duration,
+                    onDurationChange = {
+                        duration = it
+                        latestDuration = it
+                    },
+                    minDuration = 10.seconds,
+                    maxDuration = 63.seconds,
+                    showHours = false,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("Decrease seconds").assertIsEnabled().performClick()
+        assertThat(latestDuration).isEqualTo(10.seconds)
+        composeTestRule.onNodeWithContentDescription("Decrease seconds").assertIsNotEnabled()
+
+        composeTestRule.onNodeWithContentDescription("Increase minutes").assertIsEnabled().performClick()
+        assertThat(latestDuration).isEqualTo(63.seconds)
+        composeTestRule.onNodeWithContentDescription("Increase seconds").assertIsNotEnabled()
+
+        composeTestRule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)).assertCountEquals(2)
     }
 
     @Test

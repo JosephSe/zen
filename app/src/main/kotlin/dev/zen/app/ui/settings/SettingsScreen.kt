@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -36,6 +37,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -279,6 +284,8 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
+                    val volumeLabel = stringResource(R.string.settings_bell_volume_title)
+                    val volumeState = stringResource(R.string.settings_bell_volume_state, settings.bellVolumePct.roundToInt())
                     Slider(
                         value = settings.bellVolumePct.coerceIn(1f, 100f),
                         onValueChange = onBellVolumeChanged,
@@ -288,7 +295,10 @@ fun SettingsScreen(
                         Modifier
                             .fillMaxWidth()
                             .zenMinTouchTarget()
-                            .testTag("bell_volume_slider"),
+                            .semantics {
+                                contentDescription = volumeLabel
+                                stateDescription = volumeState
+                            }.testTag("bell_volume_slider"),
                     )
                 }
             }
@@ -483,11 +493,15 @@ private fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     switchTestTag: String,
 ) {
+    // The whole row is the switch: one TalkBack stop reading its title, subtitle and state, and a
+    // tap anywhere on it toggles.
     Row(
         modifier =
         Modifier
             .fillMaxWidth()
             .zenMinTouchTarget()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .testTag(switchTestTag)
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -508,11 +522,8 @@ private fun SettingsSwitchRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier =
-            Modifier
-                .zenMinTouchTarget()
-                .testTag(switchTestTag),
+            onCheckedChange = null,
+            modifier = Modifier.zenMinTouchTarget(),
         )
     }
 }

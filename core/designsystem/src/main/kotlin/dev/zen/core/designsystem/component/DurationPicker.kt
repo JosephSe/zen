@@ -19,7 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.zen.core.common.DurationFormatter
@@ -49,6 +51,7 @@ fun DurationPicker(
     val minutes = ((totalSeconds % 3_600L) / 60L).toInt()
     val seconds = (totalSeconds % 60L).toInt()
 
+    // A step that would cross a bound stops on it, so the bound itself is always reachable.
     fun updateBy(delta: Duration) {
         onDurationChange((clamped + delta).coerceIn(minDuration, maxDuration))
     }
@@ -70,8 +73,8 @@ fun DurationPicker(
                     value = hours,
                     onIncrement = { updateBy(1.hours) },
                     onDecrement = { updateBy((-1).hours) },
-                    canIncrement = (clamped + 1.hours) <= maxDuration,
-                    canDecrement = (clamped - 1.hours) >= minDuration,
+                    canIncrement = clamped < maxDuration,
+                    canDecrement = clamped > minDuration,
                 )
             }
 
@@ -81,8 +84,8 @@ fun DurationPicker(
                 value = if (showHours) minutes else (totalSeconds / 60L).toInt(),
                 onIncrement = { updateBy(1.minutes) },
                 onDecrement = { updateBy((-1).minutes) },
-                canIncrement = (clamped + 1.minutes) <= maxDuration,
-                canDecrement = (clamped - 1.minutes) >= minDuration,
+                canIncrement = clamped < maxDuration,
+                canDecrement = clamped > minDuration,
             )
 
             if (showSeconds) {
@@ -92,8 +95,8 @@ fun DurationPicker(
                     value = seconds,
                     onIncrement = { updateBy(5.seconds) },
                     onDecrement = { updateBy((-5).seconds) },
-                    canIncrement = (clamped + 5.seconds) <= maxDuration,
-                    canDecrement = (clamped - 5.seconds) >= minDuration,
+                    canIncrement = clamped < maxDuration,
+                    canDecrement = clamped > minDuration,
                 )
             }
         }
@@ -158,7 +161,14 @@ private fun DurationUnitColumn(
             text = value.toString().padStart(2, '0'),
             style = ZenTheme.typographyTokens.timerMedium,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(vertical = 2.dp),
+            // Each step is announced (politely) without moving TalkBack's focus off the button.
+            modifier =
+            Modifier
+                .padding(vertical = 2.dp)
+                .semantics {
+                    contentDescription = "$value $spokenUnit"
+                    liveRegion = LiveRegionMode.Polite
+                },
         )
         IconButton(
             onClick = onDecrement,

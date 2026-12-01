@@ -30,6 +30,7 @@
 
     <string name="settings_section_audio">Audio &amp; Haptics</string>
     <string name="settings_bell_volume_title">Bell Volume</string>
+    <string name="settings_bell_volume_state">%1$d percent</string>
     <string name="settings_output_muted">%1$s volume is at zero — bells will be silent. Raise it with the volume keys.</string>
     <string name="settings_audio_output_title">Audio Output</string>
     <string name="settings_audio_output_alarm">Alarm</string>

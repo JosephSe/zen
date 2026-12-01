@@ -480,3 +480,7 @@ A watch tap went to the same `LiminalController.tap()` and `SessionController.re
 ## Fix — TalkBack Could Reach Controls Under the Veil
 
 The Zero-Photon veil is drawn over the session screen, but the canvas and the Pause, Skip and End controls under it stayed in the accessibility tree, so TalkBack could find and press controls the user could not see. `Modifier.hiddenUnderVeil(veiled)` (in `:core:designsystem`) clears their semantics while the veil is down, so TalkBack reaches only the veil, whose own tap and long-press actions count a breath or wake the screen; they return with the light. Not tried with TalkBack on the phone.
+
+## Fix — Settings Switches, the Volume Slider and the Duration Steppers for TalkBack
+
+A Settings switch row was three TalkBack stops (title, subtitle, a bare switch) and only the switch toggled; the row is now one `toggleable` switch (`Role.Switch`) that reads its title, subtitle and state, and a tap anywhere on it toggles. The bell volume slider had no label; it now says *Bell Volume* and its value (*60 percent*). In `DurationPicker` a step that would cross a bound was disabled, so a 10 s minimum could not be reached from 12 s with the −5 s button; a step is now enabled whenever the value is not at that bound, and stops on it. Each unit's value is a polite live region (*10 seconds*), so a step is announced without TalkBack's focus leaving the button.
