@@ -35,6 +35,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -702,6 +705,9 @@ internal fun BellSheet(
         onStopPreview()
         onDismiss()
     }
+    // However the sheet goes (a rotation recreates the screen without it), its preview goes with it.
+    val currentStopPreview by rememberUpdatedState(onStopPreview)
+    DisposableEffect(Unit) { onDispose { currentStopPreview() } }
     ZenModalBottomSheet(onDismissRequest = dismiss) {
         Column(
             modifier =

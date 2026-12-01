@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -204,6 +205,24 @@ class SequenceEditorScreenTest {
         composeTestRule.onNodeWithTag("bell_chip_0").performClick()
         composeTestRule.onNodeWithText("Tingsha").performClick()
         assertThat(actions.previewed).containsExactly(Bell("bell_tingsha"))
+    }
+
+    // Rotating closed the sheet (its target is not saved) while the view model's preview played on.
+    @Test
+    fun aPlayingPreview_stopsWhenTheBellSheetGoesAway_asOnRotation() {
+        val actions = FakeActions(singleStageState())
+        val restoration = StateRestorationTester(composeTestRule)
+        restoration.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+        composeTestRule.onNodeWithTag("bell_chip_0").performClick()
+        composeTestRule.onNodeWithTag("bell_preview").performClick()
+        assertThat(actions.state.isBellPreviewPlaying).isTrue()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        assertThat(actions.stopPreviewCount).isAtLeast(1)
+        assertThat(actions.state.isBellPreviewPlaying).isFalse()
     }
 
     @Test

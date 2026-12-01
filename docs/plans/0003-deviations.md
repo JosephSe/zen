@@ -516,3 +516,7 @@ The live summary showed the runtime's exact milliseconds, which `formatTimer` fl
 ## Fix — The Completion Notification After a Sit Ended by Hand
 
 The optional *sit complete* notification (Settings: *notify gently when a timed practice finishes*) was also posted when the user ended the sit themselves, at the screen, and a sequence with a blank name gave text beginning with a bare separator. `SessionNotifications.postCompletion` now posts nothing for `ENDED_EARLY`, and names an untitled sit *Sadhana*, as the session screen does. A sit cut short by a reboot (`INTERRUPTED`) is logged on the next start and never reaches this notification.
+
+## Fix — A Bell Preview Played On After Rotating
+
+The editor's bell sheet is opened from a plain `remember` (it is not restored after a configuration change), and its preview plays in the view model, which survives one, so rotating mid-preview closed the sheet and left the bell ringing with nothing to stop it. `BellSheet` now stops the preview whenever it leaves composition (a `DisposableEffect`), as it already did on dismiss.
