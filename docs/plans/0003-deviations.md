@@ -304,3 +304,7 @@ Added at the user's request (design: `docs/superpowers/specs/2026-12-01-history-
 ## Fix — Backups Without the Write-Ahead Log
 
 `data_extraction_rules.xml` listed only `zen.db` (as in 0001-deviations item 3). Room runs SQLite in write-ahead-log mode, so recent sequences, logs, profiles and dream notes can live only in `zen.db-wal`. Both cloud backup and device transfer now include the whole database directory (`path="."`).
+
+## Fix — The Watch Release Build
+
+`:app` alone set release signing and R8 (as in 0003 `K5`, the watch had no release setup), so `:wear:assembleRelease` produced an unsigned, unshrunk APK that could not pair with a release phone build. The application convention plugin now configures the release build type for every app module (`ZenRelease.kt`): R8, resource shrinking, and the `zen.release.*` key from `local.properties`, with the same debug-key fallback. Each app module keeps its own `proguard-rules.pro`; neither needs an app-specific keep, because the libraries ship consumer rules. Both release APKs were checked to carry the same certificate, with a real keystore and with the fallback. Neither was smoke-tested on hardware.

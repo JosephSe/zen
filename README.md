@@ -87,14 +87,15 @@ The watch app talks to the phone over Bluetooth only (Wearable Data Layer), neve
 ./gradlew :app:installDebug          # debug build onto a connected phone
 ./gradlew spotlessApply testDebugUnitTest lintDebug   # verification gate
 ./gradlew :app:assembleRelease       # R8-minified release → app/build/outputs/apk/release/app-release.apk
-./gradlew :wear:installDebug         # optional: Pixel Watch app (pair the watch with adb over Wi-Fi first)
+./gradlew :wear:installDebug         # optional: debug build onto the Pixel Watch (pair it with adb over Wi-Fi first)
+./gradlew :wear:assembleRelease      # optional: R8-minified watch release → wear/build/outputs/apk/release/wear-release.apk
 ```
 
-The watch app uses the same application id (`dev.zen.app`) as the phone app and must be signed with the same key, or the two cannot find each other.
+The watch app uses the same application id (`dev.zen.app`) as the phone app and must be signed with the same key, or the two cannot find each other. Both modules take their release signing from the same place (below), so install the same build type on both: debug with debug, release with release.
 
 ### Release Build & Signing
 
-Release builds are minified and resource-shrunk by R8. Signing secrets never enter git: the keystore (`*.jks`, `*.keystore`) and `local.properties` are both git-ignored.
+Release builds of the phone and watch apps are minified and resource-shrunk by R8. Signing secrets never enter git: the keystore (`*.jks`, `*.keystore`) and `local.properties` are both git-ignored.
 
 1. Create a keystore once, outside the repo or in a git-ignored path. Keep it and its passwords backed up. A lost key means future updates cannot install over the old app.
 
@@ -114,14 +115,15 @@ Release builds are minified and resource-shrunk by R8. Signing secrets never ent
 
    A relative `storeFile` resolves against the repo root.
 
-3. Build and sideload:
+3. Build and sideload. The watch is optional; with both devices connected, `adb devices` lists the serial to pass to `-s`:
 
    ```bash
-   ./gradlew :app:assembleRelease
-   adb install -r app/build/outputs/apk/release/app-release.apk
+   ./gradlew :app:assembleRelease :wear:assembleRelease
+   adb -s <phone-serial> install -r app/build/outputs/apk/release/app-release.apk
+   adb -s <watch-serial> install -r wear/build/outputs/apk/release/wear-release.apk
    ```
 
-If any `zen.release.*` property is missing, `assembleRelease` warns and signs the R8 build with the **debug key**. That APK installs over a debug install in place, keeping its data, which is useful for checking R8 on the phone. A release-key APK cannot replace a debug-key install, or the reverse. Switching keys therefore needs one `adb uninstall dev.zen.app`, which deletes the app's sequences and history.
+If any `zen.release.*` property is missing, `assembleRelease` warns and signs both R8 builds with the **debug key**. That APK installs over a debug install in place, keeping its data, which is useful for checking R8 on the phone. A release-key APK cannot replace a debug-key install, or the reverse. Switching keys therefore needs one `adb uninstall dev.zen.app` on each device; on the phone this deletes the app's sequences and history.
 
 ## Repository Layout
 

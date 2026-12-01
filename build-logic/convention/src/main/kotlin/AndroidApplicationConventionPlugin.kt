@@ -50,6 +50,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                     lintConfig = rootProject.file("lint.xml")
                     abortOnError = true
                 }
+
+                configureRelease(target, this)
             }
 
             configureKotlinJvm21()
