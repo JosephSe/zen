@@ -156,6 +156,7 @@
 
 ### 16. 2 Hz overnight CPU polling for 7+ hours on `NightViewModel` while `KeepScreenOnEffect` prevents Doze
 - **Impact / Area:** High — Battery Drain & Overnight Thermal Safety (`:feature:liminal`)
+- **Status:** ✅ Done in `b001220`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/night/NightViewModel.kt:45-55`
 - **Problem:** `NightViewModel` runs a continuous 500 ms `ticker` flow for the entire night while `KeepScreenOnEffect` keeps the device awake, generating ~50,000 unnecessary wakeups per night even though `nowElapsed` is only rendered during the 3-minute `CONDITIONING` phase.
