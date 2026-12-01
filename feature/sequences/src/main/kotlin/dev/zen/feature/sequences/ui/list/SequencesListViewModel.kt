@@ -99,7 +99,7 @@ internal fun MeditationSequence.toCard(): SequenceCardUi = SequenceCardUi(
             weight = stage.spec.estimatedDuration().inWholeSeconds.toFloat().coerceAtLeast(30f),
             kind =
             when (stage.spec.kind) {
-                StageKind.TIMED -> StageVisualKind.TIMED
+                StageKind.TIMED, StageKind.ROUNDS -> StageVisualKind.TIMED
                 StageKind.COUNT -> StageVisualKind.COUNT
                 StageKind.OPEN_HORIZON -> StageVisualKind.OPEN_HORIZON
             },

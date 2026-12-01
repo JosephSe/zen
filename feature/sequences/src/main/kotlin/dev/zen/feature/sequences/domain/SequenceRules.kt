@@ -66,6 +66,18 @@ fun StageSpec.sanitized(): StageSpec = when (this) {
             minimumDuration = minimumDuration.coerceIn(SequenceRules.OPEN_MIN, SequenceRules.OPEN_MAX).wholeSeconds(),
             horizonBell = horizonBell?.sanitized(),
         )
+
+    is StageSpec.Rounds ->
+        copy(
+            steps =
+            steps
+                .take(RoundsRules.STEPS_MAX)
+                .map { it.copy(name = it.name.trim(), duration = it.duration.coerceIn(RoundsRules.STEP_MIN, RoundsRules.STEP_MAX).wholeSeconds()) }
+                .ifEmpty { listOf(RoundStep("", RoundsRules.DEFAULT_STEP)) },
+            rounds = rounds.coerceIn(RoundsRules.ROUNDS_MIN, RoundsRules.ROUNDS_MAX),
+            restBetween = restBetween.coerceIn(Duration.ZERO, RoundsRules.REST_MAX).wholeSeconds(),
+            stepBell = stepBell.sanitized(),
+        )
 }
 
 fun Stage.sanitized(): Stage = copy(name = name.trim(), spec = spec.sanitized(), endBell = endBell.sanitized())
@@ -97,6 +109,8 @@ fun StageSpec.convertTo(kind: StageKind): StageSpec {
                     is StageSpec.OpenHorizon ->
                         minimumDuration.takeIf { it >= SequenceRules.TIMED_MIN } ?: SequenceRules.DEFAULT_STAGE_DURATION
 
+                    is StageSpec.Rounds -> totalDuration.coerceIn(SequenceRules.TIMED_MIN, SequenceRules.TIMED_MAX)
+
                     else -> SequenceRules.DEFAULT_STAGE_DURATION
                 },
                 wave = waveConfig,
@@ -111,6 +125,12 @@ fun StageSpec.convertTo(kind: StageKind): StageSpec {
                     is StageSpec.Timed -> duration
                     else -> SequenceRules.DEFAULT_STAGE_DURATION
                 },
+            )
+
+        StageKind.ROUNDS ->
+            StageSpec.Rounds(
+                steps = listOf(RoundStep("", (this as? StageSpec.Timed)?.duration?.takeIf { it <= RoundsRules.STEP_PRESETS.last() } ?: RoundsRules.DEFAULT_STEP)),
+                rounds = RoundsRules.DEFAULT_ROUNDS,
             )
     }
 }

@@ -35,6 +35,7 @@ class SadhanaScalerTest {
         is StageSpec.Timed -> spec.duration
         is StageSpec.OpenHorizon -> spec.minimumDuration
         is StageSpec.Count -> error("count stage")
+        is StageSpec.Rounds -> spec.totalDuration
     }
 
     private fun MeditationSequence.countOf(index: Int): StageSpec.Count = stages[index].spec as StageSpec.Count

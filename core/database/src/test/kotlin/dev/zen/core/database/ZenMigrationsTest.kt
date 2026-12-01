@@ -188,6 +188,48 @@ class ZenMigrationsTest {
         }
     }
 
+    @Test
+    fun migrate5To6_addsRepeatColumns_keepingStagesAsTheyWere() {
+        helper.createDatabase(DB_NAME, 5).use { db ->
+            insertSequenceWithCountStage(db)
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 6, true, ZenMigrations.MIGRATION_5_6).use { db ->
+            db.query("SELECT spec_type, target_count, rounds, rest_seconds, round_steps, step_bell_sound FROM stages WHERE id = 11").use { c ->
+                assertThat(c.moveToFirst()).isTrue()
+                assertThat(c.getString(0)).isEqualTo("COUNT")
+                assertThat(c.getInt(1)).isEqualTo(24)
+                assertThat(c.getInt(2)).isEqualTo(0)
+                assertThat(c.getInt(3)).isEqualTo(0)
+                assertThat(c.isNull(4)).isTrue()
+                assertThat(c.isNull(5)).isTrue()
+            }
+            db.execSQL(
+                "INSERT INTO stages (id, sequence_id, position, name, spec_type, duration_seconds, rounds, rest_seconds, round_steps, " +
+                    "step_bell_sound, step_bell_strikes, bell_sound, bell_strikes) " +
+                    "VALUES (12, 7, 1, 'VN', 'ROUNDS', 130, 3, 5, '[{\"name\":\"Vishuddhi\",\"seconds\":10}]', 'chime_wood', 1, 'bowl_soft', 1)",
+            )
+            db.query("SELECT rounds, rest_seconds, round_steps FROM stages WHERE id = 12").use { c ->
+                c.moveToFirst()
+                assertThat(c.getInt(0)).isEqualTo(3)
+                assertThat(c.getInt(1)).isEqualTo(5)
+                assertThat(c.getString(2)).contains("Vishuddhi")
+            }
+        }
+    }
+
+    @Test
+    fun migrate1To6_chainsAllMigrations() {
+        helper.createDatabase(DB_NAME, 1).use { db ->
+            insertSequenceWithCountStage(db)
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 6, true, *ZenMigrations.ALL).use { db ->
+            assertWaveDefaults(db)
+            assertDepthDefaults(db)
+        }
+    }
+
     private fun insertNightWithBookmark(db: SupportSQLiteDatabase) {
         db.execSQL(
             "INSERT INTO liminal_sessions (id, mode, placement_mode, profile_name, totem_sound_id, started_at, ended_at, " +

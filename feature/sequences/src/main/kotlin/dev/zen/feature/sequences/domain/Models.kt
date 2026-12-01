@@ -35,7 +35,16 @@ enum class StageKind {
     TIMED,
     COUNT,
     OPEN_HORIZON,
+
+    /** A block of short timed steps repeated N times, expanded to Timed stages at Start. */
+    ROUNDS,
 }
+
+/** One timed step inside a [StageSpec.Rounds] block; a blank [name] shows as "Step N". */
+data class RoundStep(
+    val name: String,
+    val duration: Duration,
+)
 
 sealed interface StageSpec {
     val kind: StageKind
@@ -73,6 +82,27 @@ sealed interface StageSpec {
         val horizonBell: Bell? = Bell(soundId = "bowl_soft", strikes = 1),
     ) : StageSpec {
         override val kind: StageKind get() = StageKind.OPEN_HORIZON
+    }
+
+    /**
+     * Repeat: plays [steps] in order, [rounds] times, with an optional [restBetween] break between
+     * rounds (none after the last). [stepBell] marks every change inside the block; the stage's own
+     * end bell rings once the last round ends. Saved as one stage and expanded by [RoundsExpander]
+     * into plain Timed stages when a sit starts, so the session engine only ever plays Timed stages.
+     */
+    data class Rounds(
+        val steps: List<RoundStep>,
+        val rounds: Int,
+        val restBetween: Duration = Duration.ZERO,
+        val stepBell: Bell = Bell(soundId = "bowl_soft"),
+    ) : StageSpec {
+        override val kind: StageKind get() = StageKind.ROUNDS
+
+        /** One round's steps, without the break. */
+        val roundDuration: Duration get() = steps.fold(Duration.ZERO) { acc, step -> acc + step.duration }
+
+        /** Every round plus the breaks between them. */
+        val totalDuration: Duration get() = roundDuration * rounds + restBetween * (rounds - 1).coerceAtLeast(0)
     }
 }
 

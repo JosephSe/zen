@@ -8,6 +8,7 @@ import dev.zen.core.database.entity.StageEntity
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.MeditationSequence
 import dev.zen.feature.sequences.domain.PranicWaveConfig
+import dev.zen.feature.sequences.domain.RoundStep
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.Stage
@@ -17,8 +18,26 @@ import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.WaveModality
 import dev.zen.feature.sequences.domain.sanitized
 import dev.zen.feature.sequences.domain.waveConfig
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
+
+@Serializable
+private data class RoundStepDto(
+    val name: String = "",
+    val seconds: Int = 0,
+)
+
+private val stepsJson = Json { ignoreUnknownKeys = true }
+
+/** `round_steps` JSON → steps; unreadable JSON yields no steps (sanitizing restores one default step). */
+internal fun decodeRoundSteps(json: String?): List<RoundStep> = json
+    ?.let { runCatching { stepsJson.decodeFromString<List<RoundStepDto>>(it) }.getOrNull() }
+    .orEmpty()
+    .map { RoundStep(it.name, it.seconds.seconds) }
+
+internal fun encodeRoundSteps(steps: List<RoundStep>): String = stepsJson.encodeToString(steps.map { RoundStepDto(it.name, it.duration.inWholeSeconds.toInt()) })
 
 internal fun BellColumns.toDomain(): Bell = Bell(soundId = sound, strikes = strikes, vibrate = vibrate, earsSealed = earsSealed)
 
@@ -79,6 +98,14 @@ internal fun StageEntity.toDomain(): Stage {
                     horizonBell = horizonBell?.toDomain(),
                 )
 
+            StageKind.ROUNDS ->
+                StageSpec.Rounds(
+                    steps = decodeRoundSteps(roundSteps),
+                    rounds = rounds,
+                    restBetween = restSeconds.seconds,
+                    stepBell = stepBell?.toDomain() ?: Bell(soundId = "bowl_soft"),
+                ).sanitized()
+
             // Unknown future spec types degrade to a safe timed stage instead of crashing.
             null -> StageSpec.Timed(maxOf(durationSeconds.seconds, SequenceRules.TIMED_MIN))
         }
@@ -112,6 +139,15 @@ internal fun Stage.toEntity(sequenceId: Long, position: Int): StageEntity {
             base.copy(
                 durationSeconds = s.minimumDuration.inWholeSeconds.toInt(),
                 horizonBell = s.horizonBell?.toColumns(),
+            )
+
+        is StageSpec.Rounds ->
+            base.copy(
+                durationSeconds = s.totalDuration.inWholeSeconds.toInt(),
+                rounds = s.rounds,
+                restSeconds = s.restBetween.inWholeSeconds.toInt(),
+                roundSteps = encodeRoundSteps(s.steps),
+                stepBell = s.stepBell.toColumns(),
             )
     }
 }

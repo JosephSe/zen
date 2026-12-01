@@ -53,4 +53,16 @@ data class StageEntity(
     /** v4: Sadhana Depth `DEEP` bead target for Count stages; `NULL` = default. */
     @ColumnInfo(name = "deep_count")
     val deepCount: Int? = null,
+    /** v6: Repeat blocks (`spec_type = ROUNDS`): how many rounds; `0` for other kinds. */
+    @ColumnInfo(name = "rounds", defaultValue = "0")
+    val rounds: Int = 0,
+    /** v6: the break between rounds, in seconds. */
+    @ColumnInfo(name = "rest_seconds", defaultValue = "0")
+    val restSeconds: Int = 0,
+    /** v6: the block's steps as a JSON array of `{name, seconds}`; `NULL` for other kinds. */
+    @ColumnInfo(name = "round_steps")
+    val roundSteps: String? = null,
+    /** v6: the bell that marks each change inside a Repeat block. */
+    @Embedded(prefix = "step_bell_")
+    val stepBell: BellColumns? = null,
 )

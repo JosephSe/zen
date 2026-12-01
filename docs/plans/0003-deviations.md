@@ -258,3 +258,16 @@ This document records adjustments made relative to `docs/plans/0003-kriya-pacer-
    - There is no watch tile and no always-on (ambient) screen. The plan says "tile/screen", and K5 ships the screen.
    - There are no device or instrumentation tests on a real watch. JVM tests cover the classifier, protocol, gate, controller delivery, tap routing, setup and the watch's vibration mapping. The Health Services and sensor glue is exercised only on hardware.
    - Wrist verdicts are not logged per window. Deferrals are logged as before (`GHOST_CUE_DEFERRED`).
+
+## R1 — Repeat Stages (Rounds)
+
+Not part of plan 0003; added at the user's request for Vishuddhi–Nabhi Kriya (Vishuddhi 10 s, Nabhi 30 s, 5 s break, × 3).
+
+1. **Model:** `StageSpec.Rounds(steps, rounds, restBetween, stepBell)` with `RoundStep(name, duration)`, and `StageKind.ROUNDS`. Bounds are in `RoundsRules`: 1–8 steps of 1 s to 1 h, 1–108 rounds, a 0–10 min break.
+2. **Played as Timed stages:** `toSessionPlan` unrolls each block with `RoundsExpander` *after* depth scaling and the harmonic ladder. So `SessionTimeline`, the controller, alarms, notifications and the runtime codec still only ever play Timed, Count and Open stages, and a restored sit never needs Room. The pieces are named `"<step> r/N"` (just `"<step>"` for one round) and `"Break"`; they keep the saved stage's id.
+3. **Bells:** every change inside the block rings `stepBell`; the last piece keeps the saved stage's end bell (or the final bell when the block ends the sequence). With *Ascending stage bowls*, the ladder steps per saved stage, not per round, so a block takes one rung.
+4. **Depth Dial:** Repeat blocks are treated like other short ritual stages and play as saved at Short, Daily and Deep.
+5. **Room v6:** `stages` gains `rounds`, `rest_seconds`, `round_steps` (a JSON array of `{name, seconds}`) and nullable `step_bell_*` columns. `duration_seconds` stores the block's total length for reference. Unreadable step JSON loads as one default 30 s step rather than failing.
+6. **History counts pieces:** a sit's planned, completed and skipped stage counts (and *Skip*) work on the unrolled pieces, so a 3-round, 2-step block with breaks counts as 8 stages.
+7. **Editor:** the stage-kind picker became wrapping chips, because four kinds no longer fit one segmented row at large font sizes. Step and break lengths change in 5 s steps (snapping to the 5 s grid); there are no per-step bells or Count steps inside a block.
+

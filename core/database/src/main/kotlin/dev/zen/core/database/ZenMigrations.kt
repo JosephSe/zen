@@ -77,7 +77,23 @@ object ZenMigrations {
             }
         }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+    /** v6 adds Repeat blocks (`spec_type = ROUNDS`) to `stages`; existing stages are untouched. */
+    val MIGRATION_5_6: Migration =
+        object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "`rounds` INTEGER NOT NULL DEFAULT 0",
+                    "`rest_seconds` INTEGER NOT NULL DEFAULT 0",
+                    "`round_steps` TEXT",
+                    "`step_bell_sound` TEXT",
+                    "`step_bell_strikes` INTEGER",
+                    "`step_bell_vibrate` INTEGER DEFAULT 0",
+                    "`step_bell_ears_sealed` INTEGER DEFAULT 0",
+                ).forEach { column -> db.execSQL("ALTER TABLE `stages` ADD COLUMN $column") }
+            }
+        }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
     const val DEFAULT_PROFILE_NAME = "Next to Pillow (Quiet)"
     const val DEFAULT_TOTEM_SOUND_ID = "totem_theta_shimmer"

@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Stop
@@ -24,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -40,6 +43,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -52,6 +56,8 @@ import dev.zen.feature.sequences.R
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.PranicWaveRules
+import dev.zen.feature.sequences.domain.RoundStep
+import dev.zen.feature.sequences.domain.RoundsRules
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SadhanaScaler
 import dev.zen.feature.sequences.domain.SequenceRules
@@ -64,6 +70,8 @@ import dev.zen.feature.sequences.domain.waveConfig
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @Composable
 internal fun specChipLabel(spec: StageSpec): String {
@@ -72,6 +80,7 @@ internal fun specChipLabel(spec: StageSpec): String {
             is StageSpec.Timed -> formatClock(spec.duration)
             is StageSpec.Count -> pluralStringResource(R.plurals.spec_count_chip, spec.targetCount, spec.targetCount)
             is StageSpec.OpenHorizon -> stringResource(R.string.spec_open_chip, formatClock(spec.minimumDuration))
+            is StageSpec.Rounds -> stringResource(R.string.spec_rounds_chip, spec.rounds, formatClock(spec.totalDuration))
         }
     return if (spec.waveConfig != null) stringResource(R.string.spec_wave_chip, base) else base
 }
@@ -102,29 +111,7 @@ internal fun StageSpecSheet(
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            val kinds = StageKind.entries
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                kinds.forEachIndexed { index, kind ->
-                    SegmentedButton(
-                        selected = spec.kind == kind,
-                        onClick = { onKindChange(kind) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = kinds.size),
-                        modifier = Modifier.testTag("spec_kind_${kind.name}"),
-                    ) {
-                        Text(
-                            stringResource(
-                                when (kind) {
-                                    StageKind.TIMED -> R.string.spec_kind_timed
-                                    StageKind.COUNT -> R.string.spec_kind_count
-                                    StageKind.OPEN_HORIZON -> R.string.spec_kind_open
-                                },
-                            ),
-                            maxLines = 1,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-            }
+            StageKindPicker(selected = spec.kind, onKindChange = onKindChange)
 
             when (spec) {
                 is StageSpec.Timed ->
@@ -140,9 +127,11 @@ internal fun StageSpecSheet(
                 is StageSpec.Count -> CountSpecEditor(spec = spec, onSpecChange = onSpecChange)
 
                 is StageSpec.OpenHorizon -> OpenHorizonSpecEditor(spec = spec, onSpecChange = onSpecChange)
+
+                is StageSpec.Rounds -> RoundsSpecEditor(spec = spec, onSpecChange = onSpecChange)
             }
 
-            if (spec !is StageSpec.OpenHorizon) {
+            if (spec is StageSpec.Timed || spec is StageSpec.Count) {
                 PranicWaveEditor(
                     spec = spec,
                     onWaveEnabledChange = onWaveEnabledChange,
@@ -157,6 +146,178 @@ internal fun StageSpecSheet(
         }
     }
 }
+
+/** Four kinds no longer fit one segmented row at 200 % font scale, so they wrap as chips. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StageKindPicker(
+    selected: StageKind,
+    onKindChange: (StageKind) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StageKind.entries.forEach { kind ->
+            FilterChip(
+                selected = selected == kind,
+                onClick = { onKindChange(kind) },
+                label = {
+                    Text(
+                        stringResource(
+                            when (kind) {
+                                StageKind.TIMED -> R.string.spec_kind_timed
+                                StageKind.COUNT -> R.string.spec_kind_count
+                                StageKind.OPEN_HORIZON -> R.string.spec_kind_open
+                                StageKind.ROUNDS -> R.string.spec_kind_rounds
+                            },
+                        ),
+                    )
+                },
+                modifier = Modifier.zenMinTouchTarget().semantics { role = Role.RadioButton }.testTag("spec_kind_${kind.name}"),
+            )
+        }
+    }
+}
+
+/**
+ * Repeat block: the steps of one round (name + length), how many rounds, the break between rounds
+ * and the bell that marks each change. The stage's own bell (on the stage row) rings after the
+ * last round.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoundsSpecEditor(
+    spec: StageSpec.Rounds,
+    onSpecChange: (StageSpec) -> Unit,
+) {
+    fun withSteps(steps: List<RoundStep>) = onSpecChange(spec.copy(steps = steps))
+
+    Column(
+        modifier = Modifier.testTag("rounds_editor"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SectionLabel(stringResource(R.string.spec_rounds_steps))
+        spec.steps.forEachIndexed { index, step ->
+            val number = index + 1
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.testTag("rounds_step_$index")) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = step.name,
+                        onValueChange = { name -> withSteps(spec.steps.toMutableList().apply { set(index, step.copy(name = name)) }) },
+                        label = { Text(stringResource(R.string.spec_rounds_step_name, number)) },
+                        placeholder = { Text(stringResource(R.string.spec_rounds_step_placeholder, number)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("rounds_step_name_$index"),
+                    )
+                    IconButton(
+                        onClick = { withSteps(spec.steps.toMutableList().apply { removeAt(index) }) },
+                        enabled = spec.steps.size > RoundsRules.STEPS_MIN,
+                        modifier = Modifier.zenMinTouchTarget().testTag("rounds_step_remove_$index"),
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.spec_rounds_remove_step, number))
+                    }
+                }
+                val lengthLabel = stringResource(R.string.spec_rounds_step_length, step.name.trim().ifBlank { stringResource(R.string.spec_rounds_step_placeholder, number) })
+                Stepper(
+                    value = formatClock(step.duration),
+                    label = lengthLabel,
+                    canDecrement = step.duration > RoundsRules.STEP_MIN,
+                    canIncrement = step.duration < RoundsRules.STEP_MAX,
+                    onDecrement = { withSteps(spec.steps.toMutableList().apply { set(index, step.copy(duration = step.duration.stepDown(RoundsRules.STEP_MIN))) }) },
+                    onIncrement = { withSteps(spec.steps.toMutableList().apply { set(index, step.copy(duration = step.duration.stepUp(RoundsRules.STEP_MAX))) }) },
+                    modifier = Modifier.testTag("rounds_step_length_$index"),
+                )
+            }
+        }
+        if (spec.steps.size < RoundsRules.STEPS_MAX) {
+            OutlinedButton(
+                onClick = { withSteps(spec.steps + RoundStep("", RoundsRules.DEFAULT_STEP)) },
+                modifier = Modifier.zenMinTouchTarget().testTag("rounds_add_step"),
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null)
+                Text(stringResource(R.string.spec_rounds_add_step), modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+
+        HorizontalDivider()
+        val roundsLabel = stringResource(R.string.spec_rounds_count)
+        SectionLabel(roundsLabel)
+        Stepper(
+            value = spec.rounds.toString(),
+            label = roundsLabel,
+            canDecrement = spec.rounds > RoundsRules.ROUNDS_MIN,
+            canIncrement = spec.rounds < RoundsRules.ROUNDS_MAX,
+            onDecrement = { onSpecChange(spec.copy(rounds = (spec.rounds - 1).coerceAtLeast(RoundsRules.ROUNDS_MIN))) },
+            onIncrement = { onSpecChange(spec.copy(rounds = (spec.rounds + 1).coerceAtMost(RoundsRules.ROUNDS_MAX))) },
+            modifier = Modifier.testTag("rounds_count"),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            RoundsRules.ROUNDS_PRESETS.forEach { preset ->
+                FilterChip(
+                    selected = spec.rounds == preset,
+                    onClick = { onSpecChange(spec.copy(rounds = preset)) },
+                    label = { Text(preset.toString()) },
+                    modifier = Modifier.zenMinTouchTarget(),
+                )
+            }
+        }
+
+        val restLabel = stringResource(R.string.spec_rounds_rest)
+        SectionLabel(restLabel)
+        Stepper(
+            value = if (spec.restBetween > Duration.ZERO) formatClock(spec.restBetween) else stringResource(R.string.spec_rounds_rest_off),
+            label = restLabel,
+            canDecrement = spec.restBetween > Duration.ZERO,
+            canIncrement = spec.restBetween < RoundsRules.REST_MAX,
+            onDecrement = { onSpecChange(spec.copy(restBetween = spec.restBetween.stepDown(Duration.ZERO))) },
+            onIncrement = { onSpecChange(spec.copy(restBetween = spec.restBetween.stepUp(RoundsRules.REST_MAX))) },
+            modifier = Modifier.testTag("rounds_rest"),
+        )
+
+        Text(
+            stringResource(R.string.spec_rounds_total, formatClock(spec.roundDuration), formatClock(spec.totalDuration)),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag("rounds_total"),
+        )
+
+        HorizontalDivider()
+        SectionLabel(stringResource(R.string.spec_rounds_step_bell))
+        Text(
+            stringResource(R.string.spec_rounds_step_bell_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SoundChips(selected = spec.stepBell.soundId, onSelect = { onSpecChange(spec.copy(stepBell = spec.stepBell.copy(soundId = it))) })
+        SwitchRow(
+            title = stringResource(R.string.bell_vibrate),
+            checked = spec.stepBell.vibrate,
+            onCheckedChange = { onSpecChange(spec.copy(stepBell = spec.stepBell.copy(vibrate = it))) },
+            modifier = Modifier.testTag("rounds_step_bell_vibrate"),
+        )
+        SwitchRow(
+            title = stringResource(R.string.bell_ears_sealed),
+            subtitle = stringResource(R.string.bell_ears_sealed_hint),
+            checked = spec.stepBell.earsSealed,
+            onCheckedChange = { onSpecChange(spec.copy(stepBell = spec.stepBell.copy(earsSealed = it))) },
+        )
+    }
+}
+
+/** 5 s steps, snapping to the 5 s grid, within [floor]. */
+private fun Duration.stepDown(floor: Duration): Duration {
+    val s = inWholeSeconds
+    val next = if (s % ROUNDS_STEP_S == 0L) s - ROUNDS_STEP_S else s - s % ROUNDS_STEP_S
+    return next.seconds.coerceAtLeast(floor)
+}
+
+private fun Duration.stepUp(ceiling: Duration): Duration {
+    val s = inWholeSeconds
+    return (s - s % ROUNDS_STEP_S + ROUNDS_STEP_S).seconds.coerceAtMost(ceiling)
+}
+
+private const val ROUNDS_STEP_S = 5L
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -673,8 +834,9 @@ private fun Stepper(
     canIncrement: Boolean,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         IconButton(
             onClick = onDecrement,
             enabled = canDecrement,

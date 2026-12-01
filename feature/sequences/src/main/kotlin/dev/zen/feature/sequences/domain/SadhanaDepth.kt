@@ -25,8 +25,8 @@ enum class SadhanaDepth {
  * - `DEEP`: the same stages × 1.5, capped at the rule maximum; Count stages go to `deepCount`
  *   (default `target × 2`).
  *
- * Short ritual stages (Timed under 3 min, Count under 12 beads) and prep keep their saved values
- * at every depth.
+ * Short ritual stages (Timed under 3 min, Count under 12 beads), Repeat blocks and prep keep their
+ * saved values at every depth.
  */
 object SadhanaScaler {
     const val SHORT_FACTOR = 0.65
@@ -68,6 +68,9 @@ object SadhanaScaler {
             val target = targetFor(spec, depth)
             spec.copy(targetCount = target, milestoneEvery = spec.milestoneEvery.coerceAtMost(target))
         }
+
+        // A Repeat block is a counted ritual: its steps, rounds and breaks play as saved.
+        is StageSpec.Rounds -> spec
     }
 
     /** Stages [depth] alters, saved value → played value, for the Start sheet preview. */
@@ -91,6 +94,7 @@ object SadhanaScaler {
         is StageSpec.Timed -> duration
         is StageSpec.OpenHorizon -> minimumDuration
         is StageSpec.Count -> Duration.ZERO
+        is StageSpec.Rounds -> totalDuration
     }
 
     private fun scaleDuration(saved: Duration, depth: SadhanaDepth, max: Duration): Duration {

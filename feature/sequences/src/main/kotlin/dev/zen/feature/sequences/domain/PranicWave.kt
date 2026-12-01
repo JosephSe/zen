@@ -78,6 +78,7 @@ val StageSpec.waveConfig: PranicWaveConfig?
         is StageSpec.Timed -> wave
         is StageSpec.Count -> wave
         is StageSpec.OpenHorizon -> null
+        is StageSpec.Rounds -> null
     }
 
 /** True when this Count stage advances one bead per completed wave cycle. */
@@ -88,6 +89,7 @@ fun StageSpec.withWave(wave: PranicWaveConfig?): StageSpec = when (this) {
     is StageSpec.Timed -> copy(wave = wave)
     is StageSpec.Count -> copy(wave = wave, autoCountFromWave = autoCountFromWave && wave != null)
     is StageSpec.OpenHorizon -> this
+    is StageSpec.Rounds -> this
 }
 
 /** One-tap starting points for the Spec sheet; choosing one keeps the stage's modality. */

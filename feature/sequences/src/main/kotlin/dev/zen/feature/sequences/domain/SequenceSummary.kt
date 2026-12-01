@@ -33,6 +33,7 @@ fun StageSpec.estimatedDuration(): Duration = when (this) {
     is StageSpec.Timed -> duration
     is StageSpec.Count -> SequenceRules.ESTIMATED_TIME_PER_COUNT * targetCount
     is StageSpec.OpenHorizon -> minimumDuration
+    is StageSpec.Rounds -> totalDuration
 }
 
 fun MeditationSequence.summary(): SequenceSummary = summarize(stages.map { it.spec })

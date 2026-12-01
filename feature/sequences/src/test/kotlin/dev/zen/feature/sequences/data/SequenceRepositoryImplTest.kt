@@ -9,6 +9,7 @@ import dev.zen.core.database.ZenDatabase
 import dev.zen.core.testing.FakeClock
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
+import dev.zen.feature.sequences.domain.RoundStep
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.Stage
 import dev.zen.feature.sequences.domain.StageId
@@ -21,6 +22,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 @RunWith(AndroidJUnit4::class)
 class SequenceRepositoryImplTest {
@@ -77,6 +79,33 @@ class SequenceRepositoryImplTest {
         // Without a wave, autoCountFromWave is meaningless and is not kept.
         assertThat((loaded.stages[2].spec as StageSpec.Count).autoCountFromWave).isFalse()
         assertThat((loaded.stages[2].spec as StageSpec.Count).wave).isNull()
+    }
+
+    @Test
+    fun save_roundTripsRepeatBlocks_withNamesBreakAndStepBell() = runTest {
+        val block =
+            StageSpec.Rounds(
+                steps = listOf(RoundStep("Vishuddhi", 10.seconds), RoundStep("Nabhi “navel”, 2", 30.seconds)),
+                rounds = 3,
+                restBetween = 5.seconds,
+                stepBell = Bell("chime_wood", strikes = 2, vibrate = true, earsSealed = true),
+            )
+        val sequence =
+            SequenceTemplates.classicSit().copy(
+                stages =
+                listOf(
+                    Stage(StageId.NEW, "Talabya", StageSpec.Timed(2.minutes), Bell("bowl_soft")),
+                    Stage(StageId.NEW, "Vishuddhi–Nabhi", block, Bell("bowl_bright")),
+                    Stage(StageId.NEW, "Sit", StageSpec.Timed(5.minutes), Bell("bowl_soft")),
+                ),
+            )
+
+        val saved = repository.save(sequence)
+        val loaded = repository.getSequence(saved.id)
+
+        assertThat(loaded).isEqualTo(saved)
+        assertThat(loaded?.stages?.get(1)?.spec).isEqualTo(block)
+        assertThat(db.sequenceDao().getStagesForSequence(saved.id.value)[1].durationSeconds).isEqualTo(130)
     }
 
     @Test

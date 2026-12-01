@@ -181,6 +181,16 @@ object SessionRuntimeCodec {
                 deepCount = spec.deepCount,
             )
 
+        // Plans unroll Repeat blocks before they are snapshotted; a stray one is kept as one timed stage.
+        is StageSpec.Rounds ->
+            StageDto(
+                id.value,
+                name,
+                KIND_TIMED,
+                durationMs = spec.totalDuration.inWholeMilliseconds,
+                endBell = endBell.toDto(),
+            )
+
         is StageSpec.OpenHorizon ->
             StageDto(
                 id.value,

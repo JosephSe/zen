@@ -4,7 +4,7 @@ A personal, strictly offline Android 14+ (`minSdk = 34`) instrument for **initia
 
 ## Status
 
-**All 16 milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K5`). The last, `K5`, is the optional Pixel Watch companion (`:wear`).
+**All 16 milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K5`), plus the post-plan addition `R1`: **Repeat** stages for rounds such as Vishuddhi–Nabhi Kriya.
 
 To keep building with an AI coding agent, start at **[`docs/plans/README.md`](docs/plans/README.md)** (*"Implement the next unchecked milestone in `docs/plans/README.md`"*):
 
@@ -25,11 +25,12 @@ Everything works offline. The app has no `INTERNET` permission.
 - **Audio & Haptics:** bell volume from 1 % to 100 % (perceptual), Alarm or Media output, a warning when that stream is muted, and *Vibrate with Bell*.
 - **Background reliability:** one panel checks exact alarms, unrestricted battery use and the session notification, each with a *Fix* button. Optionally, a gentle notification when a sit completes.
 
-### Kriya & Meditation Sequences (`M2`–`M6`, `K1`–`K2`)
-- **Three stage types:**
+### Kriya & Meditation Sequences (`M2`–`M6`, `K1`–`K2`, `R1`)
+- **Four stage types:**
   - **Timed:** 5 s to 4 h.
   - **Count:** the *Zero-Look Mala*. It advances on the Nth breath, counted by a tap anywhere on the black screen or a Volume Down press. A refractory guard blocks double taps, and an optional milestone tick sounds every N breaths.
   - **OpenHorizon:** *Paravastha*. A whisper bell sounds after a minimum time, then the stage counts up until you bow out.
+  - **Repeat (`R1`):** a block of short timed steps played for 1–108 rounds, with an optional break between rounds (none after the last). For example: *Vishuddhi* 10 s, *Nabhi* 30 s, 5 s break, × 3. Each step has its own name and length (1 s to 1 h, up to 8 steps). A chosen *bell at each change* marks every step and break; the stage's own bell rings once after the last round. The session shows *Vishuddhi 2/3*, *Nabhi 2/3* and *Break*. Repeat blocks play as saved at every Sadhana Depth.
 - **Templates:** *Kriya Sadhana*, *Quick Calm*, *Classic Sit* and *Body Scan*. Sequences can be duplicated, renamed and deleted (with Undo).
 - **Editor:**
   - Drag-to-reorder stages, with the duration shown as a stage strip.

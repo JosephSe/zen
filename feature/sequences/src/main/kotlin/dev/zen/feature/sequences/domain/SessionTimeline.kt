@@ -27,6 +27,7 @@ data class SessionPlan(
                 is StageSpec.Timed -> spec.duration.inWholeMilliseconds
                 is StageSpec.OpenHorizon -> spec.minimumDuration.inWholeMilliseconds
                 is StageSpec.Count -> 0L
+                is StageSpec.Rounds -> spec.totalDuration.inWholeMilliseconds
             }
         }
 
@@ -35,15 +36,16 @@ data class SessionPlan(
 }
 
 /**
- * Snapshots this sequence for one sit, scaled to [depth] and with the harmonic stage ladder applied.
- * The stored sequence is never changed.
+ * Snapshots this sequence for one sit, scaled to [depth], with the harmonic stage ladder applied
+ * per saved stage and Repeat blocks unrolled into Timed stages ([RoundsExpander]). The stored
+ * sequence is never changed.
  */
 fun MeditationSequence.toSessionPlan(depth: SadhanaDepth = SadhanaDepth.DAILY): SessionPlan {
     val played = HarmonicProgression.apply(SadhanaScaler.scale(this, depth))
     return SessionPlan(
         sequenceId = id,
         sequenceName = name,
-        stages = played.stages,
+        stages = RoundsExpander.expand(played.stages),
         prepDuration = prepDuration,
         startBell = played.startBell,
         finalBell = finalBell,
@@ -172,6 +174,9 @@ object SessionTimeline {
             is RuntimeCursor.InStage ->
                 when (val spec = rt.plan.stages[cursor.index].spec) {
                     is StageSpec.Timed -> ScheduledBoundary(anchor + spec.duration.inWholeMilliseconds, rt.plan.endBellFor(cursor.index), BoundaryKind.STAGE_END)
+
+                    // Plans unroll Repeat blocks; a stray one simply plays as one timed stage.
+                    is StageSpec.Rounds -> ScheduledBoundary(anchor + spec.totalDuration.inWholeMilliseconds, rt.plan.endBellFor(cursor.index), BoundaryKind.STAGE_END)
 
                     is StageSpec.OpenHorizon ->
                         if (cursor.horizonReached) {

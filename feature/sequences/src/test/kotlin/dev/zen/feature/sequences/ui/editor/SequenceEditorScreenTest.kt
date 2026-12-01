@@ -22,12 +22,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
+import dev.zen.feature.sequences.domain.RoundStep
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.Stage
 import dev.zen.feature.sequences.domain.StageId
@@ -42,6 +44,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 @RunWith(AndroidJUnit4::class)
 class SequenceEditorScreenTest {
@@ -279,6 +282,47 @@ class SequenceEditorScreenTest {
             ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
         }
         composeTestRule.onNodeWithTag("spec_chip_0").assertTextContains("5:00 · Wave")
+    }
+
+    // ---- Repeat blocks ---------------------------------------------------------------------
+
+    @Test
+    fun repeatEditor_buildsVishuddhiNabhi_threeRoundsWithAFiveSecondBreak() {
+        val actions = FakeActions(singleStageState())
+        openSpecSheet(actions)
+
+        composeTestRule.onNodeWithTag("spec_kind_ROUNDS").performClick()
+        composeTestRule.onNodeWithTag("rounds_editor").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("wave_editor").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("rounds_step_name_0").performScrollTo().performTextInput("Vishuddhi")
+        repeat(4) { composeTestRule.onNodeWithContentDescription("Decrease Vishuddhi length").performScrollTo().performClick() }
+        composeTestRule.onNodeWithTag("rounds_add_step").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("rounds_step_name_1").performScrollTo().performTextInput("Nabhi")
+        composeTestRule.onNodeWithContentDescription("Increase Break between rounds").performScrollTo().performClick()
+
+        assertThat(actions.state.stages.single().stage.spec)
+            .isEqualTo(
+                StageSpec.Rounds(
+                    steps = listOf(RoundStep("Vishuddhi", 10.seconds), RoundStep("Nabhi", 30.seconds)),
+                    rounds = 3,
+                    restBetween = 5.seconds,
+                ),
+            )
+        composeTestRule.onNodeWithTag("rounds_total").performScrollTo().assertTextEquals("One round 0:40 · whole block 2:10")
+        composeTestRule.onNodeWithTag("rounds_step_remove_0").performScrollTo().performClick()
+        assertThat((actions.state.stages.single().stage.spec as StageSpec.Rounds).steps.map { it.name }).containsExactly("Nabhi")
+        composeTestRule.onNodeWithTag("rounds_step_remove_0").assertIsNotEnabled()
+    }
+
+    @Test
+    fun specChip_showsRoundsAndTheWholeBlockLength() {
+        val block = StageSpec.Rounds(listOf(RoundStep("Vishuddhi", 10.seconds), RoundStep("Nabhi", 30.seconds)), rounds = 3, restBetween = 5.seconds)
+        val actions = FakeActions(stageState(block))
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+        composeTestRule.onNodeWithTag("spec_chip_0").assertTextContains("3× · 2:10")
     }
 
     // ---- Sadhana Depth Dial & harmonic ladder (K2) -----------------------------------------

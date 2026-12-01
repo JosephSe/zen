@@ -52,3 +52,7 @@ When asked to *"build the next milestone"* (or *"continue building Zen"*):
 - [x] **K3 — Dark-Screen 2-Finger Voice Recall (`P3`):** Eyes-shut 2-finger hold offline `.m4a` voice memo recorder on the Night Screen + Morning Summary playback & disk cleanup.
 - [x] **K4 — Sadhana ↔ Liminal Insights & Fitbit `Health Connect` REM Overlay (`P3`):** Offline correlation card pairing evening Kriya/*Paravastha* sits with early-morning OBE bookmarks + Android 14 `Health Connect` Fitbit REM stage overlay & `REM Hit Rate` window advisor.
 - [x] **K5 — Optional Pixel Watch 1st Gen Companion (`:wear`, `P3+`):** Offline Wear OS module (`MessageClient` + `HealthServicesClient`) for live wrist HR/stillness REM gating, silent wrist Ghost Tap cues, and 1-tap wrist Bookmarks / Mala counts.
+
+### Post-Plan Additions
+
+- [x] **R1 — Repeat Stages (Rounds):** a `ROUNDS` stage kind (named steps × N rounds, optional break between rounds, a bell at each change), Room v6 (`MIGRATION_5_6`), unrolled into Timed stages at Start so the session engine is unchanged. Notes in [`0003-deviations.md`](0003-deviations.md#r1--repeat-stages-rounds).

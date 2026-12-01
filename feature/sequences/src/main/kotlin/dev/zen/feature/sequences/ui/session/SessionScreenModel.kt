@@ -102,6 +102,7 @@ data class SessionScreenModel(
             is StageSpec.Timed -> spec.duration.inWholeMilliseconds
             is StageSpec.OpenHorizon -> spec.minimumDuration.inWholeMilliseconds
             is StageSpec.Count -> 0L
+            is StageSpec.Rounds -> spec.totalDuration.inWholeMilliseconds
         }
 
         private fun fraction(part: Long, whole: Long): Float = if (whole <= 0L) 1f else (part.toFloat() / whole).coerceIn(0f, 1f)
