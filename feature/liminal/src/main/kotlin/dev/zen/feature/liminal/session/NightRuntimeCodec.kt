@@ -14,6 +14,7 @@ import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.NightRuntime
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.PlannedCue
+import dev.zen.feature.liminal.domain.WristCueMode
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.milliseconds
@@ -65,6 +66,8 @@ object NightRuntimeCodec {
         val wbtbReboundOffsetsMs: List<Long>,
         val placementMode: String,
         val voiceRecall: Boolean = false,
+        val wristGate: Boolean = false,
+        val wristCue: String = "OFF",
     )
 
     @Serializable
@@ -133,6 +136,8 @@ object NightRuntimeCodec {
                 wbtbReboundOffsetsMs = wbtbReboundOffsets.map { it.inWholeMilliseconds },
                 placementMode = placementMode.name,
                 voiceRecall = voiceRecall,
+                wristGate = wristGate,
+                wristCue = wristCue.name,
             )
         },
         startedElapsed = startedElapsed,
@@ -172,6 +177,8 @@ object NightRuntimeCodec {
                 wbtbReboundOffsets = wbtbReboundOffsetsMs.map { it.milliseconds },
                 placementMode = PlacementMode.valueOf(placementMode),
                 voiceRecall = voiceRecall,
+                wristGate = wristGate,
+                wristCue = WristCueMode.entries.firstOrNull { it.name == wristCue } ?: WristCueMode.OFF,
             )
         },
         startedElapsed = startedElapsed,

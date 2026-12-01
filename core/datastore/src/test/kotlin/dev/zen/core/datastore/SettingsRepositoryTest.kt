@@ -44,6 +44,8 @@ class SettingsRepositoryTest {
         assertThat(defaults.showCompletionNotification).isTrue()
         assertThat(defaults.liminalVoiceRecall).isFalse()
         assertThat(defaults.liminalSilenceGateMinutes).isEqualTo(0)
+        assertThat(defaults.liminalWristGate).isFalse()
+        assertThat(defaults.liminalWristCue).isEqualTo("OFF")
     }
 
     @Test
@@ -69,7 +71,7 @@ class SettingsRepositoryTest {
             repo1.setDefaultFinalBell("bowl_bright")
             repo1.setTemplatesSeeded(true)
             repo1.setShowCompletionNotification(false)
-            repo1.update { it.copy(liminalVoiceRecall = true, liminalSilenceGateMinutes = 295) }
+            repo1.update { it.copy(liminalVoiceRecall = true, liminalSilenceGateMinutes = 295, liminalWristGate = true, liminalWristCue = "WRIST_ONLY") }
         }
 
         runTest {
@@ -96,6 +98,8 @@ class SettingsRepositoryTest {
                 assertThat(restored.showCompletionNotification).isFalse()
                 assertThat(restored.liminalVoiceRecall).isTrue()
                 assertThat(restored.liminalSilenceGateMinutes).isEqualTo(295)
+                assertThat(restored.liminalWristGate).isTrue()
+                assertThat(restored.liminalWristCue).isEqualTo("WRIST_ONLY")
                 cancelAndIgnoreRemainingEvents()
             }
         }

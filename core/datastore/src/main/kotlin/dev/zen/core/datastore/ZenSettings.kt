@@ -23,4 +23,8 @@ data class ZenSettings(
      * `0` keeps the protocol default.
      */
     val liminalSilenceGateMinutes: Int = 0,
+    /** Pixel Watch REM gate on Liminal nights (plan 0003 §5.1). */
+    val liminalWristGate: Boolean = false,
+    /** Ghost Chime delivery with a watch: `OFF`, `WITH_CHIME` or `WRIST_ONLY` (plan 0003 §5.2). */
+    val liminalWristCue: String = "OFF",
 )

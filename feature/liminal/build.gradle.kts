@@ -11,6 +11,7 @@ dependencies {
     implementation(projects.core.audio)
     implementation(projects.core.datastore)
     implementation(projects.core.scheduling)
+    implementation(projects.core.wrist)
 
     testImplementation(projects.core.testing)
     testImplementation(libs.room.runtime)

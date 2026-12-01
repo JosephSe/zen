@@ -17,6 +17,9 @@ import dev.zen.core.testing.FakeActivePracticeCoordinator
 import dev.zen.core.testing.FakeBellPlayer
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeHapticCuePlayer
+import dev.zen.core.wrist.WristProtocol
+import dev.zen.core.wrist.WristVerdict
+import dev.zen.core.wrist.WristVerdicts
 import dev.zen.feature.liminal.data.VoiceMemoStore
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalConfig
@@ -26,12 +29,17 @@ import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.NightTapKind
 import dev.zen.feature.liminal.domain.NightstandPassthroughGate
 import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.testing.AccelTraces
 import dev.zen.feature.liminal.testing.FakeAccelerometerSource
 import dev.zen.feature.liminal.testing.FakeVoiceMemoRecorder
+import dev.zen.feature.liminal.testing.FakeWristLink
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -43,6 +51,7 @@ import java.io.File
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class LiminalControllerImplTest {
     private class FakeAlarms : LiminalAlarms {
@@ -95,6 +104,11 @@ class LiminalControllerImplTest {
     private val accelerometer = FakeAccelerometerSource()
     private var mattressGate = MattressAccelerometerGate(accelerometer, clock)
     private val recorder = FakeVoiceMemoRecorder()
+    private val wristLink = FakeWristLink(reachable = false)
+    private val verdicts = WristVerdicts()
+
+    /** Wrist sends run eagerly, so each test sees them as soon as the controller returns. */
+    private val appScope = CoroutineScope(UnconfinedTestDispatcher())
 
     @get:Rule
     val tmp = TemporaryFolder()
@@ -137,9 +151,11 @@ class LiminalControllerImplTest {
             if (serviceThrows) throw IllegalStateException("ForegroundServiceStartNotAllowedException")
         },
         bootCountProvider = { bootCount },
-        gates = { placement -> if (placement == PlacementMode.NIGHTSTAND) NightstandPassthroughGate else mattressGate },
+        gates = RemGatesImpl(mattressGate, wristLink, verdicts, clock, appScope),
         memos = memos,
         recorder = recorder,
+        wrist = wristLink,
+        appScope = appScope,
     )
 
     /** L2 engine tests run on the nightstand (no stillness alarms); the L4 tests pass the mattress. */
@@ -453,6 +469,83 @@ class LiminalControllerImplTest {
         assertThat(clock.elapsedRealtime()).isEqualTo(t0 + firstWindowAfterLightsOut)
         assertThat(played()).hasSize(1)
         assertThat(accelerometer.registrations).isEqualTo(0)
+    }
+
+    // K5: Pixel Watch REM gate and wrist Ghost Tap.
+
+    @Test
+    fun wristGate_onTheNightstand_asksTheWatchSixMinutesAhead_andItsDeferralHolds() = runTest {
+        wristLink.reachable = true
+        val controller = controller()
+        controller.start(config().copy(runBedtimeConditioning = false, wristGate = true))
+        assertThat(alarms.armed?.atElapsed).isEqualTo(t0 + firstWindowAfterLightsOut - sixMinutes)
+
+        controller.deliverNext()
+        assertThat(wristLink.paths).containsExactly(WristProtocol.QUERY_STATE)
+        // The phone's own sensor never runs on the nightstand.
+        assertThat(accelerometer.registrations).isEqualTo(0)
+
+        // The wrist moved 2 minutes before the window.
+        clock.advanceByMillis(4.minutes.inWholeMilliseconds)
+        verdicts.record(WristVerdict.DEFER, clock.elapsedRealtime())
+        controller.deliverNext()
+
+        assertThat(played()).isEmpty()
+        assertThat(wristLink.paths.last()).isEqualTo(WristProtocol.STOP_SAMPLING)
+        assertThat(controller.night.value?.runtime?.events?.map { it.kind }).containsExactly(NightEventKind.GHOST_CUE_DEFERRED)
+    }
+
+    @Test
+    fun wristGate_withTheWatchGone_fallsBackToTheMattressSensor() = runTest {
+        val controller = controller()
+        controller.start(mattressNight().copy(wristGate = true))
+        controller.deliverNext()
+        assertThat(accelerometer.isRegistered).isTrue()
+        accelerometer.emit(AccelTraces.stationary(clock.elapsedRealtime(), sixMinutes))
+
+        controller.deliverNext()
+
+        assertThat(played().single().second.attenuationDb).isEqualTo(ghostLevelDb)
+        assertThat(wristLink.sent).isEmpty()
+    }
+
+    @Test
+    fun wristOnly_tapsTheWristInsteadOfRinging_withTheLadderPulse() = runTest {
+        wristLink.reachable = true
+        val controller = controller()
+        controller.start(config().copy(runBedtimeConditioning = false, wristCue = WristCueMode.WRIST_ONLY))
+
+        repeat(2) { controller.deliverNext() } // pulses 0 and 1 of the first window
+
+        assertThat(played()).isEmpty()
+        assertThat(wristLink.sent).containsExactly(WristProtocol.GHOST_TAP to "0", WristProtocol.GHOST_TAP to "1").inOrder()
+        assertThat(controller.night.value?.runtime?.count(NightEventKind.GHOST_CUE_FIRED)).isEqualTo(2)
+    }
+
+    @Test
+    fun wristOnly_withNoWatch_ringsTheBedsideChimeAfterAll() = runTest {
+        val controller = controller()
+        controller.start(config().copy(runBedtimeConditioning = false, wristCue = WristCueMode.WRIST_ONLY))
+
+        controller.deliverNext()
+
+        assertThat(played().single().second.attenuationDb).isEqualTo(ghostLevelDb)
+    }
+
+    @Test
+    fun withChime_ringsAndTaps_butConditioningAndTheWakeBowlStayAudible() = runTest {
+        wristLink.reachable = true
+        val controller = controller()
+        controller.start(config(LiminalMode.WBTB_CANWILD).copy(wristCue = WristCueMode.WITH_CHIME))
+        repeat(6) { controller.deliverNext() } // conditioning, lights-out, wake bowl
+        assertThat(played().map { it.first.soundId }.last()).isEqualTo(BellCatalog.BOWL_SOFT)
+        assertThat(wristLink.sent).isEmpty()
+        controller.tap()
+        controller.deliverNext() // nod
+        controller.deliverNext() // first rebound Ghost Chime
+
+        assertThat(played().last().first.soundId).isEqualTo(BellCatalog.TOTEM_CRYSTAL_DROP)
+        assertThat(wristLink.sent).containsExactly(WristProtocol.GHOST_TAP to "0")
     }
 
     // K3: dark-screen voice recall.

@@ -2,10 +2,10 @@ package dev.zen.feature.liminal.session
 
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.testing.FakeClock
-import dev.zen.feature.liminal.domain.AccelSample
+import dev.zen.core.wrist.AccelSample
+import dev.zen.core.wrist.StillnessDetector
 import dev.zen.feature.liminal.domain.GateDecision
 import dev.zen.feature.liminal.domain.NightstandPassthroughGate
-import dev.zen.feature.liminal.domain.StillnessDetector
 import dev.zen.feature.liminal.testing.AccelTraces
 import dev.zen.feature.liminal.testing.FakeAccelerometerSource
 import kotlinx.coroutines.test.runTest

@@ -28,6 +28,7 @@ import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightTag
 import dev.zen.feature.liminal.domain.SweetSpots
+import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.testing.NightFixtures.bookmark
 import dev.zen.feature.liminal.testing.NightFixtures.chime
 import dev.zen.feature.liminal.testing.NightFixtures.record
@@ -204,6 +205,38 @@ class NightScreensTest {
             }
         }
         composeTestRule.onNodeWithTag("setup_start").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun setup_watchSection_togglesTheWristGate_andPicksTheChimeDelivery() {
+        val events = mutableListOf<String>()
+        composeTestRule.setContent {
+            ZenTheme {
+                NightSetupScreen(
+                    state =
+                    NightSetupUiState(
+                        loading = false,
+                        profiles = listOf(profile),
+                        choices = NightChoices(profileId = 1L, wristCue = WristCueMode.WITH_CHIME),
+                        watchReachable = false,
+                    ),
+                    onBack = {},
+                    onModeSelected = {},
+                    onPlacementSelected = {},
+                    onProfileSelected = {},
+                    onConditioningChanged = {},
+                    onStart = {},
+                    onWristGateChanged = { events += "gate:$it" },
+                    onWristCueSelected = { events += "cue:$it" },
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("setup_watch_status").performScrollTo().assertTextContains("falls back to the phone", substring = true)
+        composeTestRule.onNodeWithTag("setup_wrist_cue_with_chime").performScrollTo().assertIsSelected()
+        composeTestRule.onNodeWithTag("setup_watch_tip").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("setup_wrist_gate").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("setup_wrist_cue_wrist_only").performScrollTo().performClick()
+        assertThat(events).containsExactly("gate:true", "cue:WRIST_ONLY").inOrder()
     }
 
     @Test

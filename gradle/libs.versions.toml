@@ -19,6 +19,8 @@ coroutines = "1.10.2"
 kotlinxSerializationJson = "1.9.0"
 spotless = "8.12.0"
 reorderable = "3.1.0"
+playServicesWearable = "20.0.1"
+healthServicesClient = "1.1.0"
 
 junit = "4.13.2"
 androidxTestCore = "1.7.0"
@@ -76,6 +78,11 @@ kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
+
+# Wear OS (plan 0003 K5): Bluetooth Data Layer + Health Services, no network
+play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "playServicesWearable" }
+androidx-health-services-client = { group = "androidx.health", name = "health-services-client", version.ref = "healthServicesClient" }
+androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
 
 # UI utilities
 reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }

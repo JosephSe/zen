@@ -4,13 +4,13 @@ A personal, strictly offline Android 14+ (`minSdk = 34`) instrument for **initia
 
 ## Status
 
-**14 of 16 milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K4`). Next: **`K5` — Optional Pixel Watch 1st Gen Companion (`:wear`)**.
+**All 16 milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K5`). The last, `K5`, is the optional Pixel Watch companion (`:wear`).
 
 To keep building with an AI coding agent, start at **[`docs/plans/README.md`](docs/plans/README.md)** (*"Implement the next unchecked milestone in `docs/plans/README.md`"*):
 
 1. **[`docs/plans/0001-meditation-interval-timer.md`](docs/plans/0001-meditation-interval-timer.md)** (`M0`–`M6`, `P0`, **done**): Multi-module foundation, shared exact-alarm & synthesized-audio cores, and **Kriya & Meditation Sequences**.
 2. **[`docs/plans/0002-liminal-obe-rem.md`](docs/plans/0002-liminal-obe-rem.md)** (`L1`–`L4`, `P1`–`P2`, **done**): **Liminal OBE & REM Lab**.
-3. **[`docs/plans/0003-kriya-pacer-and-mastery.md`](docs/plans/0003-kriya-pacer-and-mastery.md)** (`K1`–`K5`, `P2`–`P3`, **`K1`–`K4` done**): Pranic Wave pacer, Sadhana Depth Dial, dark-screen voice recall, Sadhana ↔ OBE correlation with an optional `Health Connect` REM overlay, and an optional Pixel Watch companion.
+3. **[`docs/plans/0003-kriya-pacer-and-mastery.md`](docs/plans/0003-kriya-pacer-and-mastery.md)** (`K1`–`K5`, `P2`–`P3`, **done**): Pranic Wave pacer, Sadhana Depth Dial, dark-screen voice recall, Sadhana ↔ OBE correlation with an optional `Health Connect` REM overlay, and an optional Pixel Watch companion.
 
 Implementation differences from each plan are logged in `docs/plans/000N-deviations.md`.
 
@@ -56,7 +56,7 @@ Everything works offline. The app has no `INTERNET` permission.
 - **Summary & History:** time meditated, breaths counted, stages completed and skipped, and a history of every sit.
 - **Accessibility:** TalkBack labels and state descriptions throughout, layouts that hold up at 200 % font size, and large touch targets.
 
-### Liminal OBE & REM Lab (`L1`–`L4`, `K3`–`K4`)
+### Liminal OBE & REM Lab (`L1`–`L4`, `K3`–`K5`)
 - **Acoustic profiles & whisper-floor calibration:** lie where the phone will sleep, and tap the moment you first hear tones rising from −54 dB. Ghost Chimes then play just above that floor. You get a warning if the system volume step has changed since calibration.
 - **Totems:** *Theta shimmer*, *Crystal drop* and *Distant bowl*. They have no strike: each swells in and fades out on its own, so you never move to dismiss it.
 - **Two night protocols:**
@@ -70,13 +70,23 @@ Everything works offline. The app has no `INTERNET` permission.
 - **Wearable REM overlay (`K4`, opt-in):** tap *Sync wearable sleep stages (Health Connect)* on the morning summary to let Zen read sleep (and nothing else) from Android's on-device Health Connect, where Fitbit and Pixel Watch save their nights. REM, deep, light and awake bands then appear behind the chimes on the timeline, with the night's *REM hit rate*: the share of Ghost Chimes that landed in REM without waking you within 3 minutes. Everything works the same without it.
 - **Insights (`K4`):** compares nights that followed an evening sit (within 8 hours) with nights that did not: breakthrough, OBE-exit, vibrations, lucid and bookmark rates. It also shows the median sit length and breath count before OBE exits, and your typical sweet-spot chime time and level. With Health Connect allowed, it adds the REM hit rate across nights. After 5 synced nights with late REM, it offers *Tune silence gate to my Fitbit REM cycles*: one tap moves tonight's first Ghost Chime window to your median late-REM onset + 5 min, and *Reset* restores the default.
 
+### Pixel Watch Companion (`K5`, optional)
+The watch app talks to the phone over Bluetooth only (Wearable Data Layer), never the network. Nothing on the phone needs it: every watch feature falls back to the phone when the watch is missing, out of range, charging or off the wrist. The choices live in a *Pixel Watch (optional)* section of the night setup screen, which also shows whether a watch with Zen is connected.
+- **Wrist REM gate:** 6 minutes before each Ghost Chime window, the phone asks the watch to read your heart rate (Health Services) and wrist movement. From 3 minutes in, the watch answers every minute. An irregular, REM-like pulse on a still wrist opens the window. Wrist movement in the last 5 minutes, or a deep, steady pulse, delays it 10 minutes. Without an answer, the phone's own gate decides: the mattress sensor, or none on the nightstand.
+- **Silent wrist Ghost Tap:** choose *Sound*, *Sound and wrist tap*, or *Wrist tap only*. A wrist tap is a feather-light low tick that grows slightly with each pulse of the chime ladder. *Wrist tap only* keeps the bedroom silent, and the chime rings after all if the watch does not take the tap. Conditioning, the WBTB wake bowl and the nod chime always ring.
+- **1-tap wrist screen:** a `#000000` watch screen with dim amber text. During a night, a tap anywhere bookmarks, like the phone's night screen (and acknowledges a ringing wake). During a Count stage, it counts a Kriya mala bead. The watch ticks once for a bookmark or bead and twice for a milestone.
+- **Bedtime:** charge the watch for about 30 minutes during evening Kriya. Then open Zen on the watch, allow heart rate once, and tap *Arm wrist gate tonight*. Arming keeps a quiet notification on the watch for up to 12 hours; tap again to stop.
+
 ## Building & Installing
 
 ```bash
 ./gradlew :app:installDebug          # debug build onto a connected phone
 ./gradlew spotlessApply testDebugUnitTest lintDebug   # verification gate
 ./gradlew :app:assembleRelease       # R8-minified release → app/build/outputs/apk/release/app-release.apk
+./gradlew :wear:installDebug         # optional: Pixel Watch app (pair the watch with adb over Wi-Fi first)
 ```
+
+The watch app uses the same application id (`dev.zen.app`) as the phone app and must be signed with the same key, or the two cannot find each other.
 
 ### Release Build & Signing
 
@@ -114,8 +124,8 @@ If any `zen.release.*` property is missing, `assembleRelease` warns and signs th
 - `build-logic/`: Gradle convention plugins
 - `tools/bellsynth/`: Deterministic offline Python + `numpy` audio synthesizer (singing bowls, gongs, chimes, liminal totems)
 - `app/`: Application shell, Home feature hub, navigation host, global settings
-- `core/*`: Shared modules (`common`, `designsystem`, `database`, `datastore`, `audio`, `scheduling`, `testing`)
+- `core/*`: Shared modules (`common`, `designsystem`, `database`, `datastore`, `audio`, `scheduling`, `testing`, `wrist`: the phone ↔ watch protocol)
 - `feature/sequences`: Kriya Yoga & meditation sadhana sequencer
 - `feature/liminal`: Overnight REM/OBE acoustic cueing & recall lab
-- `wear/`: Optional Wear OS companion for Pixel Watch 1st Gen (`K5`, not built yet)
+- `wear/`: Optional Wear OS companion for Pixel Watch 1st Gen (`K5`)
 - `docs/plans/`: Step-by-step AI implementation plans & milestone tracker

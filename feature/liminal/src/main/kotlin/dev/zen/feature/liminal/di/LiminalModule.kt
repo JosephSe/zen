@@ -10,6 +10,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import dev.zen.core.common.AppInitializer
 import dev.zen.core.designsystem.FeatureEntry
+import dev.zen.core.wrist.WristTapHandler
 import dev.zen.feature.liminal.LiminalFeatureEntry
 import dev.zen.feature.liminal.data.AcousticProfileRepository
 import dev.zen.feature.liminal.data.AcousticProfileRepositoryImpl
@@ -37,6 +38,7 @@ import dev.zen.feature.liminal.session.LiminalControllerImpl
 import dev.zen.feature.liminal.session.LiminalRestoreInitializer
 import dev.zen.feature.liminal.session.LiminalServiceLauncher
 import dev.zen.feature.liminal.session.LiminalServiceLauncherImpl
+import dev.zen.feature.liminal.session.LiminalWristTapHandler
 import dev.zen.feature.liminal.session.RemGates
 import dev.zen.feature.liminal.session.RemGatesImpl
 import java.io.File
@@ -91,6 +93,10 @@ abstract class LiminalModule {
 
     @Binds
     abstract fun bindSleepStageSource(impl: HealthConnectSleepSource): SleepStageSource
+
+    @Binds
+    @IntoSet
+    abstract fun bindWristTapHandler(handler: LiminalWristTapHandler): WristTapHandler
 
     companion object {
         @Provides

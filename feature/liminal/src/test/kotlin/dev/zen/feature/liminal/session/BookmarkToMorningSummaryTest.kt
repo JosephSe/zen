@@ -26,6 +26,7 @@ import dev.zen.feature.liminal.testing.FakeAcousticProfileRepository
 import dev.zen.feature.liminal.testing.FakeSleepStageSource
 import dev.zen.feature.liminal.testing.FakeVoiceMemoPlayer
 import dev.zen.feature.liminal.testing.FakeVoiceMemoRecorder
+import dev.zen.feature.liminal.testing.FakeWristLink
 import dev.zen.feature.liminal.ui.summary.NightSummaryViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -114,6 +115,8 @@ class BookmarkToMorningSummaryTest {
                 gates = { NightstandPassthroughGate },
                 memos = memos,
                 recorder = FakeVoiceMemoRecorder(),
+                wrist = FakeWristLink(reachable = false),
+                appScope = backgroundScope,
             )
         val profile = profiles.get(1L)
         controller.start(LiminalConfig(profile = profile, runBedtimeConditioning = false, placementMode = PlacementMode.NIGHTSTAND))

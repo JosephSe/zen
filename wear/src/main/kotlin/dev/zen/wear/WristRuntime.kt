@@ -1,0 +1,81 @@
+package dev.zen.wear
+
+import android.content.Context
+import android.os.BatteryManager
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import dev.zen.core.wrist.GmsWristLink
+import dev.zen.core.wrist.WristLink
+import dev.zen.core.wrist.WristProtocol
+import dev.zen.core.wrist.WristTapResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Process-wide watch state shared by the screen and the services. */
+object WristRuntime {
+    /** Fire-and-forget sends that outlive the caller (a listener callback, a click). */
+    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val _lastTap = MutableStateFlow<WristTapResult?>(null)
+    val lastTap: StateFlow<WristTapResult?> = _lastTap.asStateFlow()
+
+    private val _armed = MutableStateFlow(false)
+
+    /** The night service runs, so the phone's sampling requests always find it. */
+    val armed: StateFlow<Boolean> = _armed.asStateFlow()
+
+    @Volatile private var link: WristLink? = null
+
+    fun link(context: Context): WristLink = link ?: synchronized(this) {
+        link ?: GmsWristLink(context.applicationContext, WristProtocol.PHONE_CAPABILITY).also { link = it }
+    }
+
+    fun onTapResult(result: WristTapResult) {
+        _lastTap.value = result
+    }
+
+    fun setArmed(armed: Boolean) {
+        _armed.value = armed
+    }
+
+    fun isCharging(context: Context): Boolean = context.getSystemService(BatteryManager::class.java)?.isCharging == true
+}
+
+/** Plays [WristFeedback] pulses: low-tick primitives where supported, short one-shots otherwise. */
+class WristVibes(
+    context: Context,
+) {
+    private val vibrator: Vibrator? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Vibrator::class.java)
+        }
+
+    fun play(pulses: List<WristPulse>) {
+        val motor = vibrator?.takeIf { it.hasVibrator() } ?: return
+        if (pulses.isEmpty()) return
+        val effect =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && motor.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)) {
+                VibrationEffect.startComposition().apply {
+                    pulses.forEach { addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, it.scale, it.delayMs) }
+                }.compose()
+            } else {
+                val timings = pulses.flatMap { listOf(it.delayMs.toLong(), it.fallbackMs) }.toLongArray()
+                val amplitudes = pulses.flatMap { listOf(0, (it.scale * MAX_AMPLITUDE).toInt().coerceIn(1, MAX_AMPLITUDE)) }.toIntArray()
+                VibrationEffect.createWaveform(timings, amplitudes, -1)
+            }
+        motor.vibrate(effect)
+    }
+
+    private companion object {
+        const val MAX_AMPLITUDE = 255
+    }
+}

@@ -11,6 +11,7 @@ dependencies {
     implementation(projects.core.datastore)
     implementation(projects.core.audio)
     implementation(projects.core.scheduling)
+    implementation(projects.core.wrist)
     implementation(libs.reorderable)
 
     testImplementation(projects.core.testing)

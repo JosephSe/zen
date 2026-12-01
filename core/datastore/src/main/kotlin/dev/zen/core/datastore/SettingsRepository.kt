@@ -81,6 +81,8 @@ constructor(
             prefs[KEY_SHOW_COMPLETION_NOTIFICATION] = updated.showCompletionNotification
             prefs[KEY_LIMINAL_VOICE_RECALL] = updated.liminalVoiceRecall
             prefs[KEY_LIMINAL_SILENCE_GATE_MINUTES] = updated.liminalSilenceGateMinutes
+            prefs[KEY_LIMINAL_WRIST_GATE] = updated.liminalWristGate
+            prefs[KEY_LIMINAL_WRIST_CUE] = updated.liminalWristCue
         }
     }
 
@@ -162,6 +164,8 @@ constructor(
             this[KEY_SHOW_COMPLETION_NOTIFICATION] ?: defaults.showCompletionNotification,
             liminalVoiceRecall = this[KEY_LIMINAL_VOICE_RECALL] ?: defaults.liminalVoiceRecall,
             liminalSilenceGateMinutes = sanitizedGate(this[KEY_LIMINAL_SILENCE_GATE_MINUTES] ?: defaults.liminalSilenceGateMinutes),
+            liminalWristGate = this[KEY_LIMINAL_WRIST_GATE] ?: defaults.liminalWristGate,
+            liminalWristCue = this[KEY_LIMINAL_WRIST_CUE]?.takeIf { it.isNotBlank() } ?: defaults.liminalWristCue,
         )
     }
 
@@ -196,5 +200,7 @@ constructor(
         val KEY_SHOW_COMPLETION_NOTIFICATION = booleanPreferencesKey("show_completion_notification")
         val KEY_LIMINAL_VOICE_RECALL = booleanPreferencesKey("liminal_voice_recall")
         val KEY_LIMINAL_SILENCE_GATE_MINUTES = intPreferencesKey("liminal_silence_gate_minutes")
+        val KEY_LIMINAL_WRIST_GATE = booleanPreferencesKey("liminal_wrist_gate")
+        val KEY_LIMINAL_WRIST_CUE = stringPreferencesKey("liminal_wrist_cue")
     }
 }

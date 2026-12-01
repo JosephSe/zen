@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Zen</string>
+    <string name="tap_anywhere">Tap to bookmark · or count a bead</string>
+    <string name="allow_heart_rate">Allow heart rate</string>
+    <string name="arm">Arm wrist gate tonight</string>
+    <string name="armed">Armed · tap here to stop</string>
+    <string name="charge_tip">Charge ~30 min during evening Kriya before an OBE night.</string>
+    <string name="phone_unreachable">Phone not reachable</string>
+    <string name="channel_name">Wrist REM gate</string>
+    <string name="notification_armed">Listening for REM before Ghost Chimes</string>
+</resources>

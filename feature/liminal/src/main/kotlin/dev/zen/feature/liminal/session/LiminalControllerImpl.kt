@@ -8,6 +8,7 @@ import dev.zen.core.audio.BellPlayer
 import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.common.ActivePracticeCoordinator
 import dev.zen.core.common.ActivePracticeType
+import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.BootCountProvider
 import dev.zen.core.common.Clock
 import dev.zen.core.database.dao.LiminalDao
@@ -15,6 +16,8 @@ import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
 import dev.zen.core.datastore.ActiveLiminalDataStore
 import dev.zen.core.datastore.ActiveLiminalSnapshot
+import dev.zen.core.wrist.WristLink
+import dev.zen.core.wrist.WristProtocol
 import dev.zen.feature.liminal.data.VoiceMemoRecorder
 import dev.zen.feature.liminal.data.VoiceMemoStore
 import dev.zen.feature.liminal.domain.AcousticProfile
@@ -28,10 +31,13 @@ import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.NightRuntime
 import dev.zen.feature.liminal.domain.NightTapKind
 import dev.zen.feature.liminal.domain.PlannedCue
+import dev.zen.feature.liminal.domain.WristCueMode
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
@@ -54,6 +60,8 @@ constructor(
     private val gates: RemGates,
     private val memos: VoiceMemoStore,
     private val recorder: VoiceMemoRecorder,
+    private val wrist: WristLink,
+    @param:ApplicationScope private val appScope: CoroutineScope,
 ) : LiminalController {
     private val mutex = Mutex()
     private val _night = MutableStateFlow<ActiveNight?>(null)
@@ -168,6 +176,7 @@ constructor(
         if (_night.value == null) restoreIfNeeded()
         var cue: PlannedCue? = null
         var profile: AcousticProfile? = null
+        var wristCue = WristCueMode.OFF
         val handled =
             mutex.withLock {
                 val active = _night.value ?: return@withLock false
@@ -178,11 +187,12 @@ constructor(
                 val due = transition.cue
                 if (due != null && LiminalTimeline.isGated(transition.runtime, due)) {
                     // First pulse of a window: ask the stillness gate (it stops its sensor first).
-                    val decision = gates.forPlacement(transition.runtime.config.placementMode).evaluateBeforeCue()
+                    val decision = gates.forNight(transition.runtime.config).evaluateBeforeCue()
                     if (decision is GateDecision.Defer) transition = LiminalTimeline.defer(transition, decision.by)
                 }
                 cue = transition.cue
                 profile = transition.runtime.config.profile
+                wristCue = transition.runtime.config.wristCue
                 // Commit even when nothing was due (an early delivery): this re-arms the alarm.
                 commit(token, transition.runtime)
                 true
@@ -191,7 +201,7 @@ constructor(
         startService()
         val due = cue
         val playback = profile
-        if (due != null && playback != null) ring(due, playback)
+        if (due != null && playback != null) deliver(due, playback, wristCue)
     }
 
     override suspend fun restoreIfNeeded() {
@@ -293,7 +303,7 @@ constructor(
 
     /** The movement sensor runs exactly while the runtime says so (L4); idempotent both ways. */
     private fun syncSampling(runtime: NightRuntime) {
-        val gate = gates.forPlacement(runtime.config.placementMode)
+        val gate = gates.forNight(runtime.config)
         if (runtime.stillnessSampling && !runtime.isFinished) gate.beginSampling() else gate.stopSampling()
     }
 
@@ -303,6 +313,23 @@ constructor(
             serviceLauncher.start()
         } catch (e: IllegalStateException) {
             Log.w(TAG, "Foreground service start deferred", e)
+        }
+    }
+
+    /**
+     * Ghost Chimes may go to the wrist as a micro-vibration (plan 0003 §5.2); every other cue rings.
+     * The Bluetooth send runs on the app scope, never awaited here: `onAlarm` runs inside `goAsync`.
+     * A wrist-only chime that no watch accepted rings after all, unless the night has ended.
+     */
+    private fun deliver(cue: PlannedCue, profile: AcousticProfile, mode: WristCueMode) {
+        if (cue.kind != CueKind.GHOST || mode == WristCueMode.OFF) {
+            ring(cue, profile)
+            return
+        }
+        if (mode == WristCueMode.WITH_CHIME) ring(cue, profile)
+        appScope.launch {
+            val tapped = wrist.send(WristProtocol.GHOST_TAP, WristProtocol.encodePulse(cue.pulseIndex ?: 0))
+            if (!tapped && mode == WristCueMode.WRIST_ONLY && _night.value?.runtime?.isFinished == false) ring(cue, profile)
         }
     }
 

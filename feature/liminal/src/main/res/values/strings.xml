@@ -208,4 +208,18 @@
     <string name="stage_light">Light</string>
     <string name="stage_awake">Awake</string>
     <string name="setup_gate_tuned">Silence gate tuned to your wearable REM: %1$d h %2$02d m</string>
+    <!-- K5: optional Pixel Watch -->
+    <string name="setup_watch_heading">Pixel Watch (optional)</string>
+    <string name="setup_watch_connected">Watch connected.</string>
+    <string name="setup_watch_missing">No watch with Zen found. Everything below falls back to the phone.</string>
+    <string name="setup_wrist_gate">Wrist REM gate</string>
+    <string name="setup_wrist_gate_body">Heart rate and wrist stillness decide each Ghost Chime window: an irregular pulse on a still wrist opens it, movement or a deep steady pulse waits 10 minutes. Without the watch, the phone decides.</string>
+    <string name="setup_wrist_cue_heading">Ghost Chime delivery</string>
+    <string name="setup_wrist_cue_off">Sound</string>
+    <string name="setup_wrist_cue_off_body">Bedside chime only.</string>
+    <string name="setup_wrist_cue_with">Sound and wrist tap</string>
+    <string name="setup_wrist_cue_with_body">A feather-light tick on the wrist with each chime.</string>
+    <string name="setup_wrist_cue_only">Wrist tap only</string>
+    <string name="setup_wrist_cue_only_body">No sound in the bedroom. The chime rings after all if the watch cannot be reached.</string>
+    <string name="setup_watch_tip">Charge the watch for about 30 minutes during evening Kriya. At bedtime, open Zen on the watch and arm the wrist gate. Tapping the watch screen bookmarks, like the phone.</string>
 </resources>

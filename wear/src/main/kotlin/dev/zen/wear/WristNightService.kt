@@ -1,0 +1,267 @@
+package dev.zen.wear
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.health.services.client.HealthServices
+import androidx.health.services.client.MeasureCallback
+import androidx.health.services.client.data.Availability
+import androidx.health.services.client.data.DataPointContainer
+import androidx.health.services.client.data.DataType
+import androidx.health.services.client.data.DeltaDataType
+import dev.zen.core.wrist.AccelSample
+import dev.zen.core.wrist.HrSample
+import dev.zen.core.wrist.WristProtocol
+import dev.zen.core.wrist.WristSamplingSession
+import dev.zen.core.wrist.WristVerdict
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * The watch's REM gate (plan 0003 §5.1). Armed from the watch screen at bedtime, it stays in the
+ * foreground all night doing nothing until the phone asks; each `query_state` then samples heart
+ * rate (Health Services) and wrist motion for up to [SAMPLE_CAP_MS] under a short wake lock,
+ * sending a verdict every minute once 3 minutes are in. Unarmed, a request still tries to start it
+ * for one run; if Android refuses a background start, the phone hears `UNKNOWN` and decides alone.
+ */
+class WristNightService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var sampling: Sampling? = null
+    private var disarmJob: Job? = null
+    private var armed = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!enterForeground()) {
+            if (intent?.action == ACTION_SAMPLE) reply(WristVerdict.UNKNOWN)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        when (intent?.action) {
+            ACTION_ARM -> arm()
+            ACTION_DISARM -> disarm()
+            ACTION_SAMPLE -> startSampling()
+            ACTION_STOP_SAMPLING -> stopSampling()
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        sampling?.stop()
+        sampling = null
+        WristRuntime.setArmed(false)
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun arm() {
+        armed = true
+        WristRuntime.setArmed(true)
+        disarmJob?.cancel()
+        disarmJob = scope.launch {
+            delay(ARMED_MAX_MS)
+            disarm()
+        }
+    }
+
+    private fun disarm() {
+        armed = false
+        WristRuntime.setArmed(false)
+        if (sampling == null) stopSelf()
+    }
+
+    private fun startSampling() {
+        if (sampling != null) return
+        if (WristRuntime.isCharging(this)) {
+            // On the charger the wrist tells nothing; let the phone decide.
+            reply(WristVerdict.UNKNOWN)
+            if (!armed) stopSelf()
+            return
+        }
+        sampling = Sampling(this).also { it.start() }
+        scope.launch {
+            val run = sampling ?: return@launch
+            delay(WristProtocolTiming.FIRST_VERDICT_MS)
+            while (sampling === run) {
+                reply(run.verdict())
+                if (SystemClock.elapsedRealtime() - run.session.startedElapsed >= SAMPLE_CAP_MS) break
+                delay(WristProtocolTiming.VERDICT_EVERY_MS)
+            }
+            if (sampling === run) stopSampling()
+        }
+    }
+
+    private fun stopSampling() {
+        sampling?.stop()
+        sampling = null
+        if (!armed) stopSelf()
+    }
+
+    private fun reply(verdict: WristVerdict) {
+        val link = WristRuntime.link(this)
+        WristRuntime.scope.launch { link.send(WristProtocol.VERDICT, WristProtocol.encode(verdict)) }
+    }
+
+    /** `false` when Android refuses (no heart-rate permission for the `health` type). */
+    private fun enterForeground(): Boolean {
+        val manager = getSystemService(NotificationManager::class.java) ?: return false
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW))
+        val notification: Notification =
+            NotificationCompat
+                .Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(getString(R.string.notification_armed))
+                .setOngoing(true)
+                .setSilent(true)
+                .build()
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH else 0
+        return try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+            true
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Wrist gate cannot run in the foreground", e)
+            false
+        }
+    }
+
+    /** One sampling run: accelerometer + heart rate into a [WristSamplingSession]. */
+    private class Sampling(
+        private val context: Context,
+    ) : SensorEventListener {
+        val session = WristSamplingSession(SystemClock.elapsedRealtime())
+        private val sensors = context.getSystemService(SensorManager::class.java)
+        private val measure = HealthServices.getClient(context).measureClient
+        private var wakeLock: PowerManager.WakeLock? = null
+        private var heartRateOn = false
+
+        private val heartRate =
+            object : MeasureCallback {
+                override fun onAvailabilityChanged(dataType: DeltaDataType<*, *>, availability: Availability) = Unit
+
+                override fun onDataReceived(data: DataPointContainer) {
+                    data.getData(DataType.HEART_RATE_BPM).forEach { point ->
+                        session.addHeartRate(HrSample(point.timeDurationFromBoot.toMillis(), point.value.toFloat()))
+                    }
+                }
+            }
+
+        fun start() {
+            wakeLock =
+                context
+                    .getSystemService(PowerManager::class.java)
+                    ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
+                    ?.apply {
+                        setReferenceCounted(false)
+                        acquire(SAMPLE_CAP_MS + WAKE_LOCK_SLACK_MS)
+                    }
+            sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+            if (heartRateAllowed(context)) {
+                measure.registerMeasureCallback(DataType.HEART_RATE_BPM, heartRate)
+                heartRateOn = true
+            }
+        }
+
+        fun verdict(): WristVerdict = session.verdict(SystemClock.elapsedRealtime(), WristRuntime.isCharging(context))
+
+        fun stop() {
+            sensors?.unregisterListener(this)
+            if (heartRateOn) {
+                heartRateOn = false
+                measure.unregisterMeasureCallbackAsync(DataType.HEART_RATE_BPM, heartRate)
+            }
+            wakeLock?.takeIf { it.isHeld }?.release()
+            wakeLock = null
+        }
+
+        override fun onSensorChanged(event: SensorEvent) {
+            session.addMotion(AccelSample(event.timestamp / NANOS_PER_MS, event.values[0], event.values[1], event.values[2]))
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+    }
+
+    companion object {
+        private const val TAG = "ZenWristGate"
+        private const val CHANNEL_ID = "wrist_gate"
+        private const val NOTIFICATION_ID = 0x2157
+        private const val WAKE_LOCK_TAG = "zen:wrist-gate"
+        private const val NANOS_PER_MS = 1_000_000L
+
+        /** The phone starts 6 min ahead of the window; 8 min covers a late decision. */
+        const val SAMPLE_CAP_MS = 8 * 60_000L
+        private const val WAKE_LOCK_SLACK_MS = 60_000L
+
+        /** Arming lasts one night at most. */
+        private const val ARMED_MAX_MS = 12 * 60 * 60_000L
+
+        const val ACTION_ARM = "dev.zen.wear.action.ARM"
+        const val ACTION_DISARM = "dev.zen.wear.action.DISARM"
+        const val ACTION_SAMPLE = "dev.zen.wear.action.SAMPLE"
+        const val ACTION_STOP_SAMPLING = "dev.zen.wear.action.STOP_SAMPLING"
+
+        /** The runtime heart-rate permission for this Wear OS version. */
+        val heartRatePermission: String
+            get() = if (Build.VERSION.SDK_INT >= BAKLAVA) HEALTH_READ_HEART_RATE else Manifest.permission.BODY_SENSORS
+
+        fun heartRateAllowed(context: Context): Boolean = context.checkSelfPermission(heartRatePermission) == PackageManager.PERMISSION_GRANTED
+
+        /** From the watch screen (foreground), so the start is always allowed. */
+        fun arm(context: Context, on: Boolean) {
+            context.startForegroundService(Intent(context, WristNightService::class.java).setAction(if (on) ACTION_ARM else ACTION_DISARM))
+        }
+
+        /** From a phone message (background): may be refused when the gate is not armed. */
+        fun sample(context: Context) {
+            try {
+                context.startForegroundService(Intent(context, WristNightService::class.java).setAction(ACTION_SAMPLE))
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "Wrist gate not armed; the phone decides", e)
+                val link = WristRuntime.link(context)
+                WristRuntime.scope.launch { link.send(WristProtocol.VERDICT, WristProtocol.encode(WristVerdict.UNKNOWN)) }
+            }
+        }
+
+        fun stopSampling(context: Context) {
+            try {
+                context.startService(Intent(context, WristNightService::class.java).setAction(ACTION_STOP_SAMPLING))
+            } catch (e: IllegalStateException) {
+                // Not running: nothing to stop.
+                Log.d(TAG, "Wrist gate already idle", e)
+            }
+        }
+
+        private const val BAKLAVA = 36
+        private const val HEALTH_READ_HEART_RATE = "android.permission.health.READ_HEART_RATE"
+    }
+}
+
+/** When verdicts go out after a `query_state`. */
+object WristProtocolTiming {
+    /** A full heart-rate window first. */
+    const val FIRST_VERDICT_MS = 3 * 60_000L
+    const val VERDICT_EVERY_MS = 60_000L
+}

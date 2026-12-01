@@ -55,6 +55,7 @@ import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.ui.formatDb
 import java.util.Date
 
@@ -81,6 +82,8 @@ fun NightSetupRouteScreen(
         onPlacementSelected = viewModel::onPlacementSelected,
         onProfileSelected = viewModel::onProfileSelected,
         onConditioningChanged = viewModel::onConditioningChanged,
+        onWristGateChanged = viewModel::onWristGateChanged,
+        onWristCueSelected = viewModel::onWristCueSelected,
         onVoiceRecallChanged = { enabled ->
             val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             if (!enabled || granted) viewModel.onVoiceRecallChanged(enabled) else micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -104,6 +107,8 @@ fun NightSetupScreen(
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
     onVoiceRecallChanged: (Boolean) -> Unit = {},
+    onWristGateChanged: (Boolean) -> Unit = {},
+    onWristCueSelected: (WristCueMode) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -190,6 +195,8 @@ fun NightSetupScreen(
             )
             if (state.voiceNeedsMic) Warning(stringResource(R.string.setup_voice_recall_mic), "setup_voice_recall_mic")
 
+            WatchSection(state, onWristGateChanged, onWristCueSelected)
+
             state.preview?.let { PlanPreview(it, state.choices.mode) }
             val tunedGate = state.choices.silenceGateMinutes
             if (tunedGate > 0 && state.choices.mode == LiminalMode.PASSIVE_TLR) {
@@ -214,6 +221,55 @@ fun NightSetupScreen(
                 Text(stringResource(R.string.setup_start))
             }
         }
+    }
+}
+
+/** K5: the optional Pixel Watch. Everything here falls back to the phone when the watch is missing. */
+@Composable
+private fun WatchSection(
+    state: NightSetupUiState,
+    onWristGateChanged: (Boolean) -> Unit,
+    onWristCueSelected: (WristCueMode) -> Unit,
+) {
+    Heading(stringResource(R.string.setup_watch_heading))
+    state.watchReachable?.let { reachable ->
+        Text(
+            text = stringResource(if (reachable) R.string.setup_watch_connected else R.string.setup_watch_missing),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("setup_watch_status"),
+        )
+    }
+    SwitchRow(
+        title = stringResource(R.string.setup_wrist_gate),
+        body = stringResource(R.string.setup_wrist_gate_body),
+        checked = state.choices.wristGate,
+        onCheckedChange = onWristGateChanged,
+        tag = "setup_wrist_gate",
+    )
+    Text(stringResource(R.string.setup_wrist_cue_heading), style = MaterialTheme.typography.titleSmall)
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            Triple(WristCueMode.OFF, R.string.setup_wrist_cue_off, R.string.setup_wrist_cue_off_body),
+            Triple(WristCueMode.WITH_CHIME, R.string.setup_wrist_cue_with, R.string.setup_wrist_cue_with_body),
+            Triple(WristCueMode.WRIST_ONLY, R.string.setup_wrist_cue_only, R.string.setup_wrist_cue_only_body),
+        ).forEach { (mode, title, body) ->
+            ChoiceCard(
+                title = stringResource(title),
+                body = stringResource(body),
+                selected = state.choices.wristCue == mode,
+                onClick = { onWristCueSelected(mode) },
+                tag = "setup_wrist_cue_${mode.name.lowercase()}",
+            )
+        }
+    }
+    if (state.choices.wristGate || state.choices.wristCue != WristCueMode.OFF) {
+        Text(
+            text = stringResource(R.string.setup_watch_tip),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("setup_watch_tip"),
+        )
     }
 }
 

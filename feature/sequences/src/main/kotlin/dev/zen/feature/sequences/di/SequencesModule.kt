@@ -7,12 +7,14 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import dev.zen.core.common.AppInitializer
 import dev.zen.core.designsystem.FeatureEntry
+import dev.zen.core.wrist.WristTapHandler
 import dev.zen.feature.sequences.SequencesFeatureEntry
 import dev.zen.feature.sequences.data.SequenceRepository
 import dev.zen.feature.sequences.data.SequenceRepositoryImpl
 import dev.zen.feature.sequences.data.SessionHistoryRepository
 import dev.zen.feature.sequences.data.SessionHistoryRepositoryImpl
 import dev.zen.feature.sequences.data.TemplateSeeder
+import dev.zen.feature.sequences.session.SequenceWristTapHandler
 import dev.zen.feature.sequences.session.SessionAlarms
 import dev.zen.feature.sequences.session.SessionAlarmsImpl
 import dev.zen.feature.sequences.session.SessionController
@@ -41,6 +43,10 @@ abstract class SequencesModule {
 
     @Binds
     abstract fun bindSessionController(impl: SessionControllerImpl): SessionController
+
+    @Binds
+    @IntoSet
+    abstract fun bindWristTapHandler(handler: SequenceWristTapHandler): WristTapHandler
 
     @Binds
     abstract fun bindSessionAlarms(impl: SessionAlarmsImpl): SessionAlarms

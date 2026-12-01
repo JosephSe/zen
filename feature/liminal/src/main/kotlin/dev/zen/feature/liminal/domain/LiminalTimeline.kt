@@ -273,14 +273,14 @@ object LiminalTimeline {
 
     /**
      * Keeps at most one [NightBoundaryKind.STILLNESS_SAMPLE] pending: [STILLNESS_LEAD_MS] before the
-     * next gated window, on mattress nights only, and none while the sensor is already listening.
+     * next gated window, on mattress or wrist-gated nights only, and none while a sensor already listens.
      * The sensor therefore never runs through the silence gate, only in the minutes before a window.
      */
     private fun withStillnessSample(night: NightRuntime): NightRuntime {
         val others = night.boundaries.filterNot { it.kind == NightBoundaryKind.STILLNESS_SAMPLE }
         val next =
             night.pendingCues
-                .takeIf { !night.isFinished && !night.stillnessSampling && night.config.placementMode == PlacementMode.MATTRESS_PILLOW }
+                .takeIf { !night.isFinished && !night.stillnessSampling && night.config.sensesStillness }
                 ?.firstOrNull { isGated(night, it) }
         val boundaries =
             if (next == null) {

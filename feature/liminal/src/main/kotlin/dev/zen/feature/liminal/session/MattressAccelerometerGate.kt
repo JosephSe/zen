@@ -7,14 +7,19 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.PowerManager
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.Clock
-import dev.zen.feature.liminal.domain.AccelSample
+import dev.zen.core.wrist.AccelSample
+import dev.zen.core.wrist.StillnessDetector
+import dev.zen.core.wrist.WristLink
+import dev.zen.core.wrist.WristVerdicts
 import dev.zen.feature.liminal.domain.GateDecision
+import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightstandPassthroughGate
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.RemGate
-import dev.zen.feature.liminal.domain.StillnessDetector
+import kotlinx.coroutines.CoroutineScope
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.minutes
@@ -78,19 +83,27 @@ constructor(
     }
 }
 
-/** Picks the gate for a night's placement. */
+/** Picks the gate for a night: its placement, wrapped by the watch when the wrist gate is on. */
 fun interface RemGates {
-    fun forPlacement(placement: PlacementMode): RemGate
+    fun forNight(config: LiminalConfig): RemGate
 }
 
+@Singleton
 class RemGatesImpl
 @Inject
 constructor(
     private val mattress: MattressAccelerometerGate,
+    link: WristLink,
+    verdicts: WristVerdicts,
+    clock: Clock,
+    @ApplicationScope scope: CoroutineScope,
 ) : RemGates {
-    override fun forPlacement(placement: PlacementMode): RemGate = when (placement) {
-        PlacementMode.MATTRESS_PILLOW -> mattress
-        PlacementMode.NIGHTSTAND -> NightstandPassthroughGate
+    private val wristOnMattress = PixelWatchRemGate(link, verdicts, clock, scope, fallback = mattress)
+    private val wristOnNightstand = PixelWatchRemGate(link, verdicts, clock, scope, fallback = NightstandPassthroughGate)
+
+    override fun forNight(config: LiminalConfig): RemGate = when (config.placementMode) {
+        PlacementMode.MATTRESS_PILLOW -> if (config.wristGate) wristOnMattress else mattress
+        PlacementMode.NIGHTSTAND -> if (config.wristGate) wristOnNightstand else NightstandPassthroughGate
     }
 }
 

@@ -1,6 +1,6 @@
 package dev.zen.feature.liminal.testing
 
-import dev.zen.feature.liminal.domain.AccelSample
+import dev.zen.core.wrist.AccelSample
 import dev.zen.feature.liminal.session.AccelerometerSource
 import kotlin.math.cos
 import kotlin.math.sin

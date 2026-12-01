@@ -207,3 +207,54 @@ This document records adjustments made relative to `docs/plans/0003-kriya-pacer-
    - Health Connect is not read in the background and no history beyond what it returns is imported.
    - Stages are not written back to Health Connect.
    - There are no device instrumentation tests against a real Health Connect. The platform reader is covered by compile-time API checks and manual testing on the Pixel.
+
+## K5 — Optional Pixel Watch 1st Gen Companion (`:wear`)
+
+1. **Modules:**
+   - `:core:wrist` (Android library, `minSdk = 30`) holds what both sides share:
+     - the Data Layer paths and payloads (`WristProtocol`);
+     - the pure wrist classifier (`WristRemClassifier`, `WristSamplingSession`);
+     - `StillnessDetector` / `AccelSample`, moved here from `:feature:liminal` so the watch reuses them;
+     - `WristLink`, with `GmsWristLink` over `MessageClient` / `CapabilityClient`.
+   - `:wear` is the watch app: `minSdk = 30`, same `applicationId` and debug key as `:app`. It has no Hilt and no Material: plain Compose `foundation` on black.
+   - The phone end is wired in `:app` (`WristModule`, `ZenWristListenerService`). `:feature:liminal` and `:feature:sequences` each add a `WristTapHandler` to a multibound set.
+   - Peers find each other by capability (`zen_phone` / `zen_wrist` in `res/values/wear.xml`), so a watch without Zen is never messaged.
+   - `play-services-wearable` and `health-services-client` add no `INTERNET` permission. Both merged manifests were checked.
+
+2. **Gate Timing (Non-Blocking):**
+   - The plan has the phone send `query_state` and wait while the watch samples 3 minutes. Waiting would hold the controller mutex and the alarm's `goAsync()` for minutes.
+   - Instead, `query_state` goes out at the existing 6-minute `STILLNESS_SAMPLE` boundary. The watch samples from then on and pushes a verdict every minute once 3 minutes are in, capped at 8 minutes.
+   - `PixelWatchRemGate.evaluateBeforeCue()` only reads the latest verdict. It must be at most 2 minutes old and must have arrived after this window's request. Every send is fire-and-forget on the app scope.
+   - The plan's "phone falls back to `MattressAccelerometerGate`" is per placement: the watch wraps the placement's own gate, which samples alongside it. A fresh `FIRE_NOW` / `DEFER` decides. With `UNKNOWN` (charging, no heart rate) or no fresh verdict (disconnected, out of range), the mattress sensor or the nightstand pass-through decides.
+   - Wrist-gated nights get the 6-minute sampling boundary on the nightstand too (`LiminalConfig.sensesStillness`). The phone's accelerometer still only runs on the mattress.
+
+3. **Wrist Classifier (Pure, Unit-Tested):**
+   - *Movement:* the same high-pass detector with a wrist threshold of 1.5 m/s² (the mattress uses 0.35). Any movement in the last 5 minutes means `DEFER`.
+   - *Heart rate:* the last 3 minutes, needing at least 45 readings. A standard deviation of 2 bpm or more (an irregular, REM-like pulse) means `FIRE_NOW`; less (a deep, steady pulse) means `DEFER`.
+   - On the charger, or with too few readings, the verdict is `UNKNOWN`.
+   - There is no per-user heart-rate baseline: the watch only samples minutes before a window.
+
+4. **Running on the Watch:**
+   - Sampling runs in `WristNightService`, a `health`-type foreground service, under an 8 + 1-minute partial wake lock.
+   - Android may refuse to start a foreground service from a background message. So the watch screen has *Arm wrist gate tonight*: starting the service from the foreground keeps it running idle, with no sensors, for up to 12 hours.
+   - Unarmed, a `query_state` still tries to start it for one run. If Android refuses, the watch answers `UNKNOWN`.
+   - Heart rate needs `BODY_SENSORS` (Wear OS ≤ 5.1) or `health.READ_HEART_RATE` (API 36+), asked for on the watch screen. Without it, only wrist movement is read, so a still wrist gives `UNKNOWN`.
+
+5. **Wrist Ghost Tap:**
+   - `LiminalConfig.wristCue`: `OFF` (sound), `WITH_CHIME` or `WRIST_ONLY`. It applies only to Ghost Chimes. Conditioning, the WBTB wake bowl and the nod chime always ring.
+   - The watch plays `PRIMITIVE_LOW_TICK` at scale 0.3, 0.45 or 0.6 by ladder pulse, or a 60 ms one-shot where primitives are unsupported. Taps carry the pulse index, not dB.
+   - In `WRIST_ONLY`, a tap that no watch accepted rings the bedside chime after all, unless the night has ended. The chime is logged as fired either way.
+
+6. **Wrist Taps (Bookmark & Mala):**
+   - The watch does not track what is running: it sends `/zen/wrist/tap` and the phone routes it to the practice that holds the lock.
+     - During a night, it is `LiminalController.tap()`: a bookmark, or the acknowledgement of a ringing wake.
+     - During a sit, it is `recordCountTap()`: a bead, a milestone or the end of the Count stage. Outside a Count stage it is ignored.
+   - The phone replies with the result. The watch ticks once for a bookmark or bead, twice for a milestone, wake or stage end, and not at all when ignored. It shows a dim amber word.
+   - The phone's own haptic for a bookmark or bead still plays, as for a screen tap.
+
+7. **Settings:** `ZenSettings.liminalWristGate` and `liminalWristCue` (stored as the enum name) are remembered like voice recall. Night setup shows a *Pixel Watch (optional)* section with the connection status (checked on resume), the gate switch, the delivery choice and the bedtime tip.
+
+8. **Not in K5:**
+   - There is no watch tile and no always-on (ambient) screen. The plan says "tile/screen", and K5 ships the screen.
+   - There are no device or instrumentation tests on a real watch. JVM tests cover the classifier, protocol, gate, controller delivery, tap routing, setup and the watch's vibration mapping. The Health Services and sensor glue is exercised only on hardware.
+   - Wrist verdicts are not logged per window. Deferrals are logged as before (`GHOST_CUE_DEFERRED`).

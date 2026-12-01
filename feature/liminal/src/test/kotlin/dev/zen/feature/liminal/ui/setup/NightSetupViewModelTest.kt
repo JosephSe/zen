@@ -9,9 +9,11 @@ import dev.zen.feature.liminal.data.PowerState
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.testing.FakeAcousticProfileRepository
 import dev.zen.feature.liminal.testing.FakeLiminalController
 import dev.zen.feature.liminal.testing.FakeNightHistoryRepository
+import dev.zen.feature.liminal.testing.FakeWristLink
 import dev.zen.feature.liminal.testing.NightFixtures.record
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -40,9 +42,10 @@ class NightSetupViewModelTest {
     private var power = PowerState(isCharging = false, batteryPct = 80)
     private val settings = FakeSettingsRepository()
     private var micGranted = false
+    private val wrist = FakeWristLink(reachable = false)
 
     private fun TestScope.viewModel(): NightSetupViewModel {
-        val vm = NightSetupViewModel(profiles, history, controller, { power }, clock, settings, { micGranted })
+        val vm = NightSetupViewModel(profiles, history, controller, { power }, clock, settings, { micGranted }, wrist)
         backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
         return vm
@@ -143,6 +146,43 @@ class NightSetupViewModelTest {
         assertThat(opened).isEqualTo(1)
         assertThat(controller.started).hasSize(1)
         assertThat(vm.uiState.value.busy).isFalse()
+    }
+
+    @Test
+    fun watchChoices_areOffByDefault_rememberedAndReachTheNight() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel()
+        assertThat(vm.uiState.value.choices.wristGate).isFalse()
+        assertThat(vm.uiState.value.choices.wristCue).isEqualTo(WristCueMode.OFF)
+
+        vm.onWristGateChanged(true)
+        vm.onWristCueSelected(WristCueMode.WRIST_ONLY)
+        runCurrent()
+
+        assertThat(settings.current.liminalWristGate).isTrue()
+        assertThat(settings.current.liminalWristCue).isEqualTo("WRIST_ONLY")
+        vm.start {}
+        runCurrent()
+        val config = controller.started.single()
+        assertThat(config.wristGate).isTrue()
+        assertThat(config.wristCue).isEqualTo(WristCueMode.WRIST_ONLY)
+
+        // Remembered for the next night.
+        assertThat(viewModel().uiState.value.choices.wristCue).isEqualTo(WristCueMode.WRIST_ONLY)
+    }
+
+    @Test
+    fun watchStatus_isCheckedOnResume() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel()
+        assertThat(vm.uiState.value.watchReachable).isNull()
+
+        vm.refreshPower()
+        runCurrent()
+        assertThat(vm.uiState.value.watchReachable).isFalse()
+
+        wrist.reachable = true
+        vm.refreshPower()
+        runCurrent()
+        assertThat(vm.uiState.value.watchReachable).isTrue()
     }
 
     @Test

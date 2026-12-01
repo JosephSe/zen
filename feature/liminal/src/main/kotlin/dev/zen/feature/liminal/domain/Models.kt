@@ -12,6 +12,18 @@ enum class LiminalMode { PASSIVE_TLR, WBTB_CANWILD }
 /** Where the phone spends the night (plan 0002 §1.2). */
 enum class PlacementMode { MATTRESS_PILLOW, NIGHTSTAND }
 
+/** How Ghost Chimes reach the sleeper when a Pixel Watch is paired (plan 0003 §5.2). */
+enum class WristCueMode {
+    /** Bedside sound only. */
+    OFF,
+
+    /** Sound plus a feather-light wrist tap. */
+    WITH_CHIME,
+
+    /** Wrist tap only: no sound in the bedroom. Falls back to sound when the watch is not reachable. */
+    WRIST_ONLY,
+}
+
 /** A calibrated playback setup for Ghost Chimes (plan 0002 §3.2, §4.1). */
 data class AcousticProfile(
     val id: Long,
@@ -46,7 +58,16 @@ data class LiminalConfig(
     val placementMode: PlacementMode = PlacementMode.MATTRESS_PILLOW,
     /** 2-finger hold records a voice memo on the night screen (plan 0003 §3); needs the microphone. */
     val voiceRecall: Boolean = false,
+    /**
+     * Pixel Watch REM gate (plan 0003 §5.1): heart rate + wrist stillness decide each window, on
+     * either placement. Without a verdict from the watch, the placement's own gate decides.
+     */
+    val wristGate: Boolean = false,
+    val wristCue: WristCueMode = WristCueMode.OFF,
 ) {
+    /** A gate samples ahead of each window: the mattress accelerometer or the watch. */
+    val sensesStillness: Boolean get() = placementMode == PlacementMode.MATTRESS_PILLOW || wristGate
+
     companion object {
         /** Lights-out to the first Ghost Chime window unless tuned to the wearable's REM (plan 0003 §4.2). */
         val DEFAULT_SILENCE_GATE: Duration = 4.hours + 45.minutes

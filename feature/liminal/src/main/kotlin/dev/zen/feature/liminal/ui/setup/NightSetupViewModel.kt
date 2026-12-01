@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.common.Clock
 import dev.zen.core.datastore.SettingsRepository
+import dev.zen.core.wrist.WristLink
 import dev.zen.feature.liminal.data.AcousticProfileRepository
 import dev.zen.feature.liminal.data.MicPermission
 import dev.zen.feature.liminal.data.NightHistoryRepository
@@ -16,6 +17,7 @@ import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.session.LiminalController
 import dev.zen.feature.liminal.session.NightStartResult
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +39,9 @@ data class NightChoices(
     val voiceRecall: Boolean = false,
     /** Silence gate tuned on Insights to the wearable's REM cycles; `0` is the protocol default. */
     val silenceGateMinutes: Int = 0,
+    /** Pixel Watch REM gate and wrist Ghost Tap (plan 0003 §5); remembered in settings. */
+    val wristGate: Boolean = false,
+    val wristCue: WristCueMode = WristCueMode.OFF,
 )
 
 /** Wall-clock preview of tonight's plan if started now. */
@@ -58,6 +63,8 @@ data class NightSetupUiState(
     val micGranted: Boolean = false,
     /** The microphone request was just refused. */
     val micDenied: Boolean = false,
+    /** A paired watch with Zen installed answered; `null` until checked. */
+    val watchReachable: Boolean? = null,
 ) {
     /** Voice recall is on but the microphone is not allowed (refused or revoked): nights record nothing. */
     val voiceNeedsMic: Boolean get() = (choices.voiceRecall && !micGranted) || micDenied
@@ -91,16 +98,18 @@ constructor(
     private val clock: Clock,
     private val settings: SettingsRepository,
     private val mic: MicPermission,
+    private val wrist: WristLink,
 ) : ViewModel() {
     private val choices = MutableStateFlow<NightChoices?>(null)
     private val power = MutableStateFlow(powerStatus.current())
     private val flags = MutableStateFlow(Flags())
     private val micGranted = MutableStateFlow(mic.granted())
+    private val watchReachable = MutableStateFlow<Boolean?>(null)
 
     val uiState: StateFlow<NightSetupUiState> =
-        combine(profiles.observeProfiles(), choices, power, flags, micGranted) { list, chosen, powerState, flag, granted ->
+        combine(profiles.observeProfiles(), choices, power, flags, combine(micGranted, watchReachable, ::Pair)) { list, chosen, powerState, flag, (granted, watch) ->
             if (chosen == null) {
-                NightSetupUiState(power = powerState, micGranted = granted)
+                NightSetupUiState(power = powerState, micGranted = granted, watchReachable = watch)
             } else {
                 val state =
                     NightSetupUiState(
@@ -112,6 +121,7 @@ constructor(
                         starting = flag.starting,
                         micGranted = granted,
                         micDenied = flag.micDenied,
+                        watchReachable = watch,
                     )
                 state.copy(preview = state.profile?.let { preview(config(chosen, it, granted)) })
             }
@@ -122,7 +132,13 @@ constructor(
             val list = profiles.observeProfiles().first()
             val last = history.observeNights().first().firstOrNull()
             val saved = settings.settings.first()
-            val remembered = NightChoices(voiceRecall = saved.liminalVoiceRecall, silenceGateMinutes = saved.liminalSilenceGateMinutes)
+            val remembered =
+                NightChoices(
+                    voiceRecall = saved.liminalVoiceRecall,
+                    silenceGateMinutes = saved.liminalSilenceGateMinutes,
+                    wristGate = saved.liminalWristGate,
+                    wristCue = WristCueMode.entries.firstOrNull { it.name == saved.liminalWristCue } ?: WristCueMode.OFF,
+                )
             choices.value =
                 if (last == null) {
                     remembered.copy(profileId = list.firstOrNull()?.id)
@@ -154,15 +170,27 @@ constructor(
         viewModelScope.launch { settings.update { it.copy(liminalVoiceRecall = enabled) } }
     }
 
+    /** The watch is optional: both choices are remembered and fall back on their own when it is missing. */
+    fun onWristGateChanged(enabled: Boolean) {
+        edit { it.copy(wristGate = enabled) }
+        viewModelScope.launch { settings.update { it.copy(liminalWristGate = enabled) } }
+    }
+
+    fun onWristCueSelected(mode: WristCueMode) {
+        edit { it.copy(wristCue = mode) }
+        viewModelScope.launch { settings.update { it.copy(liminalWristCue = mode.name) } }
+    }
+
     fun onMicDenied() {
         onVoiceRecallChanged(false)
         flags.value = flags.value.copy(micDenied = true)
     }
 
-    /** Re-reads the charger state and the microphone permission (call on resume). */
+    /** Re-reads the charger state, the microphone permission and the watch (call on resume). */
     fun refreshPower() {
         power.value = powerStatus.current()
         micGranted.value = mic.granted()
+        viewModelScope.launch { watchReachable.value = wrist.reachable() }
     }
 
     /**
@@ -215,6 +243,8 @@ constructor(
             placementMode = choices.placement,
             voiceRecall = choices.voiceRecall && micGranted,
             silenceGate = choices.silenceGateMinutes.takeIf { it > 0 }?.minutes ?: LiminalConfig.DEFAULT_SILENCE_GATE,
+            wristGate = choices.wristGate,
+            wristCue = choices.wristCue,
         )
     }
 }
