@@ -149,6 +149,33 @@ class SessionScreenTest {
     }
 
     @Test
+    fun countStage_theVeilWaitsForAHoldInProgress_andCountsDownAfterTheRelease() {
+        val harness = Harness(SessionTimeline.start(plan(count(10), timed(1.minutes)), 0L, 0L).runtime)
+        composeTestRule.mainClock.autoAdvance = false
+        show(harness)
+        // The finger takes a moment to find the button, leaving less than a whole hold before the veil.
+        composeTestRule.mainClock.advanceTimeBy(1_000L)
+        val skip = composeTestRule.onNodeWithTag("session_skip")
+
+        skip.performTouchInput { down(center) }
+        composeTestRule.mainClock.advanceTimeBy(1_300L)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertDoesNotExist()
+        composeTestRule.mainClock.advanceTimeBy(300L)
+        assertThat(harness.skips).isEqualTo(1)
+        // Resting on the button keeps the screen lit.
+        composeTestRule.mainClock.advanceTimeBy(3_000L)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertDoesNotExist()
+
+        skip.performTouchInput { up() }
+        // With the clock held, the release is only applied once the main looper has run.
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(1_800L)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertDoesNotExist()
+        composeTestRule.mainClock.advanceTimeBy(700L)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertIsDisplayed()
+    }
+
+    @Test
     fun countStage_tapOnTheVeilCountsWithoutLiftingIt() {
         val harness = Harness(SessionTimeline.start(plan(count(10), timed(1.minutes)), 0L, 0L).runtime)
         composeTestRule.mainClock.autoAdvance = false

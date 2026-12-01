@@ -341,3 +341,7 @@ A quick two-finger touch could run *stop* before *start* and leave the microphon
 
 A tap that landed as a Ghost Chime window opened, before its alarm, withheld the window's first pulse. Nothing then marked the movement sensor's run as finished, so it kept listening and no later window was gated. The bookmark now ends that run and arms the next window's sample. Taps inside an open window, or before one, leave the sampling schedule alone.
 
+## Fix — The Veil Fell in the Middle of a Hold
+
+In a Count stage the Zero-Photon veil falls 2 s after the last touch, and a 1.5 s hold on *Skip* or *End* did not restart that countdown, so the screen could go black just before confirming. `SessionScreen` now watches for a finger anywhere on the session screen (without consuming the touch), stops the countdown while one is down and starts it again from the release. A tap on a veil that is already down still counts without lifting it.
+

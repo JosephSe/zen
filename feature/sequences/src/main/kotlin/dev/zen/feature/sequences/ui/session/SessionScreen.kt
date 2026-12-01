@@ -2,6 +2,8 @@ package dev.zen.feature.sequences.ui.session
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -116,16 +120,18 @@ fun SessionScreen(
 ) {
     var veiled by remember { mutableStateOf(false) }
     var wakeCount by remember { mutableIntStateOf(0) }
+    var touching by remember { mutableStateOf(false) }
     val veilAllowed = veilEnabled && !model.isPaused
     val delayMs = veilDelayMs(model.phase, dimAfterSeconds)
 
-    LaunchedEffect(wakeCount, veilAllowed, delayMs) {
+    LaunchedEffect(wakeCount, veilAllowed, delayMs, touching) {
         if (!veilAllowed) {
             veiled = false
             return@LaunchedEffect
         }
-        // A stage change under the veil keeps it down; only a touch lifts it.
-        if (veiled) return@LaunchedEffect
+        // A stage change under the veil keeps it down; only a touch lifts it. A finger on the lit
+        // screen (a hold on Skip or End) stops the countdown until it lifts.
+        if (veiled || touching) return@LaunchedEffect
         delay(delayMs)
         veiled = true
     }
@@ -140,7 +146,7 @@ fun SessionScreen(
     val wakeLabel = stringResource(R.string.session_cd_show_controls)
     val countHint = stringResource(R.string.session_count_hint)
 
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).onTouchChange { touching = it }) {
         Box(
             modifier =
             Modifier
@@ -235,6 +241,21 @@ fun SessionScreen(
                 color = contentColor,
                 modifier = Modifier.fillMaxWidth(READOUT_WIDTH_FRACTION),
             )
+        }
+    }
+}
+
+/** Reports whether any finger is on this layout or its children, without consuming anything. */
+private fun Modifier.onTouchChange(onChange: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        onChange(true)
+        try {
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+            } while (event.changes.any { it.pressed })
+        } finally {
+            onChange(false)
         }
     }
 }

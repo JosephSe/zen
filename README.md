@@ -25,7 +25,7 @@ Everything works offline. The app has no `INTERNET` permission.
 ### Home & Settings
 - **Home hub:** a card for each practice. A banner leads back to a sequence or a Liminal night that is still running. Only one practice can run at a time.
 - **Appearance:** Calm Dark, Night Amber, System or Dynamic theme. *Auto Night Amber* switches to 590 nm red-amber on `#000000` from 21:00 to 07:00.
-- **Session screen:** optional *Keep Screen On*, and a *Zero-Photon Veil* that fades the session screen to true OLED black after a delay you choose.
+- **Session screen:** optional *Keep Screen On*, and a *Zero-Photon Veil* that fades the session screen to true OLED black after a delay you choose. It never falls while a finger is on the screen, such as during a hold on *Skip* or *End*.
 - **Audio & Haptics:** bell volume from 1 % to 100 % (perceptual), Alarm or Media output, a warning when that stream is muted, and *Vibrate with Bell*.
 - **Background reliability:** one panel checks exact alarms, unrestricted battery use and the session notification, each with a *Fix* button. Optionally, a gentle notification when a sit completes.
 
