@@ -440,6 +440,7 @@
 
 ### 49. TalkBack & control defects in `SettingsSwitchRow`, volume slider, and `DurationPicker`
 - **Impact / Area:** Medium — Accessibility (`:app`, `:core:designsystem`)
+- **Status:** ✅ Done in `f27b62d`
 - **Files:**
   - `app/src/main/kotlin/dev/zen/app/ui/settings/SettingsScreen.kt:476-515`
   - `core/designsystem/src/main/kotlin/dev/zen/core/designsystem/component/DurationPicker.kt:73-96`
