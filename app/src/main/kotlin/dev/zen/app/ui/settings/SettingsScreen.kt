@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -61,6 +62,7 @@ fun SettingsRouteScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenWatchSetup: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -92,6 +94,7 @@ fun SettingsRouteScreen(
         onDimAfterSecondsChanged = viewModel::onDimAfterSecondsChanged,
         onShowCompletionNotificationChanged = viewModel::onShowCompletionNotificationChanged,
         modifier = modifier,
+        onOpenWatchSetup = onOpenWatchSetup,
     )
 }
 
@@ -112,6 +115,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onBellVolumePreview: () -> Unit = {},
     onFixReliability: (ReliabilityFix) -> Unit = {},
+    onOpenWatchSetup: () -> Unit = {},
 ) {
     val settings = uiState.settings
 
@@ -360,6 +364,22 @@ fun SettingsScreen(
 
             item(key = "divider_notifications") {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+
+            // The watch serves both practices but is set up in tonight's plan; say so where everyone looks.
+            item(key = "section_watch") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader(text = stringResource(R.string.settings_section_watch))
+                    Text(
+                        text = stringResource(R.string.settings_watch_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = onOpenWatchSetup,
+                        modifier = Modifier.zenMinTouchTarget().testTag("settings_watch_setup"),
+                    ) { Text(stringResource(R.string.settings_watch_setup)) }
+                }
             }
 
             item(key = "section_notifications") {

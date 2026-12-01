@@ -2,6 +2,8 @@
 <resources>
     <string name="liminal_feature_title">Liminal Lab</string>
     <string name="liminal_feature_subtitle">Whisper-level Ghost Chimes for late-REM lucidity</string>
+    <string name="insights_feature_title">Insights</string>
+    <string name="insights_feature_subtitle">How evening sits and the nights after them compare</string>
 
     <string name="cd_back">Back</string>
 

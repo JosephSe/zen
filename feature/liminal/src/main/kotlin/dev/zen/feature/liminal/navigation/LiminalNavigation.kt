@@ -41,6 +41,11 @@ data object NightHistoryRoute
 @Serializable
 data object LiminalInsightsRoute
 
+/** Tonight's plan, where the optional Pixel Watch is set up. */
+fun NavController.navigateToNightSetup() {
+    navigate(NightSetupRoute) { launchSingleTop = true }
+}
+
 /** Opens (or returns to) the night screen without stacking duplicates. */
 fun NavController.navigateToNight() {
     navigate(NightRoute) { launchSingleTop = true }

@@ -67,6 +67,8 @@ class SettingsAccessibilityTest {
         dataStoreScope.cancel()
     }
 
+    private var watchSetupOpened = 0
+
     private fun openSettings(): SettingsRepositoryImpl {
         val dataStore = PreferenceDataStoreFactory.create(scope = dataStoreScope, produceFile = { tempFolder.newFile("a11y.preferences_pb") })
         val settingsRepository = SettingsRepositoryImpl(dataStore)
@@ -77,6 +79,7 @@ class SettingsAccessibilityTest {
                     featureEntries = emptySet(),
                     homeViewModelProvider = { remember { HomeViewModel(FakeActivePracticeCoordinator()) } },
                     settingsViewModelProvider = { remember { SettingsViewModel(settingsRepository, FakeBellPlayer(), FakeReliabilityChecker()) } },
+                    onOpenWatchSetup = { watchSetupOpened++ },
                 )
             }
         }
@@ -129,5 +132,15 @@ class SettingsAccessibilityTest {
         composeTestRule.onNodeWithTag("keep_screen_on_switch").assert(hasText("night", substring = true))
         composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings_audio_scope"))
         composeTestRule.onNodeWithTag("settings_audio_scope").assert(hasText("Sequences", substring = true))
+    }
+
+    // The watch setup sat at the bottom of Liminal's night plan, out of sight of anyone who only sits.
+    @Test
+    fun settingsPointToTheWatchSetup() = runTest {
+        openSettings()
+        composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings_watch_setup"))
+        composeTestRule.onNodeWithText("mala bead", substring = true).assertExists()
+        composeTestRule.onNodeWithTag("settings_watch_setup").performClick()
+        assertThat(watchSetupOpened).isEqualTo(1)
     }
 }

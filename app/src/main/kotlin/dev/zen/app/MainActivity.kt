@@ -27,6 +27,7 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.liminal.navigation.liminalGraph
 import dev.zen.feature.liminal.navigation.navigateToInsights
 import dev.zen.feature.liminal.navigation.navigateToNight
+import dev.zen.feature.liminal.navigation.navigateToNightSetup
 import dev.zen.feature.liminal.session.EXTRA_OPEN_NIGHT
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
@@ -109,6 +110,7 @@ class MainActivity : ComponentActivity() {
                 ZenNavHost(
                     navController = navController,
                     featureEntries = featureEntries,
+                    onOpenWatchSetup = { navController.navigateToNightSetup() },
                     onReturnToActiveSession = { practice ->
                         when (practice) {
                             ActivePracticeType.SEQUENCE -> openSessionRequests.trySend(Unit)

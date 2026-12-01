@@ -39,6 +39,9 @@
     <string name="settings_vibrate_with_bell_title">Vibrate with Bell</string>
     <string name="settings_vibrate_with_bell_subtitle">Pair bell strikes with a gentle tactile pulse</string>
 
+    <string name="settings_section_watch">Pixel Watch (optional)</string>
+    <string name="settings_watch_body">With Zen on a Pixel Watch, a tap on the watch counts a mala bead during a sit and bookmarks during a night, and the watch can gate and tap Ghost Chimes. Its night options are in Liminal\'s night plan.</string>
+    <string name="settings_watch_setup">Set up the watch for tonight</string>
     <string name="settings_section_notifications">Notifications</string>
     <string name="settings_section_reliability">Background Reliability</string>
     <string name="settings_reliability_all_good">Bells will ring on time with the screen off.</string>

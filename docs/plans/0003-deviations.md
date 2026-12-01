@@ -496,3 +496,7 @@ Settings did not say that *Keep Screen On* and the *Zero-Photon Veil* are for si
 ## Fix — The Sequence List Did Not Lead Back to a Running Sit (#51, part 2)
 
 Only Home had a banner back to a running practice, so from the sequence list, where a sit is started, a second *Start* was simply refused. The list now shows *A sit is running — return to it* above the cards while `SessionController` holds an unfinished sit, and a tap opens the session screen. A running night is not offered here: the Sequences feature has no route into Liminal, and Home's banner already leads back to it.
+
+## Fix — Insights and the Watch Were Hard to Find (#51, part 3)
+
+Insights, which compares sits with nights, was reachable only from a button inside Liminal, and the watch's setup only from the bottom of Liminal's night plan, out of sight of anyone who only sits, although a wrist tap also counts mala beads. Insights now has its own Home card (`LiminalInsightsFeatureEntry`, after Liminal), and Settings has a *Pixel Watch (optional)* section that says what the watch does in each practice, with a button to tonight's plan (`navigateToNightSetup`). Kept as designed, after review item #51's question: the ▶ on a sequence card starts a *Daily* sit at once, while the editor's *Start* opens the depth sheet (plan 0003 §2.1); the card's tune button opens the same sheet.

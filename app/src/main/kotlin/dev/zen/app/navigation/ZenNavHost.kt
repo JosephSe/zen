@@ -20,6 +20,7 @@ fun ZenNavHost(
     featureEntries: Set<FeatureEntry>,
     modifier: Modifier = Modifier,
     onReturnToActiveSession: (ActivePracticeType) -> Unit = {},
+    onOpenWatchSetup: () -> Unit = {},
     registerFeatureGraphs: NavGraphBuilder.(NavHostController) -> Unit = {},
     homeViewModelProvider: @Composable () -> HomeViewModel = { hiltViewModel() },
     settingsViewModelProvider: @Composable () -> SettingsViewModel = { hiltViewModel() },
@@ -51,6 +52,7 @@ fun ZenNavHost(
                 onBack = {
                     navController.popBackStack()
                 },
+                onOpenWatchSetup = onOpenWatchSetup,
             )
         }
 

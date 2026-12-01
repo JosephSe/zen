@@ -13,6 +13,7 @@ import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.core.wrist.WristCueDeclineHandler
 import dev.zen.core.wrist.WristTapHandler
 import dev.zen.feature.liminal.LiminalFeatureEntry
+import dev.zen.feature.liminal.LiminalInsightsFeatureEntry
 import dev.zen.feature.liminal.data.AcousticProfileRepository
 import dev.zen.feature.liminal.data.AcousticProfileRepositoryImpl
 import dev.zen.feature.liminal.data.AndroidMicPermission
@@ -51,6 +52,10 @@ abstract class LiminalModule {
     @Binds
     @IntoSet
     abstract fun bindFeatureEntry(entry: LiminalFeatureEntry): FeatureEntry
+
+    @Binds
+    @IntoSet
+    abstract fun bindInsightsFeatureEntry(entry: LiminalInsightsFeatureEntry): FeatureEntry
 
     @Binds
     abstract fun bindAcousticProfileRepository(impl: AcousticProfileRepositoryImpl): AcousticProfileRepository
