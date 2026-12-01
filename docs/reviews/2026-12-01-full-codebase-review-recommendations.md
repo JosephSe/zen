@@ -397,6 +397,7 @@
 
 ### 44. Window effects clobber across screen transitions & don't re-hide system bars on `ON_RESUME`
 - **Impact / Area:** Medium — Dark-Room Window Hygiene (`:core:designsystem`)
+- **Status:** ✅ Done in `e4764d4`
 - **Files:**
   - `core/designsystem/src/main/kotlin/dev/zen/core/designsystem/component/WindowEffects.kt:21-52`
   - `core/designsystem/src/main/kotlin/dev/zen/core/designsystem/component/ZeroPhotonVeil.kt:84-113`
