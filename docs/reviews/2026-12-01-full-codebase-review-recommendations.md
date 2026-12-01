@@ -30,6 +30,7 @@
 
 ### 2. `SessionService.ringOut()` and `LiminalService.finish()` kill newly started practices' foreground service + cold `ACTION_END` failure
 - **Impact / Area:** Critical — Foreground Service Lifecycle (`:feature:sequences`, `:feature:liminal`)
+- **Status:** ✅ Done in `ac679e6`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/session/SessionService.kt:80-105`
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/session/LiminalService.kt:50-102`
@@ -489,7 +490,7 @@
 
 ### 60. Targeted regression & integration test blind spots
 - **Impact / Area:** Low — Verification Coverage (All Modules)
-- **Status:** 🟡 Sub-items 1–3 done in `44ec479`
+- **Status:** 🟡 Sub-items 1–3 done in `44ec479`; 4 in `ac679e6`
 - **Files:**
   - `core/designsystem/src/test/kotlin/...`
   - `feature/sequences/src/test/kotlin/dev/zen/feature/sequences/ui/summary/SummaryAndHistoryScreenTest.kt`
