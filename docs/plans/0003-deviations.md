@@ -440,3 +440,7 @@ On the morning summary a tag toggle saved the note and tags at once, while a typ
 ## Fix — Returning From Fitbit Did Not Re-Read Sleep
 
 The morning summary and Insights read Health Connect when the night or the permission changed, and `refreshHealth()` (on resume) re-set the permission flow. Coming back from Fitbit with the permission already granted set `GRANTED` on a `StateFlow` that held `GRANTED`, which emits nothing, so a night synced meanwhile stayed missing until the screen was reopened. Both view models now keep a `healthReads` counter in the read's trigger, and `refreshHealth()` bumps it when the permission is still granted (a changed permission triggers the read by itself, so it is not read twice).
+
+## Fix — Adopting a Sweet Spot Reported a Level It Did Not Save
+
+*Use −20 dB as the default* saved a cue boost clamped to −1..+6 dB above the profile's floor, so the default chime could end up well below the level the button and the confirmation (*now chimes at −20 dB*) named. `SweetSpots.adoptedLevel` gives the level actually saved (floor plus the clamped boost); the button offers it, and when it is capped says so and names the chime's own level, and the confirmation names it too.

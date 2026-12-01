@@ -95,4 +95,7 @@ object SweetSpots {
 
     /** The boost that makes the profile's default Ghost Chime play at [levelDb] (clamped and snapped). */
     fun boostFor(levelDb: Float, profile: AcousticProfile): Float = AcousticLevels.clampBoost(levelDb - profile.whisperFloorDb)
+
+    /** The level the profile's default Ghost Chime plays at once [levelDb] is adopted: the cue's, unless the boost range caps it. */
+    fun adoptedLevel(levelDb: Float, profile: AcousticProfile): Float = AcousticLevels.cueLevelDb(profile.whisperFloorDb, boostFor(levelDb, profile))
 }

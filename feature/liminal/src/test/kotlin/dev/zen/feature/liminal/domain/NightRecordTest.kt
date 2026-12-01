@@ -50,6 +50,16 @@ class NightRecordTest {
         assertThat(SweetSpots.boostFor(-40f, profile)).isEqualTo(AcousticLevels.MIN_BOOST_DB)
     }
 
+    // The confirmation reported the chime's level even when the boost was capped below it.
+    @Test
+    fun adoptedLevel_isWhatTheProfileWillActuallyChimeAt() {
+        val profile = AcousticProfile(id = 1L, name = "p", whisperFloorDb = -36f, cueBoostDb = 2f)
+        assertThat(SweetSpots.adoptedLevel(-32.5f, profile)).isEqualTo(-32.5f)
+        // +16 dB above the floor is capped at +6.
+        assertThat(SweetSpots.adoptedLevel(-20f, profile)).isEqualTo(-30f)
+        assertThat(SweetSpots.adoptedLevel(-40f, profile)).isEqualTo(-37f)
+    }
+
     @Test
     fun tags_roundTripInDeclarationOrderAndSkipUnknownNames() {
         assertThat(NightTag.format(setOf(NightTag.LUCID_DREAM, NightTag.VIBRATIONS))).isEqualTo("VIBRATIONS,LUCID_DREAM")

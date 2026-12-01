@@ -137,6 +137,7 @@
     <string name="summary_sweet_spot">%1$s Ghost Chime (%2$s vol) preceded your %3$s bookmark</string>
     <string name="summary_sweet_spot_none">No Ghost Chime rang in the 10 minutes before your bookmarks.</string>
     <string name="summary_adopt">Use %1$s as the default</string>
+    <string name="summary_adopt_capped">Use %1$s as the default (this profile\'s limit; the chime was %2$s)</string>
     <string name="summary_adopted">%1$s now chimes at %2$s</string>
     <string name="summary_events_heading">Timeline</string>
     <string name="summary_event_chime">Ghost Chime · window %1$d, pulse %2$d · %3$s (%4$s)</string>

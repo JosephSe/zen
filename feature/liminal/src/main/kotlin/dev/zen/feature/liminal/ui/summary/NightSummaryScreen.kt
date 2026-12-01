@@ -69,6 +69,7 @@ import dev.zen.feature.liminal.domain.NightTag
 import dev.zen.feature.liminal.domain.SleepStage
 import dev.zen.feature.liminal.domain.SleepStageInterval
 import dev.zen.feature.liminal.domain.SweetSpot
+import dev.zen.feature.liminal.domain.SweetSpots
 import dev.zen.feature.liminal.ui.formatDb
 import dev.zen.feature.liminal.ui.formatPercent
 import dev.zen.feature.liminal.ui.insights.HealthDenied
@@ -370,12 +371,15 @@ private fun SweetSpotSection(state: NightSummaryUiState, clock: (Long) -> String
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 val profile = state.profile
+                // A boost stops at −1..+6 dB over the floor: offer and confirm the level that is actually saved.
+                val adopted = profile?.let { SweetSpots.adoptedLevel(level, it) }
+                val capped = adopted != null && adopted != level
                 when {
-                    profile == null -> Unit
+                    profile == null || adopted == null -> Unit
 
                     spot.cue.atWall in state.adoptedCues ->
                         Text(
-                            text = stringResource(R.string.summary_adopted, profile.name, formatDb(level)),
+                            text = stringResource(R.string.summary_adopted, profile.name, formatDb(adopted)),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.testTag("summary_adopted_$i"),
@@ -383,7 +387,13 @@ private fun SweetSpotSection(state: NightSummaryUiState, clock: (Long) -> String
 
                     else ->
                         OutlinedButton(onClick = { onAdopt(spot) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_adopt_$i")) {
-                            Text(stringResource(R.string.summary_adopt, formatDb(level)))
+                            Text(
+                                if (capped) {
+                                    stringResource(R.string.summary_adopt_capped, formatDb(adopted), formatDb(level))
+                                } else {
+                                    stringResource(R.string.summary_adopt, formatDb(adopted))
+                                },
+                            )
                         }
                 }
             }

@@ -421,6 +421,23 @@ class NightScreensTest {
     }
 
     @Test
+    fun summary_aSweetSpotAboveTheBoostLimit_offersAndConfirmsTheCappedLevel() {
+        val night = record(id = 2L, events = listOf(chime(300, -20f), bookmark(304)))
+        var state by mutableStateOf(NightSummaryUiState(loading = false, record = night, sweetSpots = SweetSpots.find(night.events), profile = profile))
+        composeTestRule.setContent {
+            ZenTheme {
+                NightSummaryScreen(state = state, onDone = {}, onAdopt = {}, onTagToggled = {}, onNoteChange = {})
+            }
+        }
+        // The floor is −36 dB and a boost stops at +6 dB, so −20 dB cannot be the default.
+        composeTestRule.onNodeWithTag("summary_adopt_0").performScrollTo().assertTextContains("−30 dB", substring = true)
+        composeTestRule.onNodeWithTag("summary_adopt_0").assertTextContains("−20 dB", substring = true)
+
+        state = state.copy(adoptedCues = setOf(night.events.first().atWall))
+        composeTestRule.onNodeWithTag("summary_adopted_0").performScrollTo().assertTextContains("−30 dB", substring = true)
+    }
+
+    @Test
     fun summary_saysSoWhenNoChimePrecededABookmark() {
         val night = record(events = listOf(chime(300), bookmark(330)))
         composeTestRule.setContent {
