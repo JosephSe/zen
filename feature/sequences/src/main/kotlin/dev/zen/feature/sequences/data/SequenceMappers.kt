@@ -1,17 +1,22 @@
 package dev.zen.feature.sequences.data
 
 import dev.zen.core.database.entity.BellColumns
+import dev.zen.core.database.entity.PranicWaveColumns
 import dev.zen.core.database.entity.SequenceEntity
 import dev.zen.core.database.entity.SequenceWithStages
 import dev.zen.core.database.entity.StageEntity
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.MeditationSequence
+import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.Stage
 import dev.zen.feature.sequences.domain.StageId
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.domain.WaveModality
+import dev.zen.feature.sequences.domain.sanitized
+import dev.zen.feature.sequences.domain.waveConfig
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 
@@ -19,17 +24,52 @@ internal fun BellColumns.toDomain(): Bell = Bell(soundId = sound, strikes = stri
 
 internal fun Bell.toColumns(): BellColumns = BellColumns(sound = soundId, strikes = strikes, vibrate = vibrate, earsSealed = earsSealed)
 
+/** `null` when the wave is off; an unknown modality falls back to the default tone. */
+internal fun PranicWaveColumns.toDomain(): PranicWaveConfig? = if (!enabled) {
+    null
+} else {
+    PranicWaveConfig(
+        inhaleMs = inhaleMs,
+        crownHoldMs = crownHoldMs,
+        exhaleMs = exhaleMs,
+        rootHoldMs = rootHoldMs,
+        lengtheningPctPerSixCycles = lengtheningPct,
+        maxScaleFactor = maxScale,
+        modality = runCatching { WaveModality.valueOf(modality) }.getOrDefault(WaveModality.HARMONIC_AUDIO),
+    ).sanitized()
+}
+
+internal fun PranicWaveConfig?.toColumns(autoCountFromWave: Boolean): PranicWaveColumns = if (this == null) {
+    PranicWaveColumns()
+} else {
+    PranicWaveColumns(
+        enabled = true,
+        inhaleMs = inhaleMs,
+        crownHoldMs = crownHoldMs,
+        exhaleMs = exhaleMs,
+        rootHoldMs = rootHoldMs,
+        lengtheningPct = lengtheningPctPerSixCycles,
+        maxScale = maxScaleFactor,
+        modality = modality.name,
+        autoCountFromWave = autoCountFromWave,
+    )
+}
+
 internal fun StageEntity.toDomain(): Stage {
     val spec =
         when (runCatching { StageKind.valueOf(specType) }.getOrNull()) {
-            StageKind.TIMED -> StageSpec.Timed(durationSeconds.seconds)
+            StageKind.TIMED -> StageSpec.Timed(durationSeconds.seconds, wave = wave.toDomain())
 
-            StageKind.COUNT ->
+            StageKind.COUNT -> {
+                val waveConfig = wave.toDomain()
                 StageSpec.Count(
                     targetCount = targetCount,
                     milestoneEvery = milestoneEvery,
                     minIntervalMs = minIntervalMs,
+                    wave = waveConfig,
+                    autoCountFromWave = waveConfig != null && wave.autoCountFromWave,
                 )
+            }
 
             StageKind.OPEN_HORIZON ->
                 StageSpec.OpenHorizon(
@@ -52,6 +92,7 @@ internal fun Stage.toEntity(sequenceId: Long, position: Int): StageEntity {
             name = name,
             specType = spec.kind.name,
             bell = endBell.toColumns(),
+            wave = spec.waveConfig.toColumns(autoCountFromWave = (spec as? StageSpec.Count)?.autoCountFromWave ?: false),
         )
     return when (val s = spec) {
         is StageSpec.Timed -> base.copy(durationSeconds = s.duration.inWholeSeconds.toInt())

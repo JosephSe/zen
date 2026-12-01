@@ -21,7 +21,7 @@ import dev.zen.core.database.entity.StageEntity
         LiminalSessionEntity::class,
         LiminalEventEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class ZenDatabase : RoomDatabase() {

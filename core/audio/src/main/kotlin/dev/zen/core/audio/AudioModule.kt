@@ -18,5 +18,11 @@ abstract class AudioModule {
     abstract fun bindHapticCuePlayer(impl: HapticCuePlayerImpl): HapticCuePlayer
 
     @Binds
+    abstract fun bindPranicWavePlayer(impl: PranicWavePlayerImpl): PranicWavePlayer
+
+    @Binds
+    abstract fun bindWaveSinkFactory(impl: AudioTrackWaveSinkFactory): WaveSinkFactory
+
+    @Binds
     abstract fun bindStreamVolumes(impl: AndroidStreamVolumes): StreamVolumes
 }

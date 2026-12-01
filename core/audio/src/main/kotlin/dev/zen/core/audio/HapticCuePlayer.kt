@@ -26,6 +26,9 @@ interface HapticCuePlayer {
     /** 2 s Jyoti-safe swell for transitions felt with ears sealed. */
     fun jyotiSwell()
 
+    /** Pranic Wave haptic sync: a gentle swell rising over an inhale ([rising]) or ebbing over an exhale. */
+    fun breathWave(durationMs: Long, rising: Boolean)
+
     fun cancel()
 }
 
@@ -81,6 +84,10 @@ constructor(
     override fun bellPulse() = vibrate(HapticPatterns.bellPulse.toEffect())
 
     override fun jyotiSwell() = vibrate(HapticPatterns.jyotiSwell.toEffect())
+
+    override fun breathWave(durationMs: Long, rising: Boolean) {
+        if (durationMs > 0L) vibrate(HapticPatterns.breathWave(durationMs, rising).toEffect())
+    }
 
     override fun cancel() = vibrator.cancel()
 

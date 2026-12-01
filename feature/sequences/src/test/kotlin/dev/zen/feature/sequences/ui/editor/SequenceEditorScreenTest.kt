@@ -3,23 +3,34 @@ package dev.zen.feature.sequences.ui.editor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.Stage
 import dev.zen.feature.sequences.domain.StageId
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.domain.WaveModality
 import dev.zen.feature.sequences.domain.convertTo
+import dev.zen.feature.sequences.domain.waveConfig
+import dev.zen.feature.sequences.domain.withWave
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +67,15 @@ class SequenceEditorScreenTest {
         override fun setStageKind(uiKey: String, kind: StageKind) = updateStage(uiKey) { it.copy(spec = it.spec.convertTo(kind)) }
 
         override fun setStageBell(uiKey: String, bell: Bell) = Unit
+
+        override fun setStageWaveEnabled(uiKey: String, enabled: Boolean) = updateStage(uiKey) { it.copy(spec = it.spec.withWave(if (enabled) PranicWaveConfig() else null)) }
+
+        override fun setStageWave(uiKey: String, wave: PranicWaveConfig) = updateStage(uiKey) { it.copy(spec = it.spec.withWave(wave)) }
+
+        override fun setAutoCountFromWave(uiKey: String, enabled: Boolean) = updateStage(uiKey) { stage ->
+            val spec = stage.spec
+            if (spec is StageSpec.Count) stage.copy(spec = spec.copy(autoCountFromWave = enabled)) else stage
+        }
 
         override fun setPrepDuration(duration: Duration) = Unit
 
@@ -155,5 +175,95 @@ class SequenceEditorScreenTest {
 
         composeTestRule.onNodeWithTag("bell_chip_0").performClick()
         composeTestRule.onNodeWithTag("muted_output_warning").assertIsDisplayed()
+    }
+
+    // ---- Pranic Wave (K1) ------------------------------------------------------------------
+
+    private fun openSpecSheet(actions: FakeActions) {
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+        composeTestRule.onNodeWithTag("spec_chip_0").performClick()
+    }
+
+    @Test
+    fun waveSwitch_revealsLabelledSliders() {
+        val actions = FakeActions(singleStageState())
+        openSpecSheet(actions)
+
+        composeTestRule.onNodeWithTag("wave_switch").performScrollTo().assertIsOff()
+        composeTestRule.onNodeWithTag("wave_inhale").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("wave_switch").performClick()
+        assertThat(actions.state.stages.single().stage.spec.waveConfig).isEqualTo(PranicWaveConfig())
+        composeTestRule.onNodeWithTag("wave_switch").assertIsOn()
+
+        // TalkBack hears the phase and its value, not a bare fraction.
+        composeTestRule
+            .onNodeWithTag("wave_inhale")
+            .performScrollTo()
+            .assertContentDescriptionEquals("Inhale (rising)")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "10.0 s"))
+        composeTestRule
+            .onNodeWithTag("wave_crown_hold")
+            .performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2.0 s"))
+        composeTestRule
+            .onNodeWithTag("wave_slowing")
+            .performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2.0 %"))
+        composeTestRule
+            .onNodeWithTag("wave_max_scale")
+            .performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "1.30×"))
+    }
+
+    @Test
+    fun wavePresetAndModality_updateTheStage() {
+        val actions = FakeActions(singleStageState())
+        openSpecSheet(actions)
+        composeTestRule.onNodeWithTag("wave_switch").performScrollTo().performClick()
+
+        composeTestRule.onNodeWithTag("wave_preset_DEEP").performScrollTo().performClick()
+        val deep = actions.state.stages.single().stage.spec.waveConfig
+        assertThat(deep?.inhaleMs).isEqualTo(15_000L)
+        assertThat(deep?.rootHoldMs).isEqualTo(2_000L)
+
+        composeTestRule.onNodeWithTag("wave_modality_BOTH").performScrollTo().performClick()
+        assertThat(actions.state.stages.single().stage.spec.waveConfig?.modality).isEqualTo(WaveModality.BOTH)
+        assertThat(actions.state.stages.single().stage.spec.waveConfig?.inhaleMs).isEqualTo(15_000L)
+    }
+
+    @Test
+    fun autoCountSwitch_appearsOnlyOnCountStages() {
+        val actions = FakeActions(singleStageState())
+        openSpecSheet(actions)
+        composeTestRule.onNodeWithTag("wave_switch").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("wave_auto_count_switch").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("spec_kind_COUNT").performClick()
+        // The wave survives the kind change; counting from it starts off.
+        assertThat(actions.state.stages.single().stage.spec.waveConfig).isEqualTo(PranicWaveConfig())
+        composeTestRule.onNodeWithTag("wave_auto_count_switch").performScrollTo().assertIsOff().performClick()
+        assertThat((actions.state.stages.single().stage.spec as StageSpec.Count).autoCountFromWave).isTrue()
+        composeTestRule.onNodeWithTag("wave_auto_count_switch").assertIsOn()
+    }
+
+    @Test
+    fun openHorizonStage_hasNoWaveControls() {
+        val actions = FakeActions(singleStageState())
+        openSpecSheet(actions)
+        composeTestRule.onNodeWithTag("spec_kind_OPEN_HORIZON").performClick()
+        composeTestRule.onNodeWithTag("wave_editor").assertDoesNotExist()
+    }
+
+    @Test
+    fun specChip_marksAStageThatHasAWave() {
+        val waved = singleStageState().let { state -> state.copy(stages = state.stages.map { it.copy(stage = it.stage.copy(spec = it.stage.spec.withWave(PranicWaveConfig()))) }) }
+        val actions = FakeActions(waved)
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+        composeTestRule.onNodeWithTag("spec_chip_0").assertTextContains("5:00 · Wave")
     }
 }

@@ -14,9 +14,12 @@ import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.sequences.data.SequenceTemplates
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.domain.WaveModality
+import dev.zen.feature.sequences.domain.waveConfig
 import dev.zen.feature.sequences.testing.FakeSequenceRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -313,5 +316,88 @@ class SequenceEditorViewModelTest {
         settings.setAudioOutput(AudioOutput.MEDIA)
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.mutedOutput).isEqualTo(AudioOutput.MEDIA)
+    }
+
+    // ---- Pranic Wave (K1) ------------------------------------------------------------------
+
+    @Test
+    fun waveSwitch_addsDefaultWave_andRestoresEditedSettingsWhenTurnedBackOn() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val key = viewModel.uiState.value.stages.single().uiKey
+
+        viewModel.setStageWaveEnabled(key, true)
+        assertThat(viewModel.uiState.value.stages.single().stage.spec.waveConfig).isEqualTo(PranicWaveConfig())
+
+        viewModel.setStageWave(key, PranicWaveConfig(inhaleMs = 6_000L, modality = WaveModality.HAPTIC))
+        viewModel.setStageWaveEnabled(key, false)
+        assertThat(viewModel.uiState.value.stages.single().stage.spec.waveConfig).isNull()
+
+        viewModel.setStageWaveEnabled(key, true)
+        assertThat(viewModel.uiState.value.stages.single().stage.spec.waveConfig)
+            .isEqualTo(PranicWaveConfig(inhaleMs = 6_000L, modality = WaveModality.HAPTIC))
+    }
+
+    @Test
+    fun setStageWave_clampsIntoRange_andIsIgnoredWhileTheWaveIsOff() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val key = viewModel.uiState.value.stages.single().uiKey
+
+        viewModel.setStageWave(key, PranicWaveConfig(inhaleMs = 6_000L))
+        assertThat(viewModel.uiState.value.revision).isEqualTo(0L)
+        assertThat(viewModel.uiState.value.stages.single().stage.spec.waveConfig).isNull()
+
+        viewModel.setStageWaveEnabled(key, true)
+        viewModel.setStageWave(key, PranicWaveConfig(inhaleMs = 90_000L, maxScaleFactor = 3f, lengtheningPctPerSixCycles = 12f))
+        val wave = viewModel.uiState.value.stages.single().stage.spec.waveConfig
+        assertThat(wave?.inhaleMs).isEqualTo(30_000L)
+        assertThat(wave?.maxScaleFactor).isEqualTo(1.30f)
+        assertThat(wave?.lengtheningPctPerSixCycles).isEqualTo(5f)
+    }
+
+    @Test
+    fun autoCountFromWave_onlyAppliesToCountStagesWithAWave() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val key = viewModel.uiState.value.stages.single().uiKey
+
+        viewModel.setStageWaveEnabled(key, true)
+        viewModel.setAutoCountFromWave(key, true)
+        assertThat(viewModel.uiState.value.stages.single().stage.spec).isInstanceOf(StageSpec.Timed::class.java)
+
+        viewModel.setStageKind(key, StageKind.COUNT)
+        viewModel.setAutoCountFromWave(key, true)
+        val count = viewModel.uiState.value.stages.single().stage.spec as StageSpec.Count
+        assertThat(count.wave).isEqualTo(PranicWaveConfig())
+        assertThat(count.autoCountFromWave).isTrue()
+
+        // Switching the wave off also turns counting from it off.
+        viewModel.setStageWaveEnabled(key, false)
+        assertThat((viewModel.uiState.value.stages.single().stage.spec as StageSpec.Count).autoCountFromWave).isFalse()
+    }
+
+    @Test
+    fun openHorizonStage_ignoresWaveEdits() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val key = viewModel.uiState.value.stages.single().uiKey
+        viewModel.setStageKind(key, StageKind.OPEN_HORIZON)
+        val revision = viewModel.uiState.value.revision
+
+        viewModel.setStageWaveEnabled(key, true)
+        viewModel.setAutoCountFromWave(key, true)
+        assertThat(viewModel.uiState.value.revision).isEqualTo(revision)
+        assertThat(viewModel.uiState.value.stages.single().stage.spec.waveConfig).isNull()
+    }
+
+    @Test
+    fun waveEdits_areAutosaved() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val key = viewModel.uiState.value.stages.single().uiKey
+        viewModel.setStageKind(key, StageKind.COUNT)
+        viewModel.setStageWaveEnabled(key, true)
+        viewModel.setAutoCountFromWave(key, true)
+        advanceUntilIdle()
+
+        val saved = repository.saved.last().stages.single().spec as StageSpec.Count
+        assertThat(saved.wave).isEqualTo(PranicWaveConfig())
+        assertThat(saved.autoCountFromWave).isTrue()
     }
 }

@@ -8,10 +8,12 @@ import com.google.common.truth.Truth.assertThat
 import dev.zen.core.database.ZenDatabase
 import dev.zen.core.testing.FakeClock
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.Stage
 import dev.zen.feature.sequences.domain.StageId
 import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.domain.WaveModality
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -48,6 +50,33 @@ class SequenceRepositoryImplTest {
         assertThat(loaded).isEqualTo(saved)
         assertThat(saved.stages.map { it.id.isNew }).doesNotContain(true)
         assertThat(saved.createdAt.toEpochMilli()).isEqualTo(clock.currentTimeMillis())
+    }
+
+    @Test
+    fun save_roundTripsPranicWaveOnTimedAndCountStages() = runTest {
+        val wave = PranicWaveConfig(inhaleMs = 7_500L, crownHoldMs = 0L, lengtheningPctPerSixCycles = 3.5f, maxScaleFactor = 1.2f, modality = WaveModality.BOTH)
+        val template = SequenceTemplates.classicSit()
+        val sequence =
+            template.copy(
+                stages =
+                listOf(
+                    Stage(StageId.NEW, "Pranayama", StageSpec.Timed(5.minutes, wave = wave), Bell("bowl_soft")),
+                    Stage(StageId.NEW, "Kriya", StageSpec.Count(24, wave = wave.copy(modality = WaveModality.HAPTIC), autoCountFromWave = true), Bell("bowl_soft")),
+                    Stage(StageId.NEW, "Plain", StageSpec.Count(12, autoCountFromWave = true), Bell("bowl_soft")),
+                ),
+            )
+
+        val saved = repository.save(sequence)
+        val loaded = repository.getSequence(saved.id)
+
+        assertThat(loaded).isEqualTo(saved)
+        assertThat((loaded?.stages?.get(0)?.spec as StageSpec.Timed).wave).isEqualTo(wave)
+        val count = loaded.stages[1].spec as StageSpec.Count
+        assertThat(count.wave?.modality).isEqualTo(WaveModality.HAPTIC)
+        assertThat(count.autoCountFromWave).isTrue()
+        // Without a wave, autoCountFromWave is meaningless and is not kept.
+        assertThat((loaded.stages[2].spec as StageSpec.Count).autoCountFromWave).isFalse()
+        assertThat((loaded.stages[2].spec as StageSpec.Count).wave).isNull()
     }
 
     @Test

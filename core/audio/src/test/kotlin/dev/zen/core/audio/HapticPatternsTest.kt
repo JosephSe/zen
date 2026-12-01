@@ -36,4 +36,20 @@ class HapticPatternsTest {
         assertThat(HapticPatterns.bellPulse.totalMs).isEqualTo(250L)
         assertThat(HapticPatterns.holdRampFallback.amplitudes.toList()).isInStrictOrder()
     }
+
+    @Test
+    fun breathWave_swellsOverTheWholeGlideAndMirrorsOnExhale() {
+        val inhale = HapticPatterns.breathWave(10_250L, rising = true)
+        assertThat(inhale.totalMs).isEqualTo(10_250L)
+        assertThat(inhale.timingsMs.size).isEqualTo(103)
+        assertThat(inhale.timingsMs.last()).isEqualTo(50L)
+        assertThat(inhale.amplitudes.first()).isEqualTo(HapticPatterns.BREATH_MIN_AMPLITUDE)
+        assertThat(inhale.amplitudes.last()).isEqualTo(HapticPatterns.BREATH_MAX_AMPLITUDE)
+        assertThat(inhale.amplitudes.toList()).isInOrder()
+        assertThat(inhale.amplitudes.all { it in 1..255 }).isTrue()
+
+        val exhale = HapticPatterns.breathWave(10_250L, rising = false)
+        assertThat(exhale.amplitudes.toList()).isEqualTo(inhale.amplitudes.reversed())
+        assertThat(exhale.timingsMs.toList()).isEqualTo(inhale.timingsMs.toList())
+    }
 }

@@ -42,7 +42,11 @@ fun Bell.sanitized(): Bell = copy(
 )
 
 fun StageSpec.sanitized(): StageSpec = when (this) {
-    is StageSpec.Timed -> copy(duration = duration.coerceIn(SequenceRules.TIMED_MIN, SequenceRules.TIMED_MAX).wholeSeconds())
+    is StageSpec.Timed ->
+        copy(
+            duration = duration.coerceIn(SequenceRules.TIMED_MIN, SequenceRules.TIMED_MAX).wholeSeconds(),
+            wave = wave?.sanitized(),
+        )
 
     is StageSpec.Count -> {
         val target = targetCount.coerceIn(SequenceRules.COUNT_MIN, SequenceRules.COUNT_MAX)
@@ -50,6 +54,8 @@ fun StageSpec.sanitized(): StageSpec = when (this) {
             targetCount = target,
             milestoneEvery = milestoneEvery.coerceIn(0, target),
             minIntervalMs = minIntervalMs.coerceIn(SequenceRules.MIN_INTERVAL_MS_MIN, SequenceRules.MIN_INTERVAL_MS_MAX),
+            wave = wave?.sanitized(),
+            autoCountFromWave = autoCountFromWave && wave != null,
         )
     }
 
@@ -77,7 +83,8 @@ fun MeditationSequence.sanitized(): MeditationSequence {
 
 /**
  * Converts a stage spec when the user switches kind in the Spec sheet, carrying over the
- * duration where it has a sensible meaning.
+ * duration where it has a sensible meaning. A Pranic Wave moves between Timed and Count;
+ * `autoCountFromWave` always starts off again.
  */
 fun StageSpec.convertTo(kind: StageKind): StageSpec {
     if (kind == this.kind) return this
@@ -90,9 +97,10 @@ fun StageSpec.convertTo(kind: StageKind): StageSpec {
 
                     else -> SequenceRules.DEFAULT_STAGE_DURATION
                 },
+                wave = waveConfig,
             )
 
-        StageKind.COUNT -> StageSpec.Count(targetCount = SequenceRules.DEFAULT_COUNT_TARGET)
+        StageKind.COUNT -> StageSpec.Count(targetCount = SequenceRules.DEFAULT_COUNT_TARGET, wave = waveConfig)
 
         StageKind.OPEN_HORIZON ->
             StageSpec.OpenHorizon(

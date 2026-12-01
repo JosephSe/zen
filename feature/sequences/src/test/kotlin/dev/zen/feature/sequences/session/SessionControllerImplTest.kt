@@ -12,9 +12,11 @@ import dev.zen.core.testing.FakeActivePracticeCoordinator
 import dev.zen.core.testing.FakeBellPlayer
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeHapticCuePlayer
+import dev.zen.core.testing.FakePranicWavePlayer
 import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.MeditationSequence
+import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionOutcome
@@ -22,6 +24,7 @@ import dev.zen.feature.sequences.domain.Stage
 import dev.zen.feature.sequences.domain.StageId
 import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.TapFeedback
+import dev.zen.feature.sequences.domain.WaveModality
 import dev.zen.feature.sequences.testing.FakeSequenceRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -96,6 +99,7 @@ class SessionControllerImplTest {
     private val logDao = FakeLogDao()
     private val bellPlayer = FakeBellPlayer()
     private val haptics = FakeHapticCuePlayer()
+    private val wave = FakePranicWavePlayer()
     private val coordinator = FakeActivePracticeCoordinator()
     private var bootCount = 42
     private var serviceStarts = 0
@@ -126,6 +130,7 @@ class SessionControllerImplTest {
         alarms = alarms,
         bellPlayer = bellPlayer,
         haptics = haptics,
+        wavePlayer = wave,
         settingsRepository = FakeSettingsRepository(),
         coordinator = coordinator,
         serviceLauncher = {
@@ -380,5 +385,179 @@ class SessionControllerImplTest {
         controller.end()
         controller.dismissFinished()
         assertThat(controller.session.value).isNull()
+    }
+
+    // ---- Organic Pranic Wave (K1) -------------------------------------------------------------
+
+    /** 8 s cycles, no holds. */
+    private val pacer = PranicWaveConfig(inhaleMs = 4_000L, crownHoldMs = 0L, exhaleMs = 4_000L, rootHoldMs = 0L)
+
+    @Test
+    fun waveStage_startsThePlayerWithTheStage_andStopsItAtTheStageChange() = runTest {
+        val controller = controller(sequence(StageSpec.Timed(1.minutes, wave = pacer), StageSpec.Timed(1.minutes)))
+        controller.start(SequenceId(1L))
+
+        assertThat(wave.calls).containsExactly("start@0")
+        assertThat(wave.lastCue?.tone).isTrue()
+        assertThat(wave.lastCue?.haptics).isFalse()
+        assertThat(wave.lastCue?.timing?.inhaleMs).isEqualTo(4_000L)
+
+        clock.advanceByMillis(60_000L)
+        controller.onAlarm(token, 0)
+        assertThat(controller.session.value?.runtime?.cursor).isEqualTo(RuntimeCursor.InStage(1))
+        assertThat(wave.calls).containsExactly("start@0", "stop").inOrder()
+    }
+
+    @Test
+    fun noWave_neverTouchesThePlayer() = runTest {
+        val controller = controller(sequence(StageSpec.Timed(1.minutes), StageSpec.Count(3)))
+        controller.start(SequenceId(1L))
+        controller.pause()
+        controller.resume()
+        controller.skip()
+        controller.end()
+        assertThat(wave.calls).isEmpty()
+    }
+
+    @Test
+    fun consecutiveWaveStages_restartTheWaveFromZero() = runTest {
+        val controller = controller(sequence(StageSpec.Timed(1.minutes, wave = pacer), StageSpec.Count(5, wave = pacer.copy(modality = WaveModality.BOTH))))
+        controller.start(SequenceId(1L))
+        clock.advanceByMillis(60_000L)
+        controller.onAlarm(token, 0)
+
+        assertThat(wave.calls).containsExactly("start@0", "stop", "start@0").inOrder()
+        assertThat(wave.lastCue?.haptics).isTrue()
+    }
+
+    @Test
+    fun pause_haltsTheWaveBeforeTheSessionPauses_andResumeRestartsAtActiveStageTime() = runTest {
+        val controller = controller(sequence(StageSpec.Timed(1.minutes, wave = pacer)))
+        controller.start(SequenceId(1L))
+        var pausedAtHalt: Boolean? = null
+        wave.onCall = { call -> if (call == "pause") pausedAtHalt = controller.session.value?.runtime?.isPaused }
+
+        clock.advanceByMillis(5_000L)
+        controller.pause()
+        assertThat(wave.calls).containsExactly("start@0", "pause").inOrder()
+        // Halted immediately: the session had not even committed its pause yet.
+        assertThat(pausedAtHalt).isFalse()
+
+        clock.advanceByMillis(30_000L)
+        controller.resume()
+        assertThat(wave.calls).containsExactly("start@0", "pause", "start@5000").inOrder()
+    }
+
+    @Test
+    fun skip_stopsTheWaveImmediately() = runTest {
+        val controller = controller(sequence(StageSpec.Count(24, wave = pacer, autoCountFromWave = true), StageSpec.Timed(1.minutes)))
+        controller.start(SequenceId(1L))
+        var cursorAtStop: RuntimeCursor? = null
+        wave.onCall = { call -> if (call == "stop") cursorAtStop = controller.session.value?.runtime?.cursor }
+
+        clock.advanceByMillis(3_000L)
+        controller.skip()
+
+        assertThat(cursorAtStop).isEqualTo(RuntimeCursor.InStage(0))
+        assertThat(controller.session.value?.runtime?.cursor).isEqualTo(RuntimeCursor.InStage(1))
+        assertThat(wave.calls).containsExactly("start@0", "stop").inOrder()
+    }
+
+    @Test
+    fun end_stopsTheWaveImmediately_andOnce() = runTest {
+        val controller = controller(sequence(StageSpec.Timed(1.minutes, wave = pacer)))
+        controller.start(SequenceId(1L))
+        var finishedAtStop: Boolean? = null
+        wave.onCall = { call -> if (call == "stop") finishedAtStop = controller.session.value?.runtime?.isFinished }
+
+        clock.advanceByMillis(10_000L)
+        controller.end()
+
+        assertThat(finishedAtStop).isFalse()
+        assertThat(controller.session.value?.runtime?.isFinished).isTrue()
+        assertThat(wave.calls).containsExactly("start@0", "stop").inOrder()
+    }
+
+    @Test
+    fun pausedSkip_doesNotRestartAWaveOnTheNextStageUntilResume() = runTest {
+        val controller = controller(sequence(StageSpec.Timed(1.minutes, wave = pacer), StageSpec.Timed(1.minutes, wave = pacer)))
+        controller.start(SequenceId(1L))
+        controller.pause()
+        controller.skip()
+        assertThat(controller.session.value?.runtime?.isPaused).isTrue()
+        assertThat(wave.calls).containsExactly("start@0", "pause", "stop").inOrder()
+
+        clock.advanceByMillis(2_000L)
+        controller.resume()
+        assertThat(wave.calls.last()).isEqualTo("start@0")
+    }
+
+    @Test
+    fun autoCount_countsOneBeadPerCompletedCycle_withATick() = runTest {
+        val controller = controller(sequence(StageSpec.Count(3, milestoneEvery = 0, wave = pacer, autoCountFromWave = true)))
+        controller.start(SequenceId(1L))
+        assertThat(alarms.armed?.atElapsed).isEqualTo(1_008_000L)
+
+        clock.advanceByMillis(8_000L)
+        controller.onAlarm(token, alarms.armed?.seq ?: -1)
+        assertThat((controller.session.value?.runtime?.cursor as RuntimeCursor.InStage).currentCount).isEqualTo(1)
+        assertThat(haptics.calls).contains("bead")
+        assertThat(alarms.armed?.atElapsed).isEqualTo(1_016_000L)
+        // The wave keeps playing through its own beads.
+        assertThat(wave.calls).containsExactly("start@0")
+
+        // A manual tap still counts…
+        clock.advanceByMillis(4_000L)
+        assertThat(controller.recordCountTap()).isEqualTo(TapFeedback.Bead)
+
+        // …and the next completed cycle finishes the round with the final bell.
+        clock.advanceByMillis(4_000L)
+        controller.onAlarm(token, alarms.armed?.seq ?: -1)
+        runCurrent()
+        assertThat(controller.session.value?.runtime?.isFinished).isTrue()
+        assertThat(bellPlayer.played.last().first).isEqualTo(BellCue("gong_temple", strikes = 3))
+        assertThat(wave.calls).containsExactly("start@0", "stop").inOrder()
+        assertThat(logDao.logs.single().totalBreathsCounted).isEqualTo(3)
+    }
+
+    @Test
+    fun autoCount_withWaveHaptics_leavesTheActuatorToTheSwell() = runTest {
+        val controller = controller(sequence(StageSpec.Count(5, wave = pacer.copy(modality = WaveModality.HAPTIC), autoCountFromWave = true)))
+        controller.start(SequenceId(1L))
+        assertThat(wave.lastCue?.tone).isFalse()
+
+        clock.advanceByMillis(8_000L)
+        controller.onAlarm(token, alarms.armed?.seq ?: -1)
+        assertThat((controller.session.value?.runtime?.cursor as RuntimeCursor.InStage).currentCount).isEqualTo(1)
+        assertThat(haptics.calls).doesNotContain("bead")
+    }
+
+    @Test
+    fun autoCountOff_waveStillPlays_butOnlyTapsCount() = runTest {
+        val controller = controller(sequence(StageSpec.Count(5, wave = pacer)))
+        controller.start(SequenceId(1L))
+        assertThat(alarms.armed).isNull()
+        assertThat(wave.calls).containsExactly("start@0")
+    }
+
+    @Test
+    fun restore_resumesTheWaveAtTheActiveStageTime_andAutoCountCarriesOn() = runTest {
+        controller(sequence(StageSpec.Count(24, wave = pacer, autoCountFromWave = true))).start(SequenceId(1L))
+        val sessionToken = token
+        clock.advanceByMillis(8_000L)
+        val first = controller(sequence(StageSpec.Count(24, wave = pacer, autoCountFromWave = true)))
+        first.onAlarm(sessionToken, 0)
+        wave.calls.clear()
+
+        // Process death 3 s into the second cycle; the new process restores without advancing.
+        clock.advanceByMillis(3_000L)
+        val restored = controller(sequence(StageSpec.Count(24, wave = pacer, autoCountFromWave = true)))
+        restored.restoreIfNeeded()
+
+        val cursor = restored.session.value?.runtime?.cursor as RuntimeCursor.InStage
+        assertThat(cursor.currentCount).isEqualTo(1)
+        assertThat(cursor.waveCyclesCounted).isEqualTo(1)
+        assertThat(wave.calls).containsExactly("start@11000")
+        assertThat(alarms.armed).isEqualTo(FakeAlarms.Armed(sessionToken, 1, 1_016_000L))
     }
 }

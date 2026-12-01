@@ -38,7 +38,25 @@ object ZenMigrations {
             }
         }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2)
+    /** v3 adds the Organic Pranic Wave columns to `stages` (plan 0003 §1.2); existing stages keep the wave off. */
+    val MIGRATION_2_3: Migration =
+        object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "`wave_enabled` INTEGER NOT NULL DEFAULT 0",
+                    "`wave_inhale_ms` INTEGER NOT NULL DEFAULT 10000",
+                    "`wave_crown_hold_ms` INTEGER NOT NULL DEFAULT 2000",
+                    "`wave_exhale_ms` INTEGER NOT NULL DEFAULT 10000",
+                    "`wave_root_hold_ms` INTEGER NOT NULL DEFAULT 1000",
+                    "`wave_lengthening_pct` REAL NOT NULL DEFAULT 2.0",
+                    "`wave_max_scale` REAL NOT NULL DEFAULT 1.3",
+                    "`wave_modality` TEXT NOT NULL DEFAULT 'HARMONIC_AUDIO'",
+                    "`wave_auto_count` INTEGER NOT NULL DEFAULT 0",
+                ).forEach { column -> db.execSQL("ALTER TABLE `stages` ADD COLUMN $column") }
+            }
+        }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
     const val DEFAULT_PROFILE_NAME = "Next to Pillow (Quiet)"
     const val DEFAULT_TOTEM_SOUND_ID = "totem_theta_shimmer"

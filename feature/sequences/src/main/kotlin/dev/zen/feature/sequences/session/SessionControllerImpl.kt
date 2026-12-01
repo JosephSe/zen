@@ -3,6 +3,7 @@ package dev.zen.feature.sequences.session
 import android.util.Log
 import dev.zen.core.audio.BellPlayer
 import dev.zen.core.audio.HapticCuePlayer
+import dev.zen.core.audio.PranicWavePlayer
 import dev.zen.core.common.ActivePracticeCoordinator
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.ApplicationScope
@@ -24,6 +25,8 @@ import dev.zen.feature.sequences.domain.SessionRuntime
 import dev.zen.feature.sequences.domain.SessionTimeline
 import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.TapFeedback
+import dev.zen.feature.sequences.domain.WaveModality
+import dev.zen.feature.sequences.domain.toCue
 import dev.zen.feature.sequences.domain.toSessionPlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -50,6 +53,7 @@ constructor(
     private val alarms: SessionAlarms,
     private val bellPlayer: BellPlayer,
     private val haptics: HapticCuePlayer,
+    private val wavePlayer: PranicWavePlayer,
     private val settingsRepository: SettingsRepository,
     private val coordinator: ActivePracticeCoordinator,
     private val serviceLauncher: SessionServiceLauncher,
@@ -61,6 +65,12 @@ constructor(
     override val session: StateFlow<ActiveSession?> = _session.asStateFlow()
 
     @Volatile private var bellJob: Job? = null
+
+    /** Serializes Pranic Wave control. Separate from [mutex]; player calls return at once and are never awaited. */
+    private val waveMutex = Mutex()
+
+    /** The stage visit the wave belongs to; `running` is false while halted by a pause. Guarded by [waveMutex]. */
+    private var waveState: WaveState? = null
 
     override suspend fun start(sequenceId: SequenceId): StartResult {
         val sequence = repository.getSequence(sequenceId) ?: return StartResult.NOT_FOUND
@@ -77,36 +87,44 @@ constructor(
         if (!started) return StartResult.BUSY
         startService()
         ring(bell)
+        syncWave()
         return StartResult.STARTED
     }
 
     override suspend fun pause() {
         stopBell()
+        haltWave(forget = false)
         val changed = mutate { active -> SessionTimeline.pause(active.runtime, clock.elapsedRealtime()) }
         if (changed) haptics.milestoneTick()
+        syncWave()
     }
 
     override suspend fun resume() {
         val changed = mutate { active -> SessionTimeline.resume(active.runtime, clock.elapsedRealtime()) }
         if (changed) haptics.holdRamp()
+        syncWave()
     }
 
     override suspend fun skip() {
         stopBell()
+        haltWave(forget = true)
         var bell: Bell? = null
         mutate { active ->
             SessionTimeline.skip(active.runtime, clock.elapsedRealtime()).also { bell = it.bell }.runtime
         }
         ring(bell)
+        syncWave()
     }
 
     override suspend fun end() {
         stopBell()
+        haltWave(forget = true)
         var bell: Bell? = null
         mutate { active ->
             SessionTimeline.end(active.runtime, clock.elapsedRealtime()).also { bell = it.bell }.runtime
         }
         ring(bell)
+        syncWave()
     }
 
     override suspend fun recordCountTap(): TapFeedback? {
@@ -124,20 +142,25 @@ constructor(
             TapFeedback.StageComplete -> ring(bell)
             null -> Unit
         }
+        if (feedback == TapFeedback.StageComplete) syncWave()
         return feedback
     }
 
     override suspend fun onAlarm(token: String, sequenceNumber: Int) {
         if (_session.value == null) restoreIfNeeded()
         var bell: Bell? = null
+        var waveBead: TapFeedback? = null
+        var waveHaptics = false
         val handled =
             mutex.withLock {
                 val active = _session.value ?: return@withLock false
                 if (active.token != token || active.runtime.transitionSeq != sequenceNumber || active.runtime.isFinished) {
                     return@withLock false
                 }
+                waveHaptics = SessionTimeline.activeWave(active.runtime)?.modality?.let { it != WaveModality.HARMONIC_AUDIO } ?: false
                 val transition = SessionTimeline.advanceDueTransitions(active.runtime, clock.elapsedRealtime())
                 bell = transition.bell
+                waveBead = transition.feedback
                 // Commit even when nothing was due (an early delivery): this re-arms the alarm.
                 commit(token, transition.runtime)
                 true
@@ -145,6 +168,15 @@ constructor(
         if (!handled) return
         startService()
         ring(bell)
+        // A wave-counted bead is felt as a tick, unless the wave's own swell is on the actuator.
+        if (!waveHaptics) {
+            when (waveBead) {
+                TapFeedback.Bead -> haptics.beadTick()
+                TapFeedback.Milestone -> haptics.milestoneTick()
+                TapFeedback.StageComplete, null -> Unit
+            }
+        }
+        syncWave()
     }
 
     override suspend fun restoreIfNeeded() {
@@ -171,7 +203,10 @@ constructor(
                 commit(snapshot.token, runtime)
                 true
             }
-        if (restored) startService()
+        if (restored) {
+            startService()
+            syncWave()
+        }
     }
 
     override fun dismissFinished() {
@@ -271,6 +306,66 @@ constructor(
         bellJob?.cancel()
         bellPlayer.stop()
     }
+
+    /** Silences the wave at once (before Pause/Skip/End is even applied); [forget] drops it so a new stage starts fresh. */
+    private suspend fun haltWave(forget: Boolean) {
+        waveMutex.withLock {
+            val state = waveState ?: return@withLock
+            if (forget) {
+                wavePlayer.stop()
+                waveState = null
+            } else if (state.running) {
+                wavePlayer.pause()
+                waveState = state.copy(running = false)
+            }
+        }
+    }
+
+    /**
+     * Makes the Pranic Wave match the committed session: playing the current stage's wave from its
+     * active stage time, halted while paused, silent elsewhere. Runs after every transition,
+     * outside [mutex]; player calls only signal its own thread.
+     */
+    private suspend fun syncWave() {
+        waveMutex.withLock {
+            val active = _session.value
+            val runtime = active?.runtime
+            val wave = runtime?.let { SessionTimeline.activeWave(it) }
+            val cursor = runtime?.cursor as? RuntimeCursor.InStage
+            if (active == null || runtime == null || runtime.isFinished || wave == null || cursor == null) {
+                if (waveState != null) wavePlayer.stop()
+                waveState = null
+                return@withLock
+            }
+            val key = WaveKey(active.token, cursor.index)
+            val state = waveState
+            if (state != null && state.key != key) {
+                wavePlayer.stop()
+                waveState = null
+            }
+            if (runtime.isPaused) {
+                if (waveState?.running == true) wavePlayer.pause()
+                waveState = WaveState(key, running = false)
+                return@withLock
+            }
+            if (waveState?.running == true) return@withLock
+            val playback = settingsRepository.settings.first().toBellPlayback()
+            // Restart at the exact active stage time so the tone and autoCountFromWave never drift apart.
+            wavePlayer.start(wave.toCue(), playback, SessionTimeline.activeElapsedInCursor(runtime, clock.elapsedRealtime()))
+            waveState = WaveState(key, running = true)
+        }
+    }
+
+    /** One visit of one stage in one sit; stages never repeat within a sit. */
+    private data class WaveKey(
+        val token: String,
+        val stageIndex: Int,
+    )
+
+    private data class WaveState(
+        val key: WaveKey,
+        val running: Boolean,
+    )
 
     private companion object {
         const val TAG = "ZenSession"

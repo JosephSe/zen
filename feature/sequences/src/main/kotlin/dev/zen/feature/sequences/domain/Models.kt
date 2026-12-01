@@ -40,7 +40,11 @@ enum class StageKind {
 sealed interface StageSpec {
     val kind: StageKind
 
-    data class Timed(val duration: Duration) : StageSpec {
+    data class Timed(
+        val duration: Duration,
+        /** Optional Organic Pranic Wave pacer (plan 0003 §1.2). */
+        val wave: PranicWaveConfig? = null,
+    ) : StageSpec {
         override val kind: StageKind get() = StageKind.TIMED
     }
 
@@ -51,6 +55,10 @@ sealed interface StageSpec {
         val milestoneEvery: Int = 12,
         /** Refractory guard against double taps. */
         val minIntervalMs: Long = 3_000L,
+        /** Optional Organic Pranic Wave pacer (plan 0003 §1.2). */
+        val wave: PranicWaveConfig? = null,
+        /** With a [wave], one bead is counted automatically per completed wave cycle; taps still count. */
+        val autoCountFromWave: Boolean = false,
     ) : StageSpec {
         override val kind: StageKind get() = StageKind.COUNT
     }

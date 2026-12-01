@@ -1,5 +1,6 @@
 package dev.zen.feature.sequences.domain
 
+import dev.zen.core.common.PranicWaveMath
 import kotlin.time.Duration
 
 /** Immutable snapshot of what a session plays (plan §5.3). Embedded in the runtime so restore never needs Room. */
@@ -54,6 +55,8 @@ sealed interface RuntimeCursor {
         val currentCount: Int = 0,
         val lastCountTapElapsed: Long? = null,
         val horizonReached: Boolean = false,
+        /** Beads counted automatically from completed Pranic Wave cycles (`autoCountFromWave`). */
+        val waveCyclesCounted: Int = 0,
     ) : RuntimeCursor
 
     data object Finished : RuntimeCursor
@@ -86,6 +89,9 @@ enum class BoundaryKind {
     PREP_END,
     STAGE_END,
     HORIZON,
+
+    /** A Pranic Wave cycle completes on an `autoCountFromWave` Count stage: one bead. */
+    WAVE_CYCLE,
 }
 
 /** The next exact alarm. [bell] may be `null` (a silent prep end still needs a wake-up to re-anchor). */
@@ -98,6 +104,8 @@ data class ScheduledBoundary(
 data class Transition(
     val runtime: SessionRuntime,
     val bell: Bell?,
+    /** Latest bead feedback from wave-counted cycles, if any were due. */
+    val feedback: TapFeedback? = null,
 )
 
 enum class TapFeedback {
@@ -162,9 +170,22 @@ object SessionTimeline {
                             ScheduledBoundary(anchor + spec.minimumDuration.inWholeMilliseconds, spec.horizonBell, BoundaryKind.HORIZON)
                         }
 
-                    is StageSpec.Count -> null
+                    is StageSpec.Count ->
+                        if (spec.countsFromWave) {
+                            val cycleEnd = PranicWaveMath.cycleEndMs(spec.wave?.toTiming() ?: return null, cursor.waveCyclesCounted)
+                            val completes = cursor.currentCount + 1 >= spec.targetCount
+                            ScheduledBoundary(anchor + cycleEnd, if (completes) rt.plan.endBellFor(cursor.index) else null, BoundaryKind.WAVE_CYCLE)
+                        } else {
+                            null
+                        }
                 }
         }
+    }
+
+    /** The Pranic Wave of the current stage, if it has one (the wave plays in active stage time). */
+    fun activeWave(rt: SessionRuntime): PranicWaveConfig? {
+        val cursor = rt.cursor as? RuntimeCursor.InStage ?: return null
+        return rt.plan.stages[cursor.index].spec.waveConfig
     }
 
     /**
@@ -174,6 +195,7 @@ object SessionTimeline {
     fun advanceDueTransitions(rt: SessionRuntime, nowElapsed: Long): Transition {
         var current = rt
         var bell: Bell? = null
+        var feedback: TapFeedback? = null
         while (true) {
             val boundary = nextBoundary(current) ?: break
             if (nowElapsed < boundary.atElapsed) break
@@ -191,10 +213,16 @@ object SessionTimeline {
                         val cursor = current.cursor as RuntimeCursor.InStage
                         current.copy(cursor = cursor.copy(horizonReached = true)).bump()
                     }
+
+                    BoundaryKind.WAVE_CYCLE -> {
+                        val bead = current.countWaveCycle(boundary.atElapsed)
+                        feedback = bead.feedback
+                        bead.runtime
+                    }
                 }
             if (boundary.bell != null) bell = boundary.bell
         }
-        return Transition(current, bell)
+        return Transition(current, bell, feedback)
     }
 
     fun recordTap(rt: SessionRuntime, nowElapsed: Long): TapResult {
@@ -205,14 +233,7 @@ object SessionTimeline {
         val lastTap = cursor.lastCountTapElapsed
         if (lastTap != null && nowElapsed - lastTap < spec.minIntervalMs) return ignored
 
-        val count = cursor.currentCount + 1
-        val counted = rt.copy(totalBreathsCounted = rt.totalBreathsCounted + 1)
-        if (count < spec.targetCount) {
-            val feedback = if (spec.milestoneEvery > 0 && count % spec.milestoneEvery == 0) TapFeedback.Milestone else TapFeedback.Bead
-            return TapResult(counted.copy(cursor = cursor.copy(currentCount = count, lastCountTapElapsed = nowElapsed)), feedback, bell = null)
-        }
-        val next = counted.leaveStage(cursor.index, activeElapsedInCursor(rt, nowElapsed), skipped = false, atElapsed = nowElapsed, paused = false)
-        return TapResult(next, TapFeedback.StageComplete, rt.plan.endBellFor(cursor.index))
+        return rt.countBead(cursor, spec, nowElapsed, activeElapsedInCursor(rt, nowElapsed), fromWave = false)
     }
 
     fun pause(rt: SessionRuntime, nowElapsed: Long): SessionRuntime = if (rt.isPaused || rt.isFinished) rt else rt.copy(pausedAtElapsed = nowElapsed)
@@ -230,7 +251,13 @@ object SessionTimeline {
     fun skip(rt: SessionRuntime, nowElapsed: Long): Transition {
         if (rt.isFinished) return Transition(rt, null)
         val due = advanceDueTransitions(rt, nowElapsed)
-        if (due.runtime.transitionSeq != rt.transitionSeq) return due
+        if (due.runtime.transitionSeq != rt.transitionSeq && !due.runtime.isSameStageAs(rt)) return due
+        // Breaths the wave already finished are counted; the skip still leaves the stage.
+        return skipNow(due.runtime, nowElapsed)
+    }
+
+    private fun skipNow(rt: SessionRuntime, nowElapsed: Long): Transition {
+        if (rt.isFinished) return Transition(rt, null)
         return when (val cursor = rt.cursor) {
             RuntimeCursor.Preparing -> Transition(rt.enterStage(0, nowElapsed, paused = rt.isPaused).bump(), rt.plan.startBell)
 
@@ -277,6 +304,37 @@ object SessionTimeline {
     }
 
     private fun SessionRuntime.bump(): SessionRuntime = copy(transitionSeq = transitionSeq + 1)
+
+    /** True when [other] and this runtime sit in the same stage (only wave beads happened in between). */
+    private fun SessionRuntime.isSameStageAs(other: SessionRuntime): Boolean {
+        val mine = cursor as? RuntimeCursor.InStage ?: return false
+        val theirs = other.cursor as? RuntimeCursor.InStage ?: return false
+        return mine.index == theirs.index
+    }
+
+    /** One wave-counted bead at the exact cycle end [atElapsed]. */
+    private fun SessionRuntime.countWaveCycle(atElapsed: Long): TapResult {
+        val cursor = this.cursor as RuntimeCursor.InStage
+        val spec = plan.stages[cursor.index].spec as StageSpec.Count
+        val activeMs = atElapsed - cursorStartedElapsed - cursorPausedMs
+        return countBead(cursor.copy(waveCyclesCounted = cursor.waveCyclesCounted + 1), spec, atElapsed, activeMs, fromWave = true)
+    }
+
+    /**
+     * Counts one bead (a tap, or a completed wave cycle [fromWave]). A wave bead also sets the
+     * refractory anchor, so a habitual tap for the same breath is not counted twice.
+     */
+    private fun SessionRuntime.countBead(cursor: RuntimeCursor.InStage, spec: StageSpec.Count, atElapsed: Long, activeMs: Long, fromWave: Boolean): TapResult {
+        val count = cursor.currentCount + 1
+        val counted = copy(totalBreathsCounted = totalBreathsCounted + 1)
+        if (count < spec.targetCount) {
+            val feedback = if (spec.milestoneEvery > 0 && count % spec.milestoneEvery == 0) TapFeedback.Milestone else TapFeedback.Bead
+            val next = counted.copy(cursor = cursor.copy(currentCount = count, lastCountTapElapsed = atElapsed))
+            return TapResult(if (fromWave) next.bump() else next, feedback, bell = null)
+        }
+        val next = counted.leaveStage(cursor.index, activeMs, skipped = false, atElapsed = atElapsed, paused = false)
+        return TapResult(next, TapFeedback.StageComplete, plan.endBellFor(cursor.index))
+    }
 
     private fun SessionRuntime.enterStage(index: Int, atElapsed: Long, paused: Boolean): SessionRuntime {
         val spec = plan.stages[index].spec

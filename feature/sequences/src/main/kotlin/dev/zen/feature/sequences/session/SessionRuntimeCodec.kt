@@ -1,6 +1,7 @@
 package dev.zen.feature.sequences.session
 
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionOutcome
@@ -9,6 +10,7 @@ import dev.zen.feature.sequences.domain.SessionRuntime
 import dev.zen.feature.sequences.domain.Stage
 import dev.zen.feature.sequences.domain.StageId
 import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.domain.WaveModality
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.milliseconds
@@ -16,6 +18,7 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * Versioned JSON for `active_session.preferences_pb` (`ActiveSessionSnapshot.payloadJson`). The
  * plan is embedded so a restore after process death never depends on Room or later edits.
+ * Fields added later (the K1 Pranic Wave) have defaults, so older snapshots still decode.
  */
 object SessionRuntimeCodec {
     private val json =
@@ -62,6 +65,17 @@ object SessionRuntimeCodec {
     )
 
     @Serializable
+    private data class WaveDto(
+        val inhaleMs: Long,
+        val crownHoldMs: Long,
+        val exhaleMs: Long,
+        val rootHoldMs: Long,
+        val lengtheningPct: Float,
+        val maxScale: Float,
+        val modality: String,
+    )
+
+    @Serializable
     private data class StageDto(
         val id: Long,
         val name: String,
@@ -72,6 +86,8 @@ object SessionRuntimeCodec {
         val minIntervalMs: Long = 0L,
         val horizonBell: BellDto? = null,
         val endBell: BellDto,
+        val wave: WaveDto? = null,
+        val autoCountFromWave: Boolean = false,
     )
 
     @Serializable
@@ -93,6 +109,7 @@ object SessionRuntimeCodec {
         val currentCount: Int = 0,
         val lastCountTapElapsed: Long? = null,
         val horizonReached: Boolean = false,
+        val waveCyclesCounted: Int = 0,
         val startedWall: Long,
         val cursorStartedElapsed: Long,
         val pausedAtElapsed: Long? = null,
@@ -122,8 +139,28 @@ object SessionRuntimeCodec {
 
     private fun BellDto.toDomain() = Bell(sound, strikes, vibrate, earsSealed)
 
+    private fun PranicWaveConfig.toDto() = WaveDto(inhaleMs, crownHoldMs, exhaleMs, rootHoldMs, lengtheningPctPerSixCycles, maxScaleFactor, modality.name)
+
+    private fun WaveDto.toDomain() = PranicWaveConfig(
+        inhaleMs = inhaleMs,
+        crownHoldMs = crownHoldMs,
+        exhaleMs = exhaleMs,
+        rootHoldMs = rootHoldMs,
+        lengtheningPctPerSixCycles = lengtheningPct,
+        maxScaleFactor = maxScale,
+        modality = runCatching { WaveModality.valueOf(modality) }.getOrDefault(WaveModality.HARMONIC_AUDIO),
+    )
+
     private fun Stage.toDto(): StageDto = when (val spec = spec) {
-        is StageSpec.Timed -> StageDto(id.value, name, KIND_TIMED, durationMs = spec.duration.inWholeMilliseconds, endBell = endBell.toDto())
+        is StageSpec.Timed ->
+            StageDto(
+                id.value,
+                name,
+                KIND_TIMED,
+                durationMs = spec.duration.inWholeMilliseconds,
+                endBell = endBell.toDto(),
+                wave = spec.wave?.toDto(),
+            )
 
         is StageSpec.Count ->
             StageDto(
@@ -134,6 +171,8 @@ object SessionRuntimeCodec {
                 milestoneEvery = spec.milestoneEvery,
                 minIntervalMs = spec.minIntervalMs,
                 endBell = endBell.toDto(),
+                wave = spec.wave?.toDto(),
+                autoCountFromWave = spec.autoCountFromWave,
             )
 
         is StageSpec.OpenHorizon ->
@@ -150,8 +189,8 @@ object SessionRuntimeCodec {
     private fun StageDto.toDomain(): Stage {
         val spec =
             when (kind) {
-                KIND_TIMED -> StageSpec.Timed(durationMs.milliseconds)
-                KIND_COUNT -> StageSpec.Count(targetCount, milestoneEvery, minIntervalMs)
+                KIND_TIMED -> StageSpec.Timed(durationMs.milliseconds, wave?.toDomain())
+                KIND_COUNT -> StageSpec.Count(targetCount, milestoneEvery, minIntervalMs, wave?.toDomain(), autoCountFromWave)
                 KIND_OPEN -> StageSpec.OpenHorizon(durationMs.milliseconds, horizonBell?.toDomain())
                 else -> error("Unknown stage kind $kind")
             }
@@ -180,6 +219,7 @@ object SessionRuntimeCodec {
             currentCount = inStage?.currentCount ?: 0,
             lastCountTapElapsed = inStage?.lastCountTapElapsed,
             horizonReached = inStage?.horizonReached ?: false,
+            waveCyclesCounted = inStage?.waveCyclesCounted ?: 0,
             startedWall = startedWall,
             cursorStartedElapsed = cursorStartedElapsed,
             pausedAtElapsed = pausedAtElapsed,
@@ -212,7 +252,7 @@ object SessionRuntimeCodec {
 
                 CURSOR_IN_STAGE -> {
                     require(index in sessionPlan.stages.indices) { "Stage index out of range" }
-                    RuntimeCursor.InStage(index, currentCount, lastCountTapElapsed, horizonReached)
+                    RuntimeCursor.InStage(index, currentCount, lastCountTapElapsed, horizonReached, waveCyclesCounted)
                 }
 
                 else -> error("Unknown cursor $cursor")

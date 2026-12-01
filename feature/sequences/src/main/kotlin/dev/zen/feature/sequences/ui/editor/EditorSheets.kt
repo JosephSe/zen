@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +27,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,8 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.zen.core.audio.BellCatalog
 import dev.zen.core.common.AudioOutput
@@ -45,17 +50,28 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.PranicWaveConfig
+import dev.zen.feature.sequences.domain.PranicWaveRules
 import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.domain.WaveModality
+import dev.zen.feature.sequences.domain.WavePreset
 import dev.zen.feature.sequences.domain.formatClock
+import dev.zen.feature.sequences.domain.waveConfig
 import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 @Composable
-internal fun specChipLabel(spec: StageSpec): String = when (spec) {
-    is StageSpec.Timed -> formatClock(spec.duration)
-    is StageSpec.Count -> pluralStringResource(R.plurals.spec_count_chip, spec.targetCount, spec.targetCount)
-    is StageSpec.OpenHorizon -> stringResource(R.string.spec_open_chip, formatClock(spec.minimumDuration))
+internal fun specChipLabel(spec: StageSpec): String {
+    val base =
+        when (spec) {
+            is StageSpec.Timed -> formatClock(spec.duration)
+            is StageSpec.Count -> pluralStringResource(R.plurals.spec_count_chip, spec.targetCount, spec.targetCount)
+            is StageSpec.OpenHorizon -> stringResource(R.string.spec_open_chip, formatClock(spec.minimumDuration))
+        }
+    return if (spec.waveConfig != null) stringResource(R.string.spec_wave_chip, base) else base
 }
 
 @Composable
@@ -67,6 +83,9 @@ internal fun StageSpecSheet(
     spec: StageSpec,
     onKindChange: (StageKind) -> Unit,
     onSpecChange: (StageSpec) -> Unit,
+    onWaveEnabledChange: (Boolean) -> Unit,
+    onWaveChange: (PranicWaveConfig) -> Unit,
+    onAutoCountChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -119,6 +138,15 @@ internal fun StageSpecSheet(
                 is StageSpec.Count -> CountSpecEditor(spec = spec, onSpecChange = onSpecChange)
 
                 is StageSpec.OpenHorizon -> OpenHorizonSpecEditor(spec = spec, onSpecChange = onSpecChange)
+            }
+
+            if (spec !is StageSpec.OpenHorizon) {
+                PranicWaveEditor(
+                    spec = spec,
+                    onWaveEnabledChange = onWaveEnabledChange,
+                    onWaveChange = onWaveChange,
+                    onAutoCountChange = onAutoCountChange,
+                )
             }
 
             TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
@@ -221,6 +249,173 @@ private fun OpenHorizonSpecEditor(
         }
     }
 }
+
+/** Organic Pranic Wave controls (plan 0003 §1.2) for Timed and Count stages. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PranicWaveEditor(
+    spec: StageSpec,
+    onWaveEnabledChange: (Boolean) -> Unit,
+    onWaveChange: (PranicWaveConfig) -> Unit,
+    onAutoCountChange: (Boolean) -> Unit,
+) {
+    val wave = spec.waveConfig
+    Column(
+        modifier = Modifier.testTag("wave_editor"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        HorizontalDivider()
+        SwitchRow(
+            title = stringResource(R.string.spec_wave_title),
+            subtitle = stringResource(R.string.spec_wave_hint),
+            checked = wave != null,
+            onCheckedChange = onWaveEnabledChange,
+            modifier = Modifier.testTag("wave_switch"),
+        )
+        if (wave == null) return@Column
+
+        SectionLabel(stringResource(R.string.spec_wave_presets))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            WavePreset.entries.forEach { preset ->
+                FilterChip(
+                    selected = preset.matches(wave),
+                    onClick = { onWaveChange(preset.applyTo(wave)) },
+                    label = { Text(stringResource(preset.labelRes())) },
+                    modifier = Modifier.zenMinTouchTarget().testTag("wave_preset_${preset.name}"),
+                )
+            }
+        }
+
+        val breathRange = PranicWaveRules.BREATH_MS_MIN.toSeconds()..PranicWaveRules.BREATH_MS_MAX.toSeconds()
+        val holdRange = PranicWaveRules.HOLD_MS_MIN.toSeconds()..PranicWaveRules.HOLD_MS_MAX.toSeconds()
+        SecondsSlider(R.string.spec_wave_inhale, wave.inhaleMs, breathRange, "wave_inhale") { onWaveChange(wave.copy(inhaleMs = it)) }
+        SecondsSlider(R.string.spec_wave_crown_hold, wave.crownHoldMs, holdRange, "wave_crown_hold") { onWaveChange(wave.copy(crownHoldMs = it)) }
+        SecondsSlider(R.string.spec_wave_exhale, wave.exhaleMs, breathRange, "wave_exhale") { onWaveChange(wave.copy(exhaleMs = it)) }
+        SecondsSlider(R.string.spec_wave_root_hold, wave.rootHoldMs, holdRange, "wave_root_hold") { onWaveChange(wave.copy(rootHoldMs = it)) }
+        WaveSlider(
+            label = stringResource(R.string.spec_wave_slowing),
+            valueText = stringResource(R.string.spec_wave_slowing_value, String.format(Locale.ROOT, "%.1f", wave.lengtheningPctPerSixCycles)),
+            value = wave.lengtheningPctPerSixCycles,
+            range = PranicWaveRules.LENGTHENING_PCT_MIN..PranicWaveRules.LENGTHENING_PCT_MAX,
+            stepSize = PCT_STEP,
+            tag = "wave_slowing",
+            onValueChange = { onWaveChange(wave.copy(lengtheningPctPerSixCycles = it)) },
+        )
+        WaveSlider(
+            label = stringResource(R.string.spec_wave_max_scale),
+            valueText = stringResource(R.string.spec_wave_max_scale_value, String.format(Locale.ROOT, "%.2f", wave.maxScaleFactor)),
+            value = wave.maxScaleFactor,
+            range = PranicWaveRules.MAX_SCALE_MIN..PranicWaveRules.MAX_SCALE_MAX,
+            stepSize = SCALE_STEP,
+            tag = "wave_max_scale",
+            onValueChange = { onWaveChange(wave.copy(maxScaleFactor = it)) },
+        )
+
+        SectionLabel(stringResource(R.string.spec_wave_modality))
+        val modalities = WaveModality.entries
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            modalities.forEachIndexed { index, modality ->
+                SegmentedButton(
+                    selected = wave.modality == modality,
+                    onClick = { onWaveChange(wave.copy(modality = modality)) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = modalities.size),
+                    modifier = Modifier.testTag("wave_modality_${modality.name}"),
+                ) {
+                    Text(
+                        stringResource(
+                            when (modality) {
+                                WaveModality.HARMONIC_AUDIO -> R.string.wave_modality_tone
+                                WaveModality.HAPTIC -> R.string.wave_modality_haptic
+                                WaveModality.BOTH -> R.string.wave_modality_both
+                            },
+                        ),
+                        maxLines = 1,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+
+        if (spec is StageSpec.Count) {
+            SwitchRow(
+                title = stringResource(R.string.spec_wave_auto_count),
+                subtitle = stringResource(R.string.spec_wave_auto_count_hint),
+                checked = spec.autoCountFromWave,
+                onCheckedChange = onAutoCountChange,
+                modifier = Modifier.testTag("wave_auto_count_switch"),
+            )
+        }
+    }
+}
+
+/** A 0.5 s-step slider for one phase of the wave. */
+@Composable
+private fun SecondsSlider(
+    labelRes: Int,
+    valueMs: Long,
+    range: ClosedFloatingPointRange<Float>,
+    tag: String,
+    onValueChange: (Long) -> Unit,
+) {
+    WaveSlider(
+        label = stringResource(labelRes),
+        valueText = stringResource(R.string.spec_wave_seconds, String.format(Locale.ROOT, "%.1f", valueMs.toSeconds())),
+        value = valueMs.toSeconds(),
+        range = range,
+        stepSize = SECONDS_STEP,
+        tag = tag,
+        onValueChange = { onValueChange((it * 1_000f).roundToLong()) },
+    )
+}
+
+/** Labelled slider; TalkBack reads the label and the formatted value instead of a raw fraction. */
+@Composable
+private fun WaveSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    stepSize: Float,
+    tag: String,
+    onValueChange: (Float) -> Unit,
+) {
+    Column {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            SectionLabel(label)
+            Text(valueText, style = MaterialTheme.typography.labelLarge)
+        }
+        val steps = ((range.endInclusive - range.start) / stepSize).roundToInt() - 1
+        Slider(
+            value = value.coerceIn(range),
+            onValueChange = { raw ->
+                val snapped = range.start + ((raw - range.start) / stepSize).roundToInt() * stepSize
+                onValueChange(snapped.coerceIn(range))
+            },
+            valueRange = range,
+            steps = steps.coerceAtLeast(0),
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag(tag)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = valueText
+                },
+        )
+    }
+}
+
+private fun WavePreset.labelRes(): Int = when (this) {
+    WavePreset.GENTLE -> R.string.wave_preset_gentle
+    WavePreset.KRIYA -> R.string.wave_preset_kriya
+    WavePreset.DEEP -> R.string.wave_preset_deep
+}
+
+private fun Long.toSeconds(): Float = this / 1_000f
+
+private const val SECONDS_STEP = 0.5f
+private const val PCT_STEP = 0.5f
+private const val SCALE_STEP = 0.05f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -366,8 +561,13 @@ internal fun SwitchRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
 ) {
+    // The whole row is one switch: a large touch target, read by TalkBack as "title, subtitle, on/off".
     Row(
-        modifier = modifier.fillMaxWidth().zenMinTouchTarget(),
+        modifier =
+        modifier
+            .fillMaxWidth()
+            .zenMinTouchTarget()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -377,7 +577,7 @@ internal fun SwitchRow(
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

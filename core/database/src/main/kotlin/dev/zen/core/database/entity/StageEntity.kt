@@ -44,4 +44,7 @@ data class StageEntity(
     val horizonBell: BellColumns? = null,
     @Embedded(prefix = "bell_")
     val bell: BellColumns,
+    /** v3: Organic Pranic Wave pacer (plan 0003 §1.2). */
+    @Embedded(prefix = "wave_")
+    val wave: PranicWaveColumns = PranicWaveColumns(),
 )

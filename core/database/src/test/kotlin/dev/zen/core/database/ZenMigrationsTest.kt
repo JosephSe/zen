@@ -3,6 +3,7 @@ package dev.zen.core.database
 import android.content.Context
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -69,6 +70,77 @@ class ZenMigrationsTest {
                 assertThat(c.getString(0)).isEmpty()
                 assertThat(c.getString(1)).isEmpty()
             }
+        }
+    }
+
+    @Test
+    fun migrate2To3_addsPranicWaveColumnsWithDefaults_keepingStages() {
+        helper.createDatabase(DB_NAME, 2).use { db ->
+            insertSequenceWithCountStage(db)
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 3, true, ZenMigrations.MIGRATION_2_3).use { db ->
+            assertWaveDefaults(db)
+            db.execSQL(
+                "UPDATE stages SET wave_enabled = 1, wave_inhale_ms = 6000, wave_lengthening_pct = 3.5, " +
+                    "wave_modality = 'BOTH', wave_auto_count = 1 WHERE id = 11",
+            )
+            db.query("SELECT wave_enabled, wave_inhale_ms, wave_lengthening_pct, wave_modality, wave_auto_count FROM stages WHERE id = 11").use { c ->
+                c.moveToFirst()
+                assertThat(c.getInt(0)).isEqualTo(1)
+                assertThat(c.getLong(1)).isEqualTo(6_000L)
+                assertThat(c.getFloat(2)).isEqualTo(3.5f)
+                assertThat(c.getString(3)).isEqualTo("BOTH")
+                assertThat(c.getInt(4)).isEqualTo(1)
+            }
+        }
+    }
+
+    @Test
+    fun migrate1To3_chainsBothMigrations() {
+        helper.createDatabase(DB_NAME, 1).use { db ->
+            insertSequenceWithCountStage(db)
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 3, true, ZenMigrations.MIGRATION_1_2, ZenMigrations.MIGRATION_2_3).use { db ->
+            assertWaveDefaults(db)
+            db.query("SELECT name FROM liminal_profiles").use { c ->
+                assertThat(c.count).isEqualTo(1)
+            }
+        }
+    }
+
+    private fun insertSequenceWithCountStage(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "INSERT INTO sequences (id, name, prep_seconds, start_bell_sound, start_bell_strikes, " +
+                "start_bell_vibrate, start_bell_ears_sealed, final_bell_sound, final_bell_strikes, " +
+                "final_bell_vibrate, final_bell_ears_sealed, sort_order, created_at, updated_at) " +
+                "VALUES (7, 'Kriya', 10, 'bowl_soft', 1, 0, 0, 'gong_temple', 3, 0, 0, 0, 1, 1)",
+        )
+        db.execSQL(
+            "INSERT INTO stages (id, sequence_id, position, name, spec_type, duration_seconds, target_count, " +
+                "milestone_every, min_interval_ms, bell_sound, bell_strikes, bell_vibrate, bell_ears_sealed) " +
+                "VALUES (11, 7, 0, 'Kriya Pranayama', 'COUNT', 0, 24, 12, 3000, 'bowl_soft', 1, 0, 0)",
+        )
+    }
+
+    private fun assertWaveDefaults(db: SupportSQLiteDatabase) {
+        db.query(
+            "SELECT name, target_count, wave_enabled, wave_inhale_ms, wave_crown_hold_ms, wave_exhale_ms, " +
+                "wave_root_hold_ms, wave_lengthening_pct, wave_max_scale, wave_modality, wave_auto_count FROM stages WHERE id = 11",
+        ).use { c ->
+            assertThat(c.moveToFirst()).isTrue()
+            assertThat(c.getString(0)).isEqualTo("Kriya Pranayama")
+            assertThat(c.getInt(1)).isEqualTo(24)
+            assertThat(c.getInt(2)).isEqualTo(0)
+            assertThat(c.getLong(3)).isEqualTo(10_000L)
+            assertThat(c.getLong(4)).isEqualTo(2_000L)
+            assertThat(c.getLong(5)).isEqualTo(10_000L)
+            assertThat(c.getLong(6)).isEqualTo(1_000L)
+            assertThat(c.getFloat(7)).isEqualTo(2f)
+            assertThat(c.getFloat(8)).isEqualTo(1.3f)
+            assertThat(c.getString(9)).isEqualTo("HARMONIC_AUDIO")
+            assertThat(c.getInt(10)).isEqualTo(0)
         }
     }
 

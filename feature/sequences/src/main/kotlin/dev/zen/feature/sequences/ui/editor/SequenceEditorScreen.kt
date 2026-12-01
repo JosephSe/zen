@@ -155,6 +155,9 @@ fun SequenceEditorScreen(
             spec = specStage.stage.spec,
             onKindChange = { actions.setStageKind(specStage.uiKey, it) },
             onSpecChange = { actions.setStageSpec(specStage.uiKey, it) },
+            onWaveEnabledChange = { actions.setStageWaveEnabled(specStage.uiKey, it) },
+            onWaveChange = { actions.setStageWave(specStage.uiKey, it) },
+            onAutoCountChange = { actions.setAutoCountFromWave(specStage.uiKey, it) },
             onDismiss = { specSheetKey = null },
         )
     }

@@ -91,6 +91,10 @@ class BellPlayerImplTest {
             calls += "swell"
         }
 
+        override fun breathWave(durationMs: Long, rising: Boolean) {
+            calls += if (rising) "wave_up" else "wave_down"
+        }
+
         override fun cancel() {
             calls += "cancel"
         }

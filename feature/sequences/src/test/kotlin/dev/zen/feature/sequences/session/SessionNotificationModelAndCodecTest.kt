@@ -2,12 +2,15 @@ package dev.zen.feature.sequences.session
 
 import com.google.common.truth.Truth.assertThat
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.PranicWaveConfig
+import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionPlan
 import dev.zen.feature.sequences.domain.SessionTimeline
 import dev.zen.feature.sequences.domain.Stage
 import dev.zen.feature.sequences.domain.StageId
 import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.domain.WaveModality
 import org.junit.Test
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -96,6 +99,41 @@ class SessionNotificationModelAndCodecTest {
         rt = SessionTimeline.skip(rt, t0 + 340_000).runtime
         rt = SessionTimeline.end(rt, t0 + 400_000).runtime
         assertThat(SessionRuntimeCodec.decode(SessionRuntimeCodec.encode(rt))).isEqualTo(rt)
+    }
+
+    @Test
+    fun codec_roundTripsPranicWaveAndAutoCountProgress() {
+        val wave = PranicWaveConfig(inhaleMs = 4_000L, crownHoldMs = 0L, exhaleMs = 4_000L, rootHoldMs = 0L, lengtheningPctPerSixCycles = 3f, modality = WaveModality.BOTH)
+        val wavePlan =
+            plan.copy(
+                stages =
+                listOf(
+                    Stage(StageId(1L), "Pranayama", StageSpec.Timed(1.minutes, wave = wave), Bell("bowl_soft")),
+                    Stage(StageId(2L), "Kriya", StageSpec.Count(24, 12, 4_000L, wave = wave, autoCountFromWave = true), Bell("chime_wood")),
+                ),
+            )
+        var rt = SessionTimeline.start(wavePlan, t0, wall).runtime
+        rt = SessionTimeline.advanceDueTransitions(rt, t0 + 10_000 + 60_000 + 16_000).runtime
+        val cursor = rt.cursor as RuntimeCursor.InStage
+        assertThat(cursor.index).isEqualTo(1)
+        assertThat(cursor.waveCyclesCounted).isEqualTo(2)
+
+        val decoded = SessionRuntimeCodec.decode(SessionRuntimeCodec.encode(rt))
+        assertThat(decoded).isEqualTo(rt)
+        assertThat(decoded?.let { SessionTimeline.nextBoundary(it) }).isEqualTo(SessionTimeline.nextBoundary(rt))
+    }
+
+    @Test
+    fun codec_decodesSnapshotsWrittenBeforeThePranicWave() {
+        val rt = SessionTimeline.advanceDueTransitions(SessionTimeline.start(plan, t0, wall).runtime, t0 + 310_000).runtime
+        val legacy =
+            SessionRuntimeCodec
+                .encode(rt)
+                .replace(""","wave":null""", "")
+                .replace(""","autoCountFromWave":false""", "")
+                .replace(""","waveCyclesCounted":0""", "")
+        assertThat(legacy).doesNotContain("wave")
+        assertThat(SessionRuntimeCodec.decode(legacy)).isEqualTo(rt)
     }
 
     @Test

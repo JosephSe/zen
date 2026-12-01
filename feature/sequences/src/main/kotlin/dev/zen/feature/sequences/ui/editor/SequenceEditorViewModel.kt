@@ -11,6 +11,7 @@ import dev.zen.core.datastore.toBellPlayback
 import dev.zen.feature.sequences.data.SequenceRepository
 import dev.zen.feature.sequences.data.toCue
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.Stage
@@ -18,6 +19,9 @@ import dev.zen.feature.sequences.domain.StageId
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.convertTo
+import dev.zen.feature.sequences.domain.sanitized
+import dev.zen.feature.sequences.domain.waveConfig
+import dev.zen.feature.sequences.domain.withWave
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -37,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.time.Duration
 
@@ -72,6 +77,9 @@ constructor(
     private var nextKey = 0L
 
     @Volatile private var previewJob: Job? = null
+
+    /** Wave settings of stages whose wave was switched off, so switching it back on restores them. */
+    private val parkedWaves = ConcurrentHashMap<String, PranicWaveConfig>()
 
     init {
         viewModelScope.launch {
@@ -119,6 +127,29 @@ constructor(
     override fun setStageSpec(uiKey: String, spec: StageSpec) = editStage(uiKey) { it.copy(spec = spec) }
 
     override fun setStageKind(uiKey: String, kind: StageKind) = editStage(uiKey) { it.copy(spec = it.spec.convertTo(kind)) }
+
+    override fun setStageWaveEnabled(uiKey: String, enabled: Boolean) = editStage(uiKey) { stage ->
+        val current = stage.spec.waveConfig
+        when {
+            enabled && current == null -> stage.copy(spec = stage.spec.withWave(parkedWaves[uiKey] ?: PranicWaveConfig()))
+
+            !enabled && current != null -> {
+                parkedWaves[uiKey] = current
+                stage.copy(spec = stage.spec.withWave(null))
+            }
+
+            else -> stage
+        }
+    }
+
+    override fun setStageWave(uiKey: String, wave: PranicWaveConfig) = editStage(uiKey) { stage ->
+        if (stage.spec.waveConfig == null) stage else stage.copy(spec = stage.spec.withWave(wave.sanitized()))
+    }
+
+    override fun setAutoCountFromWave(uiKey: String, enabled: Boolean) = editStage(uiKey) { stage ->
+        val spec = stage.spec
+        if (spec is StageSpec.Count && spec.wave != null) stage.copy(spec = spec.copy(autoCountFromWave = enabled)) else stage
+    }
 
     /** Applies the Last Stage Bell Rule: the last Timed/Count stage edits the sequence final bell. */
     override fun setStageBell(uiKey: String, bell: Bell) = edit { state ->

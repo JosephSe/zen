@@ -2,7 +2,7 @@ package dev.zen.core.testing
 
 import dev.zen.core.audio.HapticCuePlayer
 
-/** Records haptic cues by name: `bead`, `milestone`, `hold`, `pulse`, `swell`, `cancel`. */
+/** Records haptic cues by name: `bead`, `milestone`, `hold`, `pulse`, `swell`, `wave_up`, `wave_down`, `cancel`. */
 class FakeHapticCuePlayer : HapticCuePlayer {
     val calls = mutableListOf<String>()
 
@@ -24,6 +24,10 @@ class FakeHapticCuePlayer : HapticCuePlayer {
 
     override fun jyotiSwell() {
         calls += "swell"
+    }
+
+    override fun breathWave(durationMs: Long, rising: Boolean) {
+        calls += if (rising) "wave_up" else "wave_down"
     }
 
     override fun cancel() {

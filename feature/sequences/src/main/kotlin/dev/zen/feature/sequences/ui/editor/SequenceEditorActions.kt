@@ -1,6 +1,7 @@
 package dev.zen.feature.sequences.ui.editor
 
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
 import kotlin.time.Duration
@@ -22,6 +23,15 @@ interface SequenceEditorActions {
     fun setStageKind(uiKey: String, kind: StageKind)
 
     fun setStageBell(uiKey: String, bell: Bell)
+
+    /** Turns a Timed/Count stage's Pranic Wave on (restoring the last settings) or off. */
+    fun setStageWaveEnabled(uiKey: String, enabled: Boolean)
+
+    /** Replaces the settings of a stage's (already enabled) Pranic Wave. */
+    fun setStageWave(uiKey: String, wave: PranicWaveConfig)
+
+    /** Count stages with a wave only: count one bead per completed wave cycle. */
+    fun setAutoCountFromWave(uiKey: String, enabled: Boolean)
 
     fun setPrepDuration(duration: Duration)
 
