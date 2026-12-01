@@ -13,6 +13,7 @@ import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
 import dagger.hilt.android.AndroidEntryPoint
 import dev.zen.core.audio.BellPlayer
+import dev.zen.core.common.PracticeServiceLifecycle
 import dev.zen.core.scheduling.WallClockEvents
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.NightPhase
@@ -21,9 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Date
@@ -45,7 +44,7 @@ class LiminalService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var manager: NotificationManager
-    private var finishing = false
+    private lateinit var lifecycle: PracticeServiceLifecycle<ActiveNight>
 
     override fun onCreate() {
         super.onCreate()
@@ -53,17 +52,22 @@ class LiminalService : Service() {
         ensureChannel()
         // Must be foreground within 5 s of startForegroundService(); post a placeholder at once.
         showForeground(baseBuilder().setContentTitle(getString(R.string.night_title)).build())
-        observeNight()
+        lifecycle =
+            PracticeServiceLifecycle(
+                scope = scope,
+                practice = controller.night,
+                restore = controller::restoreIfNeeded,
+                isFinished = { it.runtime.isFinished },
+                show = { showForeground(ongoing(NightNotificationModel.from(it.runtime))) },
+                windDown = { fadeOut() },
+                stop = ::stopSelf,
+            )
+        lifecycle.observe(wallClockEvents.shifts)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_END) scope.launch { controller.end() }
-        if (controller.night.value == null) {
-            scope.launch {
-                controller.restoreIfNeeded()
-                if (controller.night.value == null && !finishing) stopSelf()
-            }
-        }
+        val command: (suspend () -> Unit)? = if (intent?.action == ACTION_END) controller::end else null
+        lifecycle.onStartCommand(command)
         return START_NOT_STICKY
     }
 
@@ -74,31 +78,13 @@ class LiminalService : Service() {
         super.onDestroy()
     }
 
-    private fun observeNight() {
-        scope.launch {
-            controller.night
-                .combine(wallClockEvents.shifts.onStart { emit(Unit) }) { night, _ -> night }
-                .collect { night ->
-                    when {
-                        finishing -> Unit
-                        night == null -> stopSelf()
-                        night.runtime.isFinished -> finish()
-                        else -> showForeground(ongoing(NightNotificationModel.from(night.runtime)))
-                    }
-                }
+    /** Stays in the foreground while the last cue fades. */
+    private suspend fun fadeOut() {
+        withTimeoutOrNull(FADE_OUT_CAP_MS) {
+            delay(CUE_START_GRACE_MS)
+            bellPlayer.isPlaying.first { playing -> !playing }
         }
-    }
-
-    private fun finish() {
-        finishing = true
-        scope.launch {
-            withTimeoutOrNull(FADE_OUT_CAP_MS) {
-                delay(CUE_START_GRACE_MS)
-                bellPlayer.isPlaying.first { playing -> !playing }
-            }
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
     private fun ongoing(model: NightNotificationModel): Notification {

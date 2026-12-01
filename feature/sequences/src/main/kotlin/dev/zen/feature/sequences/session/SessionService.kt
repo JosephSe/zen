@@ -7,6 +7,7 @@ import android.os.IBinder
 import dagger.hilt.android.AndroidEntryPoint
 import dev.zen.core.audio.BellPlayer
 import dev.zen.core.common.Clock
+import dev.zen.core.common.PracticeServiceLifecycle
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.scheduling.WallClockEvents
 import kotlinx.coroutines.CoroutineScope
@@ -14,9 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -41,7 +40,7 @@ class SessionService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var notifications: SessionNotifications
-    private var ringingOut = false
+    private lateinit var lifecycle: PracticeServiceLifecycle<ActiveSession>
 
     override fun onCreate() {
         super.onCreate()
@@ -49,22 +48,29 @@ class SessionService : Service() {
         notifications.ensureChannel()
         // Must be foreground within 5 s of startForegroundService(); post a placeholder at once.
         showForeground(notifications.placeholder())
-        observeSession()
+        lifecycle =
+            PracticeServiceLifecycle(
+                scope = scope,
+                practice = controller.session,
+                restore = controller::restoreIfNeeded,
+                isFinished = { it.runtime.isFinished },
+                show = { showForeground(notifications.ongoing(model(it))) },
+                windDown = { ringOut(model(it)) },
+                stop = ::stopSelf,
+            )
+        lifecycle.observe(wallClockEvents.shifts)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_PAUSE -> scope.launch { controller.pause() }
-            ACTION_RESUME -> scope.launch { controller.resume() }
-            ACTION_END -> scope.launch { controller.end() }
-            ACTION_SKIP -> scope.launch { controller.skip() }
-        }
-        if (controller.session.value == null) {
-            scope.launch {
-                controller.restoreIfNeeded()
-                if (controller.session.value == null && !ringingOut) stopSelf()
+        val command: (suspend () -> Unit)? =
+            when (intent?.action) {
+                ACTION_PAUSE -> controller::pause
+                ACTION_RESUME -> controller::resume
+                ACTION_END -> controller::end
+                ACTION_SKIP -> controller::skip
+                else -> null
             }
-        }
+        lifecycle.onStartCommand(command)
         return START_NOT_STICKY
     }
 
@@ -75,33 +81,16 @@ class SessionService : Service() {
         super.onDestroy()
     }
 
-    private fun observeSession() {
-        scope.launch {
-            controller.session
-                .combine(wallClockEvents.shifts.onStart { emit(Unit) }) { session, _ -> session }
-                .collect { session ->
-                    when {
-                        ringingOut -> Unit
-                        session == null -> stopSelf()
-                        session.runtime.isFinished -> ringOut(model(session))
-                        else -> showForeground(notifications.ongoing(model(session)))
-                    }
-                }
+    /** Stays in the foreground while the final bell decays, then leaves the completion notification. */
+    private suspend fun ringOut(finalModel: SessionNotificationModel) {
+        withTimeoutOrNull(RING_OUT_CAP_MS) {
+            // Give the final bell a moment to start, then wait for every strike to decay.
+            delay(BELL_START_GRACE_MS)
+            bellPlayer.isPlaying.first { playing -> !playing }
         }
-    }
-
-    private fun ringOut(finalModel: SessionNotificationModel) {
-        ringingOut = true
-        scope.launch {
-            withTimeoutOrNull(RING_OUT_CAP_MS) {
-                // Give the final bell a moment to start, then wait for every strike to decay.
-                delay(BELL_START_GRACE_MS)
-                bellPlayer.isPlaying.first { playing -> !playing }
-            }
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            if (settingsRepository.settings.first().showCompletionNotification) notifications.postCompletion(finalModel)
-            stopSelf()
-        }
+        val postCompletion = settingsRepository.settings.first().showCompletionNotification
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (postCompletion) notifications.postCompletion(finalModel)
     }
 
     private fun model(session: ActiveSession) = SessionNotificationModel.from(session.runtime, clock.elapsedRealtime(), clock.currentTimeMillis())
