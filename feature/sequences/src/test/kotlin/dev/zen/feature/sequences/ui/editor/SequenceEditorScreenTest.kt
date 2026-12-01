@@ -24,6 +24,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextRange
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.common.AudioOutput
@@ -120,8 +123,12 @@ class SequenceEditorScreenTest {
 
         var undoCount = 0
 
+        /** What the next Undo restores, as the ViewModel's history would. */
+        var undoTarget: SequenceEditorUiState? = null
+
         override fun undo() {
             undoCount++
+            undoTarget?.let { state = it.copy(undoGeneration = state.undoGeneration + 1) }
         }
     }
 
@@ -418,5 +425,43 @@ class SequenceEditorScreenTest {
         composeTestRule.onNodeWithTag("spec_chip_0").performClick()
         composeTestRule.onNodeWithTag("spec_undo").performScrollTo().assertIsEnabled().performClick()
         assertThat(actions.undoCount).isEqualTo(2)
+    }
+
+    @Test
+    fun undo_putsTheSequenceNameBackInItsField_andTypingBuildsOnIt() {
+        val before = singleStageState().copy(canUndo = true)
+        val actions = FakeActions(before)
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+        composeTestRule.onNodeWithTag("editor_name").performTextReplacement("Dusk")
+        actions.undoTarget = before
+
+        composeTestRule.onNodeWithTag("editor_undo").performClick()
+
+        composeTestRule.onNodeWithTag("editor_name").assertTextContains("Dawn")
+        composeTestRule.onNodeWithTag("editor_name").performTextInputSelection(TextRange(4))
+        composeTestRule.onNodeWithTag("editor_name").performTextInput("!")
+        assertThat(actions.state.name).isEqualTo("Dawn!")
+    }
+
+    @Test
+    fun undo_putsAStageNameBackInItsField_andTypingBuildsOnIt() {
+        val before = singleStageState().let { state ->
+            state.copy(canUndo = true, stages = state.stages.map { it.copy(stage = it.stage.copy(name = "Sit")) })
+        }
+        val actions = FakeActions(before)
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+        composeTestRule.onNodeWithTag("stage_name_0").performTextReplacement("Breath")
+        actions.undoTarget = before
+
+        composeTestRule.onNodeWithTag("editor_undo").performClick()
+
+        composeTestRule.onNodeWithTag("stage_name_0").assertTextContains("Sit")
+        composeTestRule.onNodeWithTag("stage_name_0").performTextInputSelection(TextRange(3))
+        composeTestRule.onNodeWithTag("stage_name_0").performTextInput("!")
+        assertThat(actions.state.stages.single().stage.name).isEqualTo("Sit!")
     }
 }

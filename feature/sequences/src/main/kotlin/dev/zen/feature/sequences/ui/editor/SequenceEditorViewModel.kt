@@ -199,7 +199,11 @@ constructor(
         if (!_uiState.value.isEditable) return
         val previous = history.undo() ?: return
         _uiState.update { state ->
-            state.restoring(previous.withAssignedIds()).copy(revision = state.revision + 1, canUndo = history.canUndo)
+            state.restoring(previous.withAssignedIds()).copy(
+                revision = state.revision + 1,
+                canUndo = history.canUndo,
+                undoGeneration = state.undoGeneration + 1,
+            )
         }
     }
 

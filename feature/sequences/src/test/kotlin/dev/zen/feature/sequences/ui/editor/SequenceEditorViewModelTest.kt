@@ -454,6 +454,19 @@ class SequenceEditorViewModelTest {
     }
 
     @Test
+    fun undo_alone_asksTheNameFieldsToReload() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        viewModel.setName("Dawn")
+        assertThat(viewModel.uiState.value.undoGeneration).isEqualTo(0)
+
+        viewModel.undo()
+        assertThat(viewModel.uiState.value.undoGeneration).isEqualTo(1)
+
+        viewModel.undo() // nothing left to take back
+        assertThat(viewModel.uiState.value.undoGeneration).isEqualTo(1)
+    }
+
+    @Test
     fun undo_restoresADeletedStageWithItsId_andAutosavesTheRestoredSequence() = runTest(mainDispatcherRule.testDispatcher) {
         val saved = repository.save(SequenceTemplates.kriyaSadhana())
         val viewModel = createViewModel(id = saved.id.value, applicationScope = backgroundScope)

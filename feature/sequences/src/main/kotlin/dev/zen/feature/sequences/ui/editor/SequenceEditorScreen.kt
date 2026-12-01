@@ -274,6 +274,7 @@ private fun EditorContent(
                 StageRow(
                     index = index,
                     editorStage = editorStage,
+                    undoGeneration = uiState.undoGeneration,
                     placeholder = placeholder,
                     bellLabel = bellChipLabel(uiState.bellForStage(index)),
                     earsSealed = uiState.bellForStage(index).earsSealed,
@@ -338,7 +339,8 @@ private fun EditorHeader(
     onNameChange: (String) -> Unit,
 ) {
     // Local text state: the field never waits on a StateFlow round-trip, so the cursor never jumps.
-    var name by rememberSaveable { mutableStateOf(uiState.name) }
+    // Not saveable: the buffer is the truth, and only Undo changes it behind the field's back.
+    var name by remember(uiState.undoGeneration) { mutableStateOf(uiState.name) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = name,
@@ -366,6 +368,7 @@ private fun EditorHeader(
 private fun StageRow(
     index: Int,
     editorStage: EditorStage,
+    undoGeneration: Int,
     placeholder: String,
     bellLabel: String,
     earsSealed: Boolean,
@@ -378,7 +381,8 @@ private fun StageRow(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var name by rememberSaveable(editorStage.uiKey) { mutableStateOf(editorStage.stage.name) }
+    // As in the header. A saveable value would come back stale after the row scrolled away.
+    var name by remember(editorStage.uiKey, undoGeneration) { mutableStateOf(editorStage.stage.name) }
     Card(
         modifier = modifier.fillMaxWidth().testTag("stage_row_$index"),
         colors =

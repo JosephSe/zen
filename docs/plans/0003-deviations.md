@@ -316,3 +316,8 @@ Added at the user's request (design: `docs/superpowers/specs/2026-12-01-history-
 ## Fix — Wrist Vibrations Muted by Bedtime Mode
 
 `WristVibes` vibrated without a usage, which Wear OS Bedtime mode and Do Not Disturb suppress, while the phone still counted the tap as delivered and kept *Wrist tap only* silent. Wrist vibrations now use the alarm usage, like the phone's haptics (`VibrationAttributes` on Wear OS 4+, `AudioAttributes` on 3.x), and the night setup screen says what still blocks them. There is no delivery receipt from the watch, so a watch that blocks alarms still gets no fallback chime. Not verified on a watch.
+
+## Fix — Editor Undo Left the Old Name in Its Field
+
+The sequence and stage name fields keep their own text so the cursor never jumps, and nothing reloaded it after *Undo*: the field showed the undone name, and the next keystroke wrote it back. `SequenceEditorUiState.undoGeneration` now counts Undos, and each name field re-reads the buffer when it changes. The field text is no longer saved with the screen state (`rememberSaveable`); the ViewModel's buffer already survives rotation and is the only truth.
+

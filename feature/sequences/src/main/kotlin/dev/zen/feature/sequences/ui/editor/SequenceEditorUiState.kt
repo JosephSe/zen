@@ -42,6 +42,8 @@ data class SequenceEditorUiState(
     val mutedOutput: AudioOutput? = null,
     /** There is an earlier version of the buffer to go back to. */
     val canUndo: Boolean = false,
+    /** Bumped by every Undo: a text field holding its own copy of a name reloads it from the buffer. */
+    val undoGeneration: Int = 0,
 ) {
     val isEditable: Boolean get() = !isLoading && !notFound
     val isUnsavedDraft: Boolean get() = sequenceId.isNew
