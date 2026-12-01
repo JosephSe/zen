@@ -1,6 +1,6 @@
 # ADR 0001: Session Timing
 
-- **Status:** Accepted (M4/M5). Real-device findings pending.
+- **Status:** Accepted (M4/M5). Real-device findings recorded 2026-12-01 (Pixel 9 Pro XL).
 - **Context:** Plan 0001 §5.3, §6, R3 (bells within ±1 s, never more than 3 s late, screen off, Doze, Activity swiped away).
 
 ## Decision
@@ -13,12 +13,12 @@
 
 ## Real-Device Findings
 
-_To be filled in after running the plan §10 manual QA checklist on a Pixel (Android 14+)._
+From the plan §10 checklist, read from `dumpsys alarm`, `dumpsys audio` player events, `dumpsys vibrator_manager` and the `events`/`crash` log buffers.
 
 | Scenario | Expected | Observed |
 |---|---|---|
-| 30 s Timed bell, screen off | ±1 s | — |
-| `dumpsys deviceidle force-idle` + `am kill` | Bell plays after restore, no ANR | — |
-| `gong_temple × 3` boundary in Doze | Full decay, no ANR | — |
-| 5× Count via Volume Down, screen off | 5 ticks, auto-advance | — |
-| OpenHorizon whisper at minimum | Notification switches to count-up | — |
+| 30 s Timed bell, screen off | ±1 s | Passed |
+| `dumpsys deviceidle force-idle` + `am kill` | Bell plays after restore, no ANR | Passed in light Doze: cold start 49 ms after due; a second run rang 0.9 s after due. Deep `IDLE` could not be held on USB power |
+| `gong_temple × 3` boundary in Doze | Full decay, no ANR | Three strikes 2.5 s apart, no ANR or crash |
+| 5× Count via Volume Down, screen off | 5 ticks, auto-advance | 4 ticks (36–47 ms each), then the 5th input auto-advanced with a bell |
+| OpenHorizon whisper at minimum | Notification switches to count-up | Whisper at 30 s; notification switched to count-up |

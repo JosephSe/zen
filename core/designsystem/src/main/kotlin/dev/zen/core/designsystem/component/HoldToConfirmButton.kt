@@ -1,9 +1,5 @@
 package dev.zen.core.designsystem.component
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationEndReason
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -19,9 +15,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +43,13 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
+/**
+ * Skip / End without a dialog: confirms after [holdDuration] of continuous press, cancels on release.
+ *
+ * The hold is timed from frame timestamps (real time), never by an animation: Compose scales
+ * animations by the system animation speed, so a tween-timed hold confirmed after 0.75 s at 0.5×
+ * and on touch with *Remove animations*.
+ */
 @Composable
 fun HoldToConfirmButton(
     label: String,
@@ -58,7 +64,7 @@ fun HoldToConfirmButton(
     onHoldCancel: () -> Unit = {},
 ) {
     val holdDurationMs = holdDuration.inWholeMilliseconds.coerceAtLeast(100L).toInt()
-    val progress = remember { Animatable(0f) }
+    var progress by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val currentOnConfirm by rememberUpdatedState(onConfirm)
     val currentOnHoldStart by rememberUpdatedState(onHoldStart)
@@ -69,7 +75,7 @@ fun HoldToConfirmButton(
     val effectiveContent =
         if (enabled) contentColor else contentColor.copy(alpha = 0.45f)
 
-    val holding = progress.value > 0f
+    val holding = progress > 0f
     val holdSecondsText = String.format(LocalConfiguration.current.locales[0], "%.1f", holdDurationMs / 1000f)
     val idleState = stringResource(R.string.hold_to_confirm_state_idle, holdSecondsText)
     val holdingState = stringResource(R.string.hold_to_confirm_state_holding)
@@ -101,31 +107,23 @@ fun HoldToConfirmButton(
                     awaitFirstDown(requireUnconsumed = false)
                     var confirmed = false
                     currentOnHoldStart()
-                    val animJob =
+                    val holdJob =
                         scope.launch {
-                            progress.snapTo(0f)
-                            val result =
-                                progress.animateTo(
-                                    targetValue = 1f,
-                                    animationSpec =
-                                    tween(
-                                        durationMillis = holdDurationMs,
-                                        easing = LinearEasing,
-                                    ),
-                                )
-                            if (result.endReason == AnimationEndReason.Finished) {
-                                confirmed = true
-                                currentOnConfirm()
+                            progress = 0f
+                            val startNanos = withFrameNanos { it }
+                            while (progress < 1f) {
+                                val elapsedMs = (withFrameNanos { it } - startNanos) / NANOS_PER_MILLI
+                                progress = (elapsedMs.toFloat() / holdDurationMs).coerceAtMost(1f)
                             }
+                            confirmed = true
+                            currentOnConfirm()
                         }
                     waitForUpOrCancellation()
-                    animJob.cancel()
+                    holdJob.cancel()
                     if (!confirmed) {
                         currentOnHoldCancel()
                     }
-                    scope.launch {
-                        progress.snapTo(0f)
-                    }
+                    progress = 0f
                 }
             }
             .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -144,11 +142,11 @@ fun HoldToConfirmButton(
                     useCenter = false,
                     style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round),
                 )
-                if (progress.value > 0f) {
+                if (progress > 0f) {
                     drawArc(
                         color = progressColor,
                         startAngle = -90f,
-                        sweepAngle = 360f * progress.value,
+                        sweepAngle = 360f * progress,
                         useCenter = false,
                         style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round),
                     )
@@ -162,3 +160,5 @@ fun HoldToConfirmButton(
         }
     }
 }
+
+private const val NANOS_PER_MILLI = 1_000_000L

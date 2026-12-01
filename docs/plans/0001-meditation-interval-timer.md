@@ -460,11 +460,16 @@ data class ZenSettings(
 
 ## 10. Manual Device QA Checklist (Android 14+ Phone)
 
-- [ ] `30 s Timed → 5× Count → 30 s OpenHorizon` test sequence: screen-off exact bell on Stage 1, blind screen taps + Volume-Down clicks advance Stage 2 with 6 ms ticks and auto-advance on tap 5, horizon whisper fires at 30 s in Stage 3 and switches notification to count-up.
+- [x] `30 s Timed → 5× Count → 30 s OpenHorizon` test sequence: screen-off exact bell on Stage 1, blind screen taps + Volume-Down clicks advance Stage 2 with 6 ms ticks and auto-advance on tap 5, horizon whisper fires at 30 s in Stage 3 and switches notification to count-up.
+  - *Pixel 9 Pro XL, 2026-12-01:* passed. The Pixel's vibrator HAL plays the tick as 36–47 ms, not 6 ms (see `0003-deviations.md`).
 - [ ] `Jyoti-Safe` toggle (`earsSealed = true`) with phone resting on lap/cushion and ears plugged: 2 s haptic swell clearly felt before bell.
+  - Needs a person: not yet checked.
 - [ ] Force Doze (`adb shell dumpsys deviceidle force-idle`) & background process kill (`adb shell am kill dev.zen.app`): exact alarm wakes process, restores snapshot, plays bell without 10 s ANR (test with `gong_temple × 3` ~20 s!).
-- [ ] `HoldToConfirmButton` for Skip & End works cleanly with eyes shut; releasing at `0.8 s` cancels cleanly.
+  - *Pixel 9 Pro XL, 2026-12-01:* bell and full `gong_temple × 3` played after a kill, with no ANR or crash (cold start 49 ms after the due time in light Doze; 0.9 s in a second run). Deep `IDLE` could not be held while the phone was on USB (it stopped at `QUICK_DOZE_DELAY`), so the deep-Doze case is still open.
+- [x] `HoldToConfirmButton` for Skip & End works cleanly with eyes shut; releasing at `0.8 s` cancels cleanly.
+  - *Pixel 9 Pro XL, 2026-12-01:* failed first: with the phone's animations at 0.5× a 0.8 s hold skipped the stage. Fixed (see `0003-deviations.md`). Now Skip released at 0.8 s and 1.2 s cancels, End released at 0.8 s cancels, and End held 1.7 s ends the sit.
 - [ ] Zero-Photon `#000000` veil in a pitch-dark room emits zero visible glow on OLED; 590 nm Night Amber shows zero blue/green tint.
+  - *Pixel 9 Pro XL, 2026-12-01:* screenshot of the veil is pure `#000000` apart from the dim numerals. Every Night Amber colour has a blue channel of 0. Still to judge by eye in a dark room.
 
 ---
 

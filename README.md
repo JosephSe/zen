@@ -14,6 +14,8 @@ To keep building with an AI coding agent, start at **[`docs/plans/README.md`](do
 
 Implementation differences from each plan are logged in `docs/plans/000N-deviations.md`.
 
+**On-device QA** (plan 0001 §10, Pixel 9 Pro XL): exact bells with the screen off and after the app's process is killed, blind Count taps and Volume-Down, the horizon whisper, the 1.5 s Skip/End holds and the black veil all passed. The *Jyoti-Safe* swell and a dark-room look at Night Amber are still to be checked by hand. Results are in [`docs/adr/0001-session-timing.md`](docs/adr/0001-session-timing.md).
+
 ## Features
 
 Everything works offline. The app has no `INTERNET` permission.

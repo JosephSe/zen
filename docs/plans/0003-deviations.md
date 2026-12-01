@@ -280,3 +280,9 @@ Not part of plan 0003; added at the user's request for Vishuddhi–Nabhi Kriya (
 ## Editor Undo
 
 Added at the user's request. The ViewModel keeps up to 100 earlier versions of the editable buffer (name, stages, prep, bells, *Ascending stage bowls*) in `EditHistory`. Edits of the same field that follow each other within 1 s (typing, slider drags, stepper taps) count as one step. Undo restores the buffer and is autosaved like any edit, so it also reverses what was already saved; a deleted stage comes back with its old id. A snapshot taken before a save gets the stage ids that save assigned, so an undo never re-creates a stage under a new id. History lasts while the editor is open; there is no Redo.
+
+## Fix — Hold-to-Confirm Shortened by the Animation Speed
+
+Found while running the plan 0001 §10 checklist on a Pixel 9 Pro XL. `HoldToConfirmButton` drew its ring with a 1.5 s `tween` and confirmed when that animation finished. Compose scales animation durations by the system *Animator duration scale*, so on a phone set to 0.5× a 0.8 s hold skipped the stage, and with *Remove animations* (0×) a touch would have confirmed at once. The hold is now timed from frame timestamps, which are real time, and the ring is drawn from that progress. Robolectric tests run the button at 0.5× and 0× and check that 0.8 s and 1.4 s holds do not confirm and 1.55 s does. No other control finishes on an animation.
+
+The same run found that the Pixel's vibrator HAL plays the 6 ms Count tick (plan 0001 §10) as a 36–47 ms pulse (`dumpsys vibrator_manager`). The app still asks for 6 ms, and the tick feels short and distinct, so this is left as is.
