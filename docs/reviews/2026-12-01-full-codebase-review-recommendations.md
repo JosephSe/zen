@@ -490,6 +490,7 @@
 
 ### 54. Live Summary (`floor`) vs. History (`roundToInt`) 1-second duration discrepancy
 - **Impact / Area:** Low — Display Consistency (`:feature:sequences`)
+- **Status:** ✅ Done in `72bdbc1`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/summary/SessionSummaryScreen.kt`
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/history/HistoryScreen.kt`
