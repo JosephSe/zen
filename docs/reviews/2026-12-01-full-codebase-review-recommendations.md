@@ -414,6 +414,7 @@
 
 ### 46. Unordered `QUERY_STATE` / `STOP_SAMPLING` sends & uptime-based `delay(12h)` disarm on watch
 - **Impact / Area:** Medium — Wear Communication & Timeout (`:feature:liminal`, `:wear`)
+- **Status:** ✅ Done in `e71b94d`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/session/PixelWatchRemGate.kt:31-68`
   - `wear/src/main/kotlin/dev/zen/wear/WristNightService.kt:84-87`
