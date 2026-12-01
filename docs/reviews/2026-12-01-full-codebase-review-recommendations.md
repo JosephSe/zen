@@ -332,6 +332,7 @@
 
 ### 36. `NightSummaryViewModel.onTagToggled()` races with 500 ms `noteSaveJob`, overwriting tags
 - **Impact / Area:** Medium — Journal Persistence (`:feature:liminal`)
+- **Status:** ✅ Done in `a14ff12`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/summary/NightSummaryViewModel.kt:232-247`
 - **Problem:** `onTagToggled()` does not cancel a queued `noteSaveJob`, so typing a dream note and toggling an outcome chip within 500 ms can overwrite the tag update.
