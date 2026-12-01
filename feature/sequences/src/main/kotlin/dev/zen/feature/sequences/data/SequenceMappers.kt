@@ -104,12 +104,13 @@ internal fun StageEntity.toDomain(): Stage {
                     rounds = rounds,
                     restBetween = restSeconds.seconds,
                     stepBell = stepBell?.toDomain() ?: Bell(soundId = "bowl_soft"),
-                ).sanitized()
+                )
 
             // Unknown future spec types degrade to a safe timed stage instead of crashing.
             null -> StageSpec.Timed(maxOf(durationSeconds.seconds, SequenceRules.TIMED_MIN))
         }
-    return Stage(id = StageId(id), name = name, spec = spec, endBell = bell.toDomain())
+    // Every kind within the editor's bounds, as an edit would leave it: a legacy or hand-made row cannot reach a sit as stored.
+    return Stage(id = StageId(id), name = name, spec = spec.sanitized(), endBell = bell.toDomain())
 }
 
 internal fun Stage.toEntity(sequenceId: Long, position: Int): StageEntity {

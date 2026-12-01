@@ -508,3 +508,7 @@ Each Repeat block allows 8 steps × 108 rounds with breaks (971 played stages), 
 ## Fix — The Summary and the History Disagreed by a Second
 
 The live summary showed the runtime's exact milliseconds, which `formatTimer` floors, while the log stores the time sat rounded to the nearest second, which the history shows, so one sit could read 20:34 on the summary and 20:35 in the history. `loggedSeconds` is now the one rounding, used by the log and by `SessionRuntime.toRecord`.
+
+## Fix — Loaded Count Stages Skipped Sanitizing
+
+`StageEntity.toDomain` sanitized Repeat stages only, so a malformed or legacy Count row (a target of 0, a milestone beyond the target, a refractory under 0.5 s) reached the editor and the sit as stored. Every loaded spec now goes through `StageSpec.sanitized()`, the same bounds an edit applies. Nothing is written back until the sequence is next edited.
