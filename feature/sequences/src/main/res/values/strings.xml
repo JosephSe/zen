@@ -13,8 +13,6 @@
     <string name="sequences_rename">Rename</string>
     <string name="sequences_delete">Delete</string>
     <string name="sequences_copy_suffix">" (copy)"</string>
-    <string name="sequences_deleted">Deleted “%1$s”</string>
-    <string name="sequences_undo">Undo</string>
     <string name="sequences_rename_title">Rename sequence</string>
     <string name="sequences_rename_confirm">Save</string>
     <string name="sequences_cancel">Cancel</string>

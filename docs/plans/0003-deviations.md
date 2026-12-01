@@ -424,3 +424,7 @@ The phone's keep rules had last been checked at M6, before Liminal, the watch Da
 ## Fix — One Tap Deleted a Calibrated Profile
 
 *Delete profile* removed the profile, and its calibrated whisper floor, on a single tap. It now opens a confirmation dialog (*Delete* / *Cancel*) first. A dialog rather than the *Undo* snackbar used for sits, nights and memos: deleting leaves the profile screen, so there would be no screen left to show the snackbar on. Nights already logged keep the profile's name, as before.
+
+## Fix — The Sequence List's Undo Was Keyed on a Name
+
+The list's Undo snackbar ran in a `LaunchedEffect` keyed on the deleted sequence's name, so a second sequence of the same name deleted while the first snackbar showed got no snackbar of its own, and its dismissal or Undo took no id, so a late callback could act on the newer delete. Leaving the list cancelled the snackbar but kept the Undo, which replayed on return. The list now uses the histories' `DeletedRecordSnackbar`, keyed by the sequence's id (`DeletedSequence`), and `undoDelete(id)` / `onUndoDismissed(id)` act only for the delete they were shown for, as `PendingDeletion` does. Opening a sequence, starting one, the history or going back gives up a pending Undo (`onLeave`): the sequence is already deleted, and stays so. The snackbar text is now the shared *Deleted · name*.

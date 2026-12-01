@@ -50,11 +50,11 @@ class SequencesListViewModelTest {
 
         viewModel.delete(saved.id)
         assertThat(viewModel.uiState.value.cards).isEmpty()
-        assertThat(viewModel.uiState.value.recentlyDeletedName).isEqualTo("Quick Calm")
+        assertThat(viewModel.uiState.value.recentlyDeleted).isEqualTo(DeletedSequence(saved.id.value, "Quick Calm"))
 
-        viewModel.undoDelete()
+        viewModel.undoDelete(saved.id.value)
         assertThat(viewModel.uiState.value.cards.map { it.id }).containsExactly(saved.id)
-        assertThat(viewModel.uiState.value.recentlyDeletedName).isNull()
+        assertThat(viewModel.uiState.value.recentlyDeleted).isNull()
     }
 
     @Test
@@ -83,5 +83,40 @@ class SequencesListViewModelTest {
 
         bells.mutedOutputs.value = setOf(AudioOutput.MEDIA)
         assertThat(viewModel.uiState.value.mutedOutput).isEqualTo(AudioOutput.MEDIA)
+    }
+
+    // Keyed on the name, a second "Calm" deleted under the first one's snackbar got no snackbar of its own.
+    @Test
+    fun twoSameNamedDeletes_eachGetTheirOwnKey_andALateTimeoutLeavesTheNewerUndo() = runTest {
+        val first = repository.save(SequenceTemplates.quickCalm())
+        val second = repository.save(SequenceTemplates.quickCalm())
+        val viewModel = SequencesListViewModel(repository, settings, bells)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.delete(first.id)
+        viewModel.delete(second.id)
+        assertThat(viewModel.uiState.value.recentlyDeleted?.id).isEqualTo(second.id.value)
+
+        // The first snackbar's dismissal arrives late; it must not take the second one's Undo away.
+        viewModel.onUndoDismissed(first.id.value)
+        viewModel.undoDelete(first.id.value)
+        assertThat(viewModel.uiState.value.recentlyDeleted?.id).isEqualTo(second.id.value)
+
+        viewModel.undoDelete(second.id.value)
+        assertThat(viewModel.uiState.value.cards.map { it.id }).containsExactly(second.id)
+    }
+
+    // Left with its snackbar cancelled, the list replayed an old Undo on return.
+    @Test
+    fun leavingTheList_forgetsThePendingUndo() = runTest {
+        val saved = repository.save(SequenceTemplates.quickCalm())
+        val viewModel = SequencesListViewModel(repository, settings, bells)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.delete(saved.id)
+        viewModel.onLeave()
+
+        assertThat(viewModel.uiState.value.recentlyDeleted).isNull()
+        assertThat(viewModel.uiState.value.cards).isEmpty()
     }
 }

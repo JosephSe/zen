@@ -1,5 +1,8 @@
 package dev.zen.feature.sequences.ui.list
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -45,8 +48,8 @@ class SequencesListScreenTest {
                     onDuplicate = {},
                     onRename = { _, _ -> },
                     onDelete = {},
-                    onUndoDelete = {},
-                    onUndoDismissed = {},
+                    onUndoDelete = { _ -> },
+                    onUndoDismissed = { _ -> },
                 )
             }
         }
@@ -68,6 +71,35 @@ class SequencesListScreenTest {
 
         composeTestRule.onNodeWithTag("sequences_muted_output").assertDoesNotExist()
         composeTestRule.onNodeWithTag("muted_output_warning").assertDoesNotExist()
+    }
+
+    @Test
+    fun aSecondSameNamedDelete_showsItsOwnSnackbar_andUndoNamesIt() {
+        var state by mutableStateOf(SequencesListUiState(isLoading = false, recentlyDeleted = DeletedSequence(1L, "Calm")))
+        val undone = mutableListOf<Long>()
+        composeTestRule.setContent {
+            ZenTheme {
+                SequencesListScreen(
+                    uiState = state,
+                    onBack = {},
+                    onOpenSequence = {},
+                    onNewSequence = {},
+                    onStartSequence = { _, _ -> },
+                    onDuplicate = {},
+                    onRename = { _, _ -> },
+                    onDelete = {},
+                    onUndoDelete = { undone += it },
+                    onUndoDismissed = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("Undo").assertIsDisplayed()
+
+        state = state.copy(recentlyDeleted = DeletedSequence(2L, "Calm"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Undo").performClick()
+
+        assertThat(undone).containsExactly(2L)
     }
 
     @Test

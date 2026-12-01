@@ -52,6 +52,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zen.core.designsystem.component.DeletedRecordSnackbar
 import dev.zen.core.designsystem.component.StageStrip
 import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.theme.ZenDimens
@@ -77,16 +78,31 @@ fun SequencesListRouteScreen(
     VolumeKeysAdjust(uiState.mutedOutput)
     SequencesListScreen(
         uiState = uiState,
-        onBack = onBack,
-        onOpenSequence = onOpenSequence,
-        onNewSequence = onNewSequence,
-        onStartSequence = onStartSequence,
+        onBack = {
+            viewModel.onLeave()
+            onBack()
+        },
+        onOpenSequence = {
+            viewModel.onLeave()
+            onOpenSequence(it)
+        },
+        onNewSequence = {
+            viewModel.onLeave()
+            onNewSequence()
+        },
+        onStartSequence = { id, depth ->
+            viewModel.onLeave()
+            onStartSequence(id, depth)
+        },
         onDuplicate = { viewModel.duplicate(it, copySuffix) },
         onRename = viewModel::rename,
         onDelete = viewModel::delete,
         onUndoDelete = viewModel::undoDelete,
         onUndoDismissed = viewModel::onUndoDismissed,
-        onOpenHistory = onOpenHistory,
+        onOpenHistory = {
+            viewModel.onLeave()
+            onOpenHistory()
+        },
     )
 }
 
@@ -101,8 +117,8 @@ fun SequencesListScreen(
     onDuplicate: (SequenceId) -> Unit,
     onRename: (SequenceId, String) -> Unit,
     onDelete: (SequenceId) -> Unit,
-    onUndoDelete: () -> Unit,
-    onUndoDismissed: () -> Unit,
+    onUndoDelete: (Long) -> Unit,
+    onUndoDismissed: (Long) -> Unit,
     modifier: Modifier = Modifier,
     onOpenHistory: () -> Unit = {},
 ) {
@@ -110,20 +126,15 @@ fun SequencesListScreen(
     var renameTarget by remember { mutableStateOf<SequenceCardUi?>(null) }
     var depthTarget by remember { mutableStateOf<SequenceCardUi?>(null) }
 
-    val deletedName = uiState.recentlyDeletedName
+    val deleted = uiState.recentlyDeleted
     val untitled = stringResource(R.string.sequences_untitled)
-    val deletedMessage = stringResource(R.string.sequences_deleted, deletedName?.ifBlank { untitled } ?: "")
-    val undoLabel = stringResource(R.string.sequences_undo)
-    LaunchedEffect(deletedName) {
-        if (deletedName == null) return@LaunchedEffect
-        val result =
-            snackbarHostState.showSnackbar(
-                message = deletedMessage,
-                actionLabel = undoLabel,
-                duration = SnackbarDuration.Long,
-            )
-        if (result == SnackbarResult.ActionPerformed) onUndoDelete() else onUndoDismissed()
-    }
+    DeletedRecordSnackbar(
+        key = deleted?.id,
+        name = deleted?.name?.ifBlank { untitled }.orEmpty(),
+        hostState = snackbarHostState,
+        onUndo = onUndoDelete,
+        onTimeout = onUndoDismissed,
+    )
 
     Scaffold(
         modifier = modifier.fillMaxSize(),

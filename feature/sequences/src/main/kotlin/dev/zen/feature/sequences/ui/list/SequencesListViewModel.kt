@@ -40,10 +40,16 @@ data class SequenceCardUi(
 data class SequencesListUiState(
     val isLoading: Boolean = true,
     val cards: List<SequenceCardUi> = emptyList(),
-    /** Name of the sequence just deleted; non-null while the Undo snackbar should show. */
-    val recentlyDeletedName: String? = null,
+    /** The sequence just deleted; non-null while its Undo snackbar should show. */
+    val recentlyDeleted: DeletedSequence? = null,
     /** The bells' stream is at volume 0, so a sit started now would be silent. */
     val mutedOutput: AudioOutput? = null,
+)
+
+/** Keyed by [id], so a second sequence of the same name gets a snackbar of its own. */
+data class DeletedSequence(
+    val id: Long,
+    val name: String,
 )
 
 @HiltViewModel
@@ -61,7 +67,7 @@ constructor(
             SequencesListUiState(
                 isLoading = false,
                 cards = sequences.map { it.toCard() },
-                recentlyDeletedName = deleted?.name,
+                recentlyDeleted = deleted?.let { DeletedSequence(it.id.value, it.name) },
                 mutedOutput = muted,
             )
         }.stateIn(
@@ -86,14 +92,21 @@ constructor(
         }
     }
 
-    fun undoDelete() {
-        val snapshot = recentlyDeleted.value ?: return
+    /** Undo from the snackbar shown for [id]; a snackbar for an earlier delete does nothing. */
+    fun undoDelete(id: Long) {
+        val snapshot = recentlyDeleted.value?.takeIf { it.id.value == id } ?: return
         recentlyDeleted.value = null
         viewModelScope.launch { repository.restore(snapshot) }
     }
 
-    fun onUndoDismissed() {
-        recentlyDeleted.update { null }
+    /** The snackbar shown for [id] went away; a late one for an earlier delete leaves the newer Undo. */
+    fun onUndoDismissed(id: Long) {
+        recentlyDeleted.update { current -> current?.takeUnless { it.id.value == id } }
+    }
+
+    /** Leaving the list cancels its snackbar, so its Undo is given up rather than replayed on return. */
+    fun onLeave() {
+        recentlyDeleted.value = null
     }
 }
 
