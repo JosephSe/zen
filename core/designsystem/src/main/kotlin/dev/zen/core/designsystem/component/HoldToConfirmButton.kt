@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.zen.core.designsystem.R
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -69,6 +70,7 @@ fun HoldToConfirmButton(
     val currentOnConfirm by rememberUpdatedState(onConfirm)
     val currentOnHoldStart by rememberUpdatedState(onHoldStart)
     val currentOnHoldCancel by rememberUpdatedState(onHoldCancel)
+    val currentEnabled by rememberUpdatedState(enabled)
 
     val effectiveContainer =
         if (enabled) containerColor else containerColor.copy(alpha = 0.45f)
@@ -113,17 +115,27 @@ fun HoldToConfirmButton(
                             val startNanos = withFrameNanos { it }
                             while (progress < 1f) {
                                 val elapsedMs = (withFrameNanos { it } - startNanos) / NANOS_PER_MILLI
+                                // A frame already handed out can still resume a cancelled ramp once.
+                                ensureActive()
                                 progress = (elapsedMs.toFloat() / holdDurationMs).coerceAtMost(1f)
+                            }
+                            // Disabled while held (e.g. the stage ended under the finger): no confirm.
+                            if (!currentEnabled) {
+                                progress = 0f
+                                return@launch
                             }
                             confirmed = true
                             currentOnConfirm()
                         }
-                    waitForUpOrCancellation()
-                    holdJob.cancel()
-                    if (!confirmed) {
-                        currentOnHoldCancel()
+                    // The ramp runs in the composition's scope, so it must be stopped however this
+                    // gesture ends, including when `enabled` changes and restarts the gesture handler.
+                    try {
+                        waitForUpOrCancellation()
+                    } finally {
+                        holdJob.cancel()
+                        if (!confirmed) currentOnHoldCancel()
+                        progress = 0f
                     }
-                    progress = 0f
                 }
             }
             .padding(horizontal = 20.dp, vertical = 12.dp),

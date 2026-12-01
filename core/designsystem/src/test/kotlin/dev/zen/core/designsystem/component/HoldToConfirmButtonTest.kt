@@ -1,5 +1,8 @@
 package dev.zen.core.designsystem.component
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -83,6 +86,39 @@ class HoldToConfirmButtonTest {
         composeTestRule.mainClock.advanceTimeBy(100L)
         assertThat(confirmCount).isEqualTo(1)
         assertThat(cancelCount).isEqualTo(0)
+    }
+
+    // Disabling restarted the gesture handler, but the ramp ran on in its own scope and still confirmed.
+    @Test
+    fun disabledMidHold_neverConfirms_andTheHoldIsCancelledAndCleared() {
+        var confirmCount = 0
+        var cancelCount = 0
+        var enabled by mutableStateOf(true)
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            ZenTheme {
+                HoldToConfirmButton(
+                    label = "End Sit",
+                    enabled = enabled,
+                    onConfirm = { confirmCount++ },
+                    onHoldCancel = { cancelCount++ },
+                )
+            }
+        }
+
+        val node = composeTestRule.onNodeWithText("End Sit")
+        node.performTouchInput { down(center) }
+        composeTestRule.mainClock.advanceTimeBy(1_000L)
+        enabled = false
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(1_500L)
+        node.performTouchInput { up() }
+        composeTestRule.mainClock.advanceTimeBy(100L)
+
+        assertThat(confirmCount).isEqualTo(0)
+        assertThat(cancelCount).isEqualTo(1)
+        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Hold 1.5 seconds to confirm"))
     }
 
     @Test
