@@ -149,6 +149,50 @@ class StillnessGateTimelineTest {
     }
 
     @Test
+    fun aBookmarkJustAsAWindowOpens_stopsListening_andArmsTheNextWindow() {
+        val sampling = step(start()).runtime
+
+        // The tap beats the window's own alarm.
+        val night = LiminalTimeline.tap(sampling, t0 + gate + 1_000L).runtime
+
+        assertThat(night.pendingCues.none { it.windowIndex == 0 }).isTrue()
+        assertThat(night.stillnessSampling).isFalse()
+        assertThat(samples(night)).containsExactly(t0 + gate + slot - lead)
+        val gateOver = step(night).runtime // the silence gate's own alarm, due as the window opened
+        val listening = step(gateOver).runtime
+        assertThat(listening.stillnessSampling).isTrue()
+        assertThat(step(listening).cue?.windowIndex).isEqualTo(1)
+    }
+
+    @Test
+    fun aBookmarkAsAWindowOpensBeforeItsSampleWasDelivered_dropsThatSample() {
+        val night = LiminalTimeline.tap(start(), t0 + gate).runtime
+
+        assertThat(night.stillnessSampling).isFalse()
+        assertThat(samples(night)).containsExactly(t0 + gate + slot - lead)
+    }
+
+    @Test
+    fun aBookmarkBeforeTheWindow_leavesTheSensorListening() {
+        val sampling = step(start()).runtime
+
+        val night = LiminalTimeline.tap(sampling, t0 + gate - 60_000L).runtime
+
+        assertThat(night.stillnessSampling).isTrue()
+        assertThat(night.boundaries).isEqualTo(sampling.boundaries)
+    }
+
+    @Test
+    fun aBookmarkInAnOpenWindow_leavesTheNextWindowsSampleAlone() {
+        val opened = step(step(start()).runtime).runtime
+
+        val night = LiminalTimeline.tap(opened, t0 + gate + 30_000L).runtime
+
+        assertThat(night.boundaries).isEqualTo(opened.boundaries)
+        assertThat(night.stillnessSampling).isFalse()
+    }
+
+    @Test
     fun endingTheNight_stopsSampling() {
         val sampling = step(start()).runtime
 

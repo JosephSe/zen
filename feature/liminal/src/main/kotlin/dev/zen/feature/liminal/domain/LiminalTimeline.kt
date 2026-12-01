@@ -319,7 +319,10 @@ object LiminalTimeline {
                 pulsesCancelled = runtime.pulsesCancelled + withheld.size,
                 transitionSeq = runtime.transitionSeq + 1,
             )
-        return NightTapResult(night, NightTapKind.BOOKMARKED, withheld.size)
+        // A window withheld before it opened never reaches [advanceDue]: its evidence is spent here.
+        val listeningForIt = withheld.any { it.pulseIndex == 0 }
+        val result = if (listeningForIt) withStillnessSample(night.copy(stillnessSampling = false)) else night
+        return NightTapResult(result, NightTapKind.BOOKMARKED, withheld.size)
     }
 
     private fun ghostWindows(config: LiminalConfig, starts: List<Long>): List<PlannedCue> {

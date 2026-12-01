@@ -337,3 +337,7 @@ The exact-alarm scheduler remembered pending alarms only in memory, armed them o
 
 A quick two-finger touch could run *stop* before *start* and leave the microphone open, the listening pulse fired before the recorder had started, Ghost Chimes could ring into a memo, and a memo started from TalkBack had nothing to stop it. `NightViewModel` now feeds memo requests to the controller one at a time through a channel. The 3-minute ceiling moved from the ViewModel into `LiminalControllerImpl`, beside the recorder. The double pulse follows a successful start, and a failed start gives the single bookmark tick. While the microphone is open, a ringing cue is cut and due Ghost Chimes are neither rung nor sent to the watch; the other cues still ring. Their timeline events are still logged as fired. The night ending, the night screen leaving composition (including a rotation) and the app stopping all close the memo.
 
+## Fix — A Bookmark Could Stop Stillness Gating
+
+A tap that landed as a Ghost Chime window opened, before its alarm, withheld the window's first pulse. Nothing then marked the movement sensor's run as finished, so it kept listening and no later window was gated. The bookmark now ends that run and arms the next window's sample. Taps inside an open window, or before one, leave the sampling schedule alone.
+
