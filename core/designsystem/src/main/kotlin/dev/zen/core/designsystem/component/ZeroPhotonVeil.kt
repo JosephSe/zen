@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -86,29 +87,24 @@ fun ScreenBrightnessEffect(
     dimmedBrightness: Float = 0.01f,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val activity = remember(context) { context.findActivity() }
+    val token = remember { Any() }
 
-    DisposableEffect(activity, dimmed, dimmedBrightness) {
+    DisposableEffect(activity, view, dimmed, dimmedBrightness) {
         val window = activity?.window
-        val originalBrightness =
-            window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        if (window != null) {
+        val requests = WindowRequests.of(view)
+        fun show(brightness: Float) {
+            if (window == null) return
             val params = window.attributes
-            params.screenBrightness =
-                if (dimmed) {
-                    dimmedBrightness.coerceIn(0.01f, 1f)
-                } else {
-                    WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                }
+            params.screenBrightness = brightness
             window.attributes = params
         }
-        onDispose {
-            if (window != null) {
-                val params = window.attributes
-                params.screenBrightness = originalBrightness
-                window.attributes = params
-            }
-        }
+        val wanted = if (dimmed) dimmedBrightness.coerceIn(0.01f, 1f) else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        val current = window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        show(requests.requestBrightness(token, wanted, current))
+        // Another screen's request (one arriving in a transition) outlives this one's clean-up.
+        onDispose { show(requests.releaseBrightness(token)) }
     }
 }
 
