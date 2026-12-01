@@ -139,6 +139,7 @@
 
 ### 14. Missing `BackHandler` on `SessionScreen` and `NightScreen`
 - **Impact / Area:** High — Dark-Room / Eyes-Closed Safety (`:feature:sequences`, `:feature:liminal`)
+- **Status:** ✅ Done in `f477d95`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/session/SessionScreen.kt`
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/night/NightScreen.kt`
