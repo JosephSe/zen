@@ -449,6 +449,7 @@
 
 ### 50. 200% font-scale layout crushes
 - **Impact / Area:** Medium — Dynamic Type / Accessibility (`:feature:sequences`)
+- **Status:** ✅ Done in `f1f8936`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/editor/EditorSheets.kt:444-465`
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/editor/SequenceEditorScreen.kt`
