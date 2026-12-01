@@ -523,6 +523,7 @@
 
 ### 58. Repeat stage (`RoundsSpecEditor`) UX friction
 - **Impact / Area:** Low — Editor Usability (`:feature:sequences`)
+- **Status:** ✅ Done in `2adeeb5`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/domain/Rounds.kt:20-21`
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/editor/EditorSheets.kt`
