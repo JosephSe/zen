@@ -224,6 +224,7 @@
 
 ### 24. Last `OpenHorizon` stage's Bell Chip is a dead control
 - **Impact / Area:** High — Feature Correctness (`:feature:sequences`)
+- **Status:** ✅ Done in `52f168f`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/editor/SequenceEditorUiState.kt:53-55`
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/domain/SessionTimeline.kt:35, 318`
