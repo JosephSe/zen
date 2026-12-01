@@ -203,7 +203,7 @@ class WristNightService : Service() {
                 override fun onAvailabilityChanged(dataType: DeltaDataType<*, *>, availability: Availability) = Unit
 
                 override fun onDataReceived(data: DataPointContainer) {
-                    data.getData(DataType.HEART_RATE_BPM).forEach { point ->
+                    data.getData(DataType.HEART_RATE_BPM).filter { it.isUsableHeartRate() }.forEach { point ->
                         session.addHeartRate(HrSample(point.timeDurationFromBoot.toMillis(), point.value.toFloat()))
                     }
                 }

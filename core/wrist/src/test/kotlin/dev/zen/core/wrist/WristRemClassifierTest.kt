@@ -55,6 +55,26 @@ class WristRemClassifierTest {
         assertThat(s.verdict(nowElapsed = t0 + 4 * minute, charging = false)).isEqualTo(WristVerdict.FIRE_NOW)
     }
 
+    // A watch lying on the nightstand reads no pulse; knocking it must not look like a restless sleeper.
+    @Test
+    fun movementWithoutAHeartRate_isUnknown_notDefer() {
+        val s = session
+        s.addMotion(AccelSample(t0 + 3 * minute - 1_000L, 0f, 0f, 9.81f))
+        s.addMotion(AccelSample(t0 + 3 * minute, 4f, 3f, 7f))
+
+        assertThat(s.verdict(nowElapsed = t0 + 4 * minute, charging = false)).isEqualTo(WristVerdict.UNKNOWN)
+    }
+
+    @Test
+    fun movementWithTooFewHeartRateReadings_isUnknown_notDefer() {
+        val s = session
+        heartRate(minutes = 4, meanBpm = 62f, swingBpm = 6f).take(30).forEach(s::addHeartRate)
+        s.addMotion(AccelSample(t0 + 3 * minute - 1_000L, 0f, 0f, 9.81f))
+        s.addMotion(AccelSample(t0 + 3 * minute, 4f, 3f, 7f))
+
+        assertThat(s.verdict(nowElapsed = t0 + 4 * minute, charging = false)).isEqualTo(WristVerdict.UNKNOWN)
+    }
+
     @Test
     fun onTheCharger_isUnknown_soThePhoneDecides() {
         val s = session

@@ -11,10 +11,11 @@ data class HrSample(
 /**
  * The watch's pure REM read (plan 0003 §5.1). REM sleep keeps the body still (atonia) while the
  * heart rate wanders; deep NREM is still too, but with a slow, steady pulse. So:
+ * - on the charger, or with fewer than [MIN_HR_SAMPLES] readings (a watch off the wrist, however
+ *   it is knocked about) → [WristVerdict.UNKNOWN] (the phone decides);
  * - wrist movement in the last [MOVEMENT_LOOKBACK_MS] → [WristVerdict.DEFER];
  * - otherwise a heart rate whose spread over the last [HR_WINDOW_MS] is at least [MIN_SD_BPM] →
- *   [WristVerdict.FIRE_NOW], and a steadier one → [WristVerdict.DEFER];
- * - on the charger, or with too few readings → [WristVerdict.UNKNOWN] (the phone decides).
+ *   [WristVerdict.FIRE_NOW], and a steadier one → [WristVerdict.DEFER].
  */
 object WristRemClassifier {
     const val HR_WINDOW_MS = 3 * 60_000L
@@ -31,9 +32,9 @@ object WristRemClassifier {
 
     fun classify(heartRate: List<HrSample>, lastMovementAt: Long?, nowElapsed: Long, charging: Boolean): WristVerdict {
         if (charging) return WristVerdict.UNKNOWN
-        if (lastMovementAt != null && lastMovementAt >= nowElapsed - MOVEMENT_LOOKBACK_MS) return WristVerdict.DEFER
         val recent = heartRate.filter { it.bpm > 0f && it.atElapsed > nowElapsed - HR_WINDOW_MS && it.atElapsed <= nowElapsed }
         if (recent.size < MIN_HR_SAMPLES) return WristVerdict.UNKNOWN
+        if (lastMovementAt != null && lastMovementAt >= nowElapsed - MOVEMENT_LOOKBACK_MS) return WristVerdict.DEFER
         val mean = recent.sumOf { it.bpm.toDouble() } / recent.size
         val sd = sqrt(recent.sumOf { (it.bpm - mean) * (it.bpm - mean) } / recent.size)
         return if (sd >= MIN_SD_BPM) WristVerdict.FIRE_NOW else WristVerdict.DEFER
