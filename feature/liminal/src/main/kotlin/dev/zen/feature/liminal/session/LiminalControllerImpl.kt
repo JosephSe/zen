@@ -16,6 +16,7 @@ import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
 import dev.zen.core.datastore.ActiveLiminalDataStore
 import dev.zen.core.datastore.ActiveLiminalSnapshot
+import dev.zen.core.wrist.WristCueDeclineHandler
 import dev.zen.core.wrist.WristLink
 import dev.zen.core.wrist.WristProtocol
 import dev.zen.feature.liminal.data.VoiceMemoRecorder
@@ -63,7 +64,8 @@ constructor(
     private val recorder: VoiceMemoRecorder,
     private val wrist: WristLink,
     @param:ApplicationScope private val appScope: CoroutineScope,
-) : LiminalController {
+) : LiminalController,
+    WristCueDeclineHandler {
     private val mutex = Mutex()
     private val _night = MutableStateFlow<ActiveNight?>(null)
     override val night: StateFlow<ActiveNight?> = _night.asStateFlow()
@@ -357,10 +359,31 @@ constructor(
             return
         }
         if (mode == WristCueMode.WITH_CHIME) ring(cue, profile)
+        // The chime that rang already is the fallback; only a wrist-only cue can be left with nothing.
+        if (mode == WristCueMode.WRIST_ONLY) synchronized(cueLock) { onTheWrist = OnTheWrist(cue, profile) }
         appScope.launch {
             val tapped = wrist.send(WristProtocol.GHOST_TAP, WristProtocol.encodePulse(cue.pulseIndex ?: 0))
-            if (!tapped && mode == WristCueMode.WRIST_ONLY && _night.value?.runtime?.isFinished == false) ring(cue, profile)
+            if (!tapped) ringAfterAll(cue.pulseIndex ?: 0)
         }
+    }
+
+    /** The wrist-only chime last sent to the watch, kept until it is answered for. */
+    private class OnTheWrist(
+        val cue: PlannedCue,
+        val profile: AcousticProfile,
+    )
+
+    private var onTheWrist: OnTheWrist? = null
+
+    /** The watch sits on its charger and could not buzz: the bedside chime rings after all. */
+    override fun onGhostTapDeclined(pulseIndex: Int) = ringAfterAll(pulseIndex)
+
+    private fun ringAfterAll(pulseIndex: Int) {
+        val pending =
+            synchronized(cueLock) {
+                onTheWrist?.takeIf { (it.cue.pulseIndex ?: 0) == pulseIndex }?.also { onTheWrist = null }
+            } ?: return
+        if (_night.value?.runtime?.isFinished == false) ring(pending.cue, pending.profile)
     }
 
     /** Fire-and-forget at an absolute dB level (volume 100 %, gain `10^(dB/20)`); never awaited. */

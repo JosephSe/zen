@@ -552,6 +552,62 @@ class LiminalControllerImplTest {
         assertThat(played().single().second.attenuationDb).isEqualTo(ghostLevelDb)
     }
 
+    // A watch on its charger cannot be felt: it says so, and the bedside chime rings instead.
+
+    @Test
+    fun wristOnly_aTapTheWatchDeclined_ringsTheBedsideChimeAfterAll() = runTest {
+        wristLink.reachable = true
+        val controller = controller()
+        controller.start(config().copy(runBedtimeConditioning = false, wristCue = WristCueMode.WRIST_ONLY))
+        controller.deliverNext()
+        assertThat(played()).isEmpty()
+
+        controller.onGhostTapDeclined(pulseIndex = 0)
+
+        assertThat(played().single().second.attenuationDb).isEqualTo(ghostLevelDb)
+    }
+
+    @Test
+    fun wristOnly_aDeclineRingsOnce_andOnlyForTheTapItAnswers() = runTest {
+        wristLink.reachable = true
+        val controller = controller()
+        controller.start(config().copy(runBedtimeConditioning = false, wristCue = WristCueMode.WRIST_ONLY))
+        controller.deliverNext() // pulse 0 goes to the wrist
+
+        controller.onGhostTapDeclined(pulseIndex = 1)
+        assertThat(played()).isEmpty()
+
+        controller.onGhostTapDeclined(pulseIndex = 0)
+        controller.onGhostTapDeclined(pulseIndex = 0)
+        assertThat(played()).hasSize(1)
+    }
+
+    @Test
+    fun wristOnly_aDeclineAfterTheNightEnded_staysSilent() = runTest {
+        wristLink.reachable = true
+        val controller = controller()
+        controller.start(config().copy(runBedtimeConditioning = false, wristCue = WristCueMode.WRIST_ONLY))
+        controller.deliverNext()
+        controller.end()
+
+        controller.onGhostTapDeclined(pulseIndex = 0)
+
+        assertThat(played()).isEmpty()
+    }
+
+    @Test
+    fun withChime_aDeclinedTap_doesNotRingASecondTime() = runTest {
+        wristLink.reachable = true
+        val controller = controller()
+        controller.start(config().copy(runBedtimeConditioning = false, wristCue = WristCueMode.WITH_CHIME))
+        controller.deliverNext()
+        assertThat(played()).hasSize(1)
+
+        controller.onGhostTapDeclined(pulseIndex = 0)
+
+        assertThat(played()).hasSize(1)
+    }
+
     @Test
     fun withChime_ringsAndTaps_butConditioningAndTheWakeBowlStayAudible() = runTest {
         wristLink.reachable = true

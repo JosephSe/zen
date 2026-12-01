@@ -41,6 +41,9 @@ object WristProtocol {
     /** A Ghost Chime pulse delivered as a wrist micro-vibration; payload is the pulse index. */
     const val GHOST_TAP = "/zen/liminal/ghost_tap"
 
+    /** Reply to [GHOST_TAP] from a watch that cannot be felt (on its charger): the phone rings instead. Payload is the pulse index. */
+    const val GHOST_TAP_DECLINED = "/zen/liminal/ghost_tap_declined"
+
     /** Reply to [TAP]; payload is a [WristTapResult]. */
     const val TAP_RESULT = "/zen/wrist/tap_result"
 
@@ -94,6 +97,11 @@ class WristVerdicts {
         /** Verdicts come every minute; two missed in a row means the watch has gone. */
         const val MAX_AGE_MS = 2 * 60_000L
     }
+}
+
+/** Phone side: a feature that handed a Ghost Chime pulse to the watch hears the watch could not buzz it. */
+fun interface WristCueDeclineHandler {
+    fun onGhostTapDeclined(pulseIndex: Int)
 }
 
 /** Phone side: one feature's answer to a wrist tap; `null` when it has nothing running. */

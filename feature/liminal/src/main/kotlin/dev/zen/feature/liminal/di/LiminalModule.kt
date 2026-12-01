@@ -10,6 +10,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import dev.zen.core.common.AppInitializer
 import dev.zen.core.designsystem.FeatureEntry
+import dev.zen.core.wrist.WristCueDeclineHandler
 import dev.zen.core.wrist.WristTapHandler
 import dev.zen.feature.liminal.LiminalFeatureEntry
 import dev.zen.feature.liminal.data.AcousticProfileRepository
@@ -97,6 +98,10 @@ abstract class LiminalModule {
     @Binds
     @IntoSet
     abstract fun bindWristTapHandler(handler: LiminalWristTapHandler): WristTapHandler
+
+    @Binds
+    @IntoSet
+    abstract fun bindWristCueDeclineHandler(impl: LiminalControllerImpl): WristCueDeclineHandler
 
     companion object {
         @Provides

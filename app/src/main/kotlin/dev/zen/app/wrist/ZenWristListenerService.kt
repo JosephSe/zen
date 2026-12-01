@@ -5,6 +5,7 @@ import com.google.android.gms.wearable.WearableListenerService
 import dagger.hilt.android.AndroidEntryPoint
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.Clock
+import dev.zen.core.wrist.WristCueDeclineHandler
 import dev.zen.core.wrist.WristLink
 import dev.zen.core.wrist.WristProtocol
 import dev.zen.core.wrist.WristTapHandler
@@ -23,6 +24,8 @@ class ZenWristListenerService : WearableListenerService() {
 
     @Inject lateinit var tapHandlers: Set<@JvmSuppressWildcards WristTapHandler>
 
+    @Inject lateinit var declineHandlers: Set<@JvmSuppressWildcards WristCueDeclineHandler>
+
     @Inject lateinit var link: WristLink
 
     @Inject lateinit var clock: Clock
@@ -34,6 +37,11 @@ class ZenWristListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         when (event.path) {
             WristProtocol.VERDICT -> WristProtocol.decodeVerdict(event.data)?.let { verdicts.record(it, clock.elapsedRealtime()) }
+
+            WristProtocol.GHOST_TAP_DECLINED -> {
+                val pulse = WristProtocol.decodePulse(event.data)
+                declineHandlers.forEach { it.onGhostTapDeclined(pulse) }
+            }
 
             WristProtocol.TAP -> {
                 val node = event.sourceNodeId
