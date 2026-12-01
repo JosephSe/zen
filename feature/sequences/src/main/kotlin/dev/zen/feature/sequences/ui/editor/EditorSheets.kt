@@ -24,7 +24,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -34,7 +33,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import dev.zen.core.audio.BellCatalog
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.component.DurationPicker
+import dev.zen.core.designsystem.component.ZenModalBottomSheet
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
@@ -99,10 +98,7 @@ internal fun StageSpecSheet(
     onAutoCountChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+    ZenModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier =
             Modifier
@@ -673,10 +669,7 @@ internal fun BellSheet(
         onStopPreview()
         onDismiss()
     }
-    ModalBottomSheet(
-        onDismissRequest = dismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+    ZenModalBottomSheet(onDismissRequest = dismiss) {
         Column(
             modifier =
             Modifier
