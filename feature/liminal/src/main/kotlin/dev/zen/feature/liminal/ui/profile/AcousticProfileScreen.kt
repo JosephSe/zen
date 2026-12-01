@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -31,7 +32,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -239,8 +242,33 @@ private fun ProfileForm(
     }
 
     if (state.canDelete) {
-        TextButton(onClick = onDelete, modifier = Modifier.zenMinTouchTarget().testTag("profile_delete")) {
+        // A calibration takes a quiet room and a few minutes at the pillow, so a stray tap must not undo it.
+        var confirming by rememberSaveable { mutableStateOf(false) }
+        TextButton(onClick = { confirming = true }, modifier = Modifier.zenMinTouchTarget().testTag("profile_delete")) {
             Text(stringResource(R.string.profile_delete), color = MaterialTheme.colorScheme.error)
+        }
+        if (confirming) {
+            AlertDialog(
+                onDismissRequest = { confirming = false },
+                title = { Text(stringResource(R.string.profile_delete_title, state.profile?.name.orEmpty())) },
+                text = { Text(stringResource(R.string.profile_delete_body)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirming = false
+                            onDelete()
+                        },
+                        modifier = Modifier.testTag("profile_delete_confirm"),
+                    ) {
+                        Text(stringResource(R.string.profile_delete_confirm), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirming = false }, modifier = Modifier.testTag("profile_delete_cancel")) {
+                        Text(stringResource(R.string.profile_delete_cancel))
+                    }
+                },
+            )
         }
     }
 }

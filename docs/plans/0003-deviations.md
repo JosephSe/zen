@@ -420,3 +420,7 @@ Only Settings and the editor's bell sheet warned that the bells' stream was mute
 ## Fix — Stale R8 Verification
 
 The phone's keep rules had last been checked at M6, before Liminal, the watch Data Layer, Health Connect, voice recall and Repeat stages. Both release builds (`:app:assembleRelease`, `:wear:assembleRelease`) were rebuilt and audited against R8's `configuration.txt` and `mapping.txt`: every `dev.zen` manifest component keeps its name, `ZenDatabase_Impl` keeps its name, the codec and route serializers survive, enums are read and written by `name`/`valueOf` (kept by the default rules), Health Connect is the platform API, and the watch's Health Services protobuf messages are covered by that library's own rule. No keep rule was needed, so `proguard-rules.pro` (phone and watch) only records the audit. `tools/releasecheck/check_release.py` repeats the mechanical checks after a build, including that neither module's debug or release manifest asks for a network permission. No release build has been run on the phone or the watch in this pass: R8 can still break code reached reflectively in ways the mapping does not show.
+
+## Fix — One Tap Deleted a Calibrated Profile
+
+*Delete profile* removed the profile, and its calibrated whisper floor, on a single tap. It now opens a confirmation dialog (*Delete* / *Cancel*) first. A dialog rather than the *Undo* snackbar used for sits, nights and memos: deleting leaves the profile screen, so there would be no screen left to show the snackbar on. Nights already logged keep the profile's name, as before.

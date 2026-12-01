@@ -29,6 +29,10 @@
     <string name="profile_boost_value">%1$s above floor · chimes at %2$s (%3$s)</string>
     <string name="profile_test">Test next to pillow</string>
     <string name="profile_delete">Delete profile</string>
+    <string name="profile_delete_title">Delete %1$s?</string>
+    <string name="profile_delete_body">Its calibrated whisper floor goes with it. Nights already logged keep their record.</string>
+    <string name="profile_delete_confirm">Delete</string>
+    <string name="profile_delete_cancel">Cancel</string>
     <string name="profile_missing">This profile no longer exists.</string>
     <string name="profile_stream_changed">System volume is at step %1$d of %2$d, but this profile was calibrated at step %3$d. Set it back or recalibrate.</string>
 

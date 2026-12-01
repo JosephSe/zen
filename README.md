@@ -64,7 +64,7 @@ Everything works offline. The app has no `INTERNET` permission.
 - **Accessibility:** TalkBack labels and state descriptions throughout, layouts that hold up at 200 % font size, and large touch targets.
 
 ### Liminal OBE & REM Lab (`L1`–`L4`, `K3`–`K5`)
-- **Acoustic profiles & whisper-floor calibration:** lie where the phone will sleep, and tap the moment you first hear tones rising from −54 dB. Ghost Chimes then play just above that floor. You get a warning if the system volume step has changed since calibration. On the profile and calibration screens the volume keys move the profile's own stream (Alarm or Media), and the step shown follows them as you press. Before a night starts, the setup screen warns if that stream is off (the chimes would be silent) or not at its calibrated step, and its volume keys move that stream too.
+- **Acoustic profiles & whisper-floor calibration:** lie where the phone will sleep, and tap the moment you first hear tones rising from −54 dB. Ghost Chimes then play just above that floor. Deleting a profile asks first. You get a warning if the system volume step has changed since calibration. On the profile and calibration screens the volume keys move the profile's own stream (Alarm or Media), and the step shown follows them as you press. Before a night starts, the setup screen warns if that stream is off (the chimes would be silent) or not at its calibrated step, and its volume keys move that stream too.
 - **Totems:** *Theta shimmer*, *Crystal drop* and *Distant bowl*. They have no strike: each swells in and fades out on its own, so you never move to dismiss it.
 - **Two night protocols:**
   - **Passive TLR:** whisper-level Ghost Chimes in the late-REM window, 4 h 45 to 6 h 45 after lights-out.

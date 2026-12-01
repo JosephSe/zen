@@ -139,4 +139,34 @@ class LiminalScreensTest {
         composeTestRule.onNodeWithTag("profile_test").performScrollTo().performClick()
         assertThat(events).containsExactly("totem_crystal_drop", "calibrate", "test").inOrder()
     }
+
+    // A calibrated profile took a pillow-side calibration to make; one stray tap deleted it.
+    @Test
+    fun profile_deleteAsksFirst_andOnlyTheConfirmationDeletes() {
+        var deletes = 0
+        composeTestRule.setContent {
+            ZenTheme {
+                AcousticProfileScreen(
+                    state = AcousticProfileUiState(loading = false, profile = pillow, nameInput = pillow.name, streamStep = StreamStep(1, 7), canDelete = true),
+                    onBack = {},
+                    onNameChange = {},
+                    onTotemSelected = {},
+                    onOutputSelected = {},
+                    onBoostCommitted = {},
+                    onTest = {},
+                    onCalibrate = {},
+                    onDelete = { deletes++ },
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("profile_delete").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("profile_delete_cancel").performClick()
+        assertThat(deletes).isEqualTo(0)
+        composeTestRule.onNodeWithTag("profile_delete_confirm").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("profile_delete").performScrollTo().performClick()
+        assertThat(deletes).isEqualTo(0)
+        composeTestRule.onNodeWithTag("profile_delete_confirm").performClick()
+        assertThat(deletes).isEqualTo(1)
+    }
 }
