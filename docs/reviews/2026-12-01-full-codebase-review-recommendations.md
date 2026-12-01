@@ -148,6 +148,7 @@
 
 ### 15. `SwipeToDismissBox` on Voice Memos traps horizontal rewind scrubs and permanently deletes `.m4a` files with no Undo
 - **Impact / Area:** High — Irreversible Data Loss / Usability (`:feature:liminal`)
+- **Status:** ✅ Done in `8365948`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/summary/NightSummaryScreen.kt:413-478`
 - **Problem:** Each `VoiceMemoRow` wraps a horizontal seek `Slider` inside a `SwipeToDismissBox` and deletes the recorded `.m4a` dream memo immediately on dismiss with zero confirmation or Undo recovery. Scrubbing near the left/right edges can accidentally trigger permanent audio loss.
