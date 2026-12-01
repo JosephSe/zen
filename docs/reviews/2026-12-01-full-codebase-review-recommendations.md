@@ -189,6 +189,7 @@
 
 ### 20. Wear HR classifier ignores `HeartRateAccuracy.sensorStatus` and checks movement before `MIN_HR_SAMPLES`
 - **Impact / Area:** High — REM Gate Accuracy (`:wear`, `:core:wrist`)
+- **Status:** ✅ Done in `387da96`
 - **Files:**
   - `wear/src/main/kotlin/dev/zen/wear/WristNightService.kt:166-168`
   - `core/wrist/src/main/kotlin/dev/zen/core/wrist/WristRemClassifier.kt:34-36`
