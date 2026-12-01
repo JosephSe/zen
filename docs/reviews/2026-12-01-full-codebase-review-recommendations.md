@@ -20,6 +20,7 @@
 
 ### 1. History swipe-to-delete + Undo infinite re-delete loop
 - **Impact / Area:** Critical — Data Integrity / Core UI (`:core:designsystem`, `:feature:sequences`, `:feature:liminal`)
+- **Status:** ✅ Done in `44ec479`
 - **Files:**
   - `core/designsystem/src/main/kotlin/dev/zen/core/designsystem/component/DeletableRow.kt:62-66`
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/history/HistoryScreen.kt:135-139`
@@ -235,6 +236,7 @@
 
 ### 28. TalkBack *Delete* custom action attached to wrong semantics node in `DeletableRow`
 - **Impact / Area:** High — Accessibility (`:core:designsystem`)
+- **Status:** ✅ Done in `44ec479`
 - **Files:**
   - `core/designsystem/src/main/kotlin/dev/zen/core/designsystem/component/DeletableRow.kt:80-98`
 - **Problem:** `customActions = [Delete]` is placed on the outer unmerged `SwipeToDismissBox` rather than the inner row `Box`. On `NightHistoryScreen`, TalkBack focuses the child `combinedClickable` node and misses the *Delete* custom action (seeing only `OnLongClick("Delete")` which opens a menu). On `HistoryScreen`, neither container merges descendants, so TalkBack traverses individual `Text` leaves without any *Delete* action.
@@ -260,6 +262,7 @@
 
 ### 31. Opening Night B while Night A's delete is pending strands Night A's commit and replays the Undo snackbar on Back
 - **Impact / Area:** Medium — Deletion State & Navigation (`:feature:liminal`)
+- **Status:** ✅ Done in `44ec479`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/history/NightHistoryScreen.kt:81-87, 133`
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/navigation/LiminalNavigation.kt:116-122`
@@ -268,6 +271,7 @@
 
 ### 32. `PendingDeletion` snackbar dismissal vs. second delete race can commit or undo the wrong row
 - **Impact / Area:** Medium — Deletion Concurrency (`:core:common`, `:core:designsystem`)
+- **Status:** ✅ Done in `44ec479`
 - **Files:**
   - `core/common/src/main/kotlin/dev/zen/core/common/PendingDeletion.kt:39-46`
   - `core/designsystem/src/main/kotlin/dev/zen/core/designsystem/component/DeletableRow.kt:120-136`
@@ -419,6 +423,7 @@
 
 ### 52. `DeletableRow` swipe background (`errorContainer`) always drawn at rest
 - **Impact / Area:** Medium — Visual Polish (`:core:designsystem`)
+- **Status:** ✅ Done in `44ec479`
 - **Files:**
   - `core/designsystem/src/main/kotlin/dev/zen/core/designsystem/component/DeletableRow.kt:67-79`
 - **Problem:** `backgroundContent` unconditionally paints `errorContainer` and the delete icon behind every card even when `swipe.dismissDirection == SwipeToDismissBoxValue.Settled`, causing a subtle 1 px red corner halo on dark surfaces and red flashes during `animateItem()` transitions.
@@ -474,6 +479,7 @@
 
 ### 59. Minor `DeletableRow` consistency polish
 - **Impact / Area:** Low — Interaction & Test Hygiene (`:core:designsystem`, `:feature:sequences`, `:feature:liminal`)
+- **Status:** ✅ Done in `44ec479`
 - **Files:**
   - `core/designsystem/src/main/kotlin/dev/zen/core/designsystem/component/DeletableRow.kt:96`
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/history/HistoryScreen.kt:136`
@@ -483,6 +489,7 @@
 
 ### 60. Targeted regression & integration test blind spots
 - **Impact / Area:** Low — Verification Coverage (All Modules)
+- **Status:** 🟡 Sub-items 1–3 done in `44ec479`
 - **Files:**
   - `core/designsystem/src/test/kotlin/...`
   - `feature/sequences/src/test/kotlin/dev/zen/feature/sequences/ui/summary/SummaryAndHistoryScreenTest.kt`
