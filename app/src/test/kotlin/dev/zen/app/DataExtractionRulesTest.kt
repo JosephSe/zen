@@ -59,12 +59,13 @@ class DataExtractionRulesTest {
             eventType = parser.next()
         }
 
-        assertThat(cloudIncludes).contains("database" to "zen.db")
+        // The whole directory: Room's write-ahead log (zen.db-wal, zen.db-shm) holds recent writes.
+        assertThat(cloudIncludes).contains("database" to ".")
         assertThat(cloudIncludes).contains("file" to "datastore")
         assertThat(cloudExcludes).contains("file" to "datastore/active_session.preferences_pb")
         assertThat(cloudExcludes).contains("file" to "datastore/active_liminal.preferences_pb")
 
-        assertThat(transferIncludes).contains("database" to "zen.db")
+        assertThat(transferIncludes).contains("database" to ".")
         assertThat(transferIncludes).contains("file" to "datastore")
         assertThat(transferExcludes).contains("file" to "datastore/active_session.preferences_pb")
         assertThat(transferExcludes).contains("file" to "datastore/active_liminal.preferences_pb")

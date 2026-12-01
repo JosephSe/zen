@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="database" path="zen.db" />
+        <!-- The whole directory: zen.db-wal and zen.db-shm hold writes not yet in zen.db. -->
+        <include domain="database" path="." />
         <include domain="file" path="datastore" />
         <exclude domain="file" path="datastore/active_session.preferences_pb" />
         <exclude domain="file" path="datastore/active_liminal.preferences_pb" />
     </cloud-backup>
     <device-transfer>
-        <include domain="database" path="zen.db" />
+        <!-- The whole directory: zen.db-wal and zen.db-shm hold writes not yet in zen.db. -->
+        <include domain="database" path="." />
         <include domain="file" path="datastore" />
         <exclude domain="file" path="datastore/active_session.preferences_pb" />
         <exclude domain="file" path="datastore/active_liminal.preferences_pb" />

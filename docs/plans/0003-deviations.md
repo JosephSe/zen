@@ -301,3 +301,6 @@ Added at the user's request (design: `docs/superpowers/specs/2026-12-01-history-
 
 `SessionService` and `LiminalService` ignored every state change once a practice had finished, then stopped the service. A sit repeated during the closing bell (up to 25 s) therefore lost its foreground service. *End night* tapped after a process death did nothing, because the command ran before the night was restored. Both services now delegate to `PracticeServiceLifecycle` (`core/common`): a new practice cancels the wind-down (and the old completion notification), and the saved practice is restored before an empty state is believed or a notification action is applied. There is no Hilt test harness, so the lifecycle is unit-tested and the few lines of Android wiring are not.
 
+## Fix — Backups Without the Write-Ahead Log
+
+`data_extraction_rules.xml` listed only `zen.db` (as in 0001-deviations item 3). Room runs SQLite in write-ahead-log mode, so recent sequences, logs, profiles and dream notes can live only in `zen.db-wal`. Both cloud backup and device transfer now include the whole database directory (`path="."`).
