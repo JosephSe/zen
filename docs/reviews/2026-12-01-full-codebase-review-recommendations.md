@@ -252,6 +252,7 @@
 
 ### 27. Stream-volume step bugs on Acoustic Profile & Calibration screens + hardware volume keys not targeting `STREAM_ALARM`
 - **Impact / Area:** High — Calibration Accuracy (`:feature:liminal`)
+- **Status:** ✅ Done in `7b52407`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/profile/AcousticProfileViewModel.kt:80-88`
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/calibration/CalibrationViewModel.kt:85-88`
