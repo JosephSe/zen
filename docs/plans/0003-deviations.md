@@ -400,3 +400,7 @@ Since wrist taps stopped bookmarking during the bedtime conditioning (`cab8204`)
 ## Fix — The Last Paravastha's Bell Chip Did Nothing
 
 Plan 0001 §4.4's Last Stage Bell Rule sent the bell chip of a last Timed or Count stage to the sequence's final bell, and left a last Open Horizon stage's chip on its own `endBell`. But `SessionTimeline` rings the final bell whenever the last stage ends, bowing out of a Paravastha included, so that chip edited a bell that never rang (the flagship *Kriya Sadhana* ends on one). `SequenceEditorUiState.isFinalBellStage` is now true for the last stage of any kind. The stage's own `endBell` is left as it was, and is used again if a stage is added after it. The horizon whisper is part of the Open Horizon spec and is unaffected.
+
+## Fix — Start Fell Off the Start Sheet
+
+The Start sheet laid its title, depth dial, preview and *Start* in one column that did not scroll, so a long Sadhana plan at Short or Deep, a small screen or a large font pushed *Start* below the screen. The title, dial and preview now scroll, and *Start* is pinned beneath them.

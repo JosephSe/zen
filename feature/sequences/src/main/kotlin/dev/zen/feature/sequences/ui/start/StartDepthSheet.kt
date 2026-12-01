@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
@@ -76,61 +78,80 @@ fun StartDepthContent(
 ) {
     var selected by rememberSaveable { mutableStateOf(SadhanaDepth.DAILY) }
     val preview = previews.firstOrNull { it.depth == selected }
-    val untitled = stringResource(R.string.sequences_untitled)
-    Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).testTag("start_depth_sheet"),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            stringResource(R.string.start_sheet_title, sequenceName.ifBlank { untitled }),
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val depths = SadhanaDepth.entries
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            depths.forEachIndexed { index, depth ->
-                SegmentedButton(
-                    selected = selected == depth,
-                    onClick = { selected = depth },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = depths.size),
-                    modifier = Modifier.zenMinTouchTarget().testTag("depth_${depth.name}"),
-                ) {
-                    Text(stringResource(depth.labelRes()), maxLines = 1)
-                }
-            }
-        }
-        if (preview != null) {
-            Column(
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    preview.summary.label(stringResource(R.string.sequences_open_suffix)),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.testTag("depth_total"),
-                )
-                Text(
-                    stringResource(selected.hintRes()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (selected != SadhanaDepth.DAILY && preview.changes.isEmpty()) {
-                    Text(
-                        stringResource(R.string.depth_no_changes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                preview.changes.forEach { change -> ChangeRow(change) }
-            }
+    // Start is pinned under a scrolling body, so a long plan or a large font cannot push it off the screen.
+    Column(modifier = modifier.fillMaxWidth().testTag("start_depth_sheet")) {
+        Column(
+            modifier =
+            Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            DepthBody(sequenceName = sequenceName, selected = selected, onSelect = { selected = it }, preview = preview)
         }
         Button(
             onClick = { onStart(selected) },
-            modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("start_sheet_start"),
+            modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp).fillMaxWidth().zenMinTouchTarget().testTag("start_sheet_start"),
         ) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
             Text(stringResource(R.string.sequences_start), modifier = Modifier.padding(start = 6.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DepthBody(
+    sequenceName: String,
+    selected: SadhanaDepth,
+    onSelect: (SadhanaDepth) -> Unit,
+    preview: DepthPreview?,
+) {
+    val untitled = stringResource(R.string.sequences_untitled)
+    Text(
+        stringResource(R.string.start_sheet_title, sequenceName.ifBlank { untitled }),
+        style = MaterialTheme.typography.titleLarge,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+    val depths = SadhanaDepth.entries
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        depths.forEachIndexed { index, depth ->
+            SegmentedButton(
+                selected = selected == depth,
+                onClick = { onSelect(depth) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = depths.size),
+                modifier = Modifier.zenMinTouchTarget().testTag("depth_${depth.name}"),
+            ) {
+                Text(stringResource(depth.labelRes()), maxLines = 1)
+            }
+        }
+    }
+    if (preview != null) {
+        Column(
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                preview.summary.label(stringResource(R.string.sequences_open_suffix)),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.testTag("depth_total"),
+            )
+            Text(
+                stringResource(selected.hintRes()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (selected != SadhanaDepth.DAILY && preview.changes.isEmpty()) {
+                Text(
+                    stringResource(R.string.depth_no_changes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            preview.changes.forEach { change -> ChangeRow(change) }
         }
     }
 }
