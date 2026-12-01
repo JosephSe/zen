@@ -92,6 +92,7 @@ The watch app talks to the phone over Bluetooth only (Wearable Data Layer), neve
 ./gradlew :app:assembleRelease       # R8-minified release → app/build/outputs/apk/release/app-release.apk
 ./gradlew :wear:installDebug         # optional: debug build onto the Pixel Watch (pair it with adb over Wi-Fi first)
 ./gradlew :wear:assembleRelease      # optional: R8-minified watch release → wear/build/outputs/apk/release/wear-release.apk
+python3 tools/releasecheck/check_release.py   # after the builds: no network permission, and R8 kept what Android and Room look up by name
 ```
 
 The watch app uses the same application id (`dev.zen.app`) as the phone app and must be signed with the same key, or the two cannot find each other. Both modules take their release signing from the same place (below), so install the same build type on both: debug with debug, release with release.
