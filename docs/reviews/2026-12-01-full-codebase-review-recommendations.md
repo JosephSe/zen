@@ -74,6 +74,7 @@
 
 ### 7. Editor Undo does not update Sequence Name or Stage Name text fields (and re-corrupts on next keystroke)
 - **Impact / Area:** Critical — Data Loss / Sequence Editor (`:feature:sequences`)
+- **Status:** ✅ Done in `b869c74`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/editor/SequenceEditorScreen.kt:341-353, 381-409`
 - **Problem:** `EditorHeader` and `StageRow` store local `var name by rememberSaveable { mutableStateOf(...) }` without resynchronizing when `uiState.name` or `stage.name` reverts via `undo()`. Tapping Undo updates Room underneath, but the text fields display stale text and typing a single character overwrites the undone name back with stale text.
@@ -494,7 +495,7 @@
 
 ### 60. Targeted regression & integration test blind spots
 - **Impact / Area:** Low — Verification Coverage (All Modules)
-- **Status:** 🟡 Sub-items 1–3 done in `44ec479`; 4 in `ac679e6`
+- **Status:** 🟡 Sub-items 1–3 done in `44ec479`; 4 in `ac679e6`; 5 in `b869c74`
 - **Files:**
   - `core/designsystem/src/test/kotlin/...`
   - `feature/sequences/src/test/kotlin/dev/zen/feature/sequences/ui/summary/SummaryAndHistoryScreenTest.kt`
