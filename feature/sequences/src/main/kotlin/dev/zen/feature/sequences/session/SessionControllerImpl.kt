@@ -128,7 +128,7 @@ constructor(
         syncWave()
     }
 
-    override suspend fun recordCountTap(): TapFeedback? {
+    override suspend fun recordCountTap(feelOnPhone: Boolean): TapFeedback? {
         var feedback: TapFeedback? = null
         var bell: Bell? = null
         mutate { active ->
@@ -137,10 +137,11 @@ constructor(
             bell = result.bell
             result.runtime
         }
+        // A wrist bead is ticked on the watch; only the stage's bell is shared.
         when (feedback) {
-            TapFeedback.Bead -> haptics.beadTick()
+            TapFeedback.Bead -> if (feelOnPhone) haptics.beadTick()
 
-            TapFeedback.Milestone -> haptics.milestoneTick()
+            TapFeedback.Milestone -> if (feelOnPhone) haptics.milestoneTick()
 
             TapFeedback.StageComplete -> {
                 // The outgoing wave is stopped first: stopping it cancels the vibrator the bell's swell is on.

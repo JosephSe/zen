@@ -32,8 +32,12 @@ class FakeLiminalController(
         return NightStartResult.STARTED
     }
 
-    override suspend fun tap(): NightTapKind {
+    /** Whether each tap asked for the phone's own tick. */
+    val tapsFeltOnPhone = mutableListOf<Boolean>()
+
+    override suspend fun tap(feelOnPhone: Boolean): NightTapKind {
         taps++
+        tapsFeltOnPhone += feelOnPhone
         val active = state.value ?: return NightTapKind.IGNORED
         val result = LiminalTimeline.tap(active.runtime, clock.elapsedRealtime())
         state.value = active.copy(runtime = result.runtime)

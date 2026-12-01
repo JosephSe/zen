@@ -28,8 +28,8 @@ interface LiminalController {
 
     suspend fun start(config: LiminalConfig): NightStartResult
 
-    /** Blind single tap: acknowledges a ringing WBTB wake, otherwise bookmarks. */
-    suspend fun tap(): NightTapKind
+    /** Blind single tap: acknowledges a ringing WBTB wake, otherwise bookmarks. [feelOnPhone] `false` (a wrist tap) skips the phone's tick. */
+    suspend fun tap(feelOnPhone: Boolean = true): NightTapKind
 
     /** `true` while a dark-screen voice memo is recording (plan 0003 §3). */
     val recordingMemo: StateFlow<Boolean>

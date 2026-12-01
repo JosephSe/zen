@@ -18,7 +18,7 @@ constructor(
         // The tap may be what started this process; the sit it belongs to is still on disk.
         controller.restoreIfNeeded()
         if (controller.session.value?.runtime?.isFinished != false) return null
-        return when (controller.recordCountTap()) {
+        return when (controller.recordCountTap(feelOnPhone = false)) {
             TapFeedback.Bead -> WristTapResult.BEAD
             TapFeedback.Milestone -> WristTapResult.MILESTONE
             TapFeedback.StageComplete -> WristTapResult.STAGE_COMPLETE

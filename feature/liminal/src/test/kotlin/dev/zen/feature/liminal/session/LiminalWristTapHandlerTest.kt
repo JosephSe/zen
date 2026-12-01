@@ -48,5 +48,7 @@ class LiminalWristTapHandlerTest {
 
         assertThat(handler.onWristTap()).isEqualTo(WristTapResult.BOOKMARKED)
         assertThat(controller.taps).isEqualTo(1)
+        // The watch ticks; the phone on the nightstand does not.
+        assertThat(controller.tapsFeltOnPhone).containsExactly(false)
     }
 }

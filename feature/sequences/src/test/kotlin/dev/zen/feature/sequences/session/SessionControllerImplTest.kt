@@ -529,6 +529,22 @@ class SessionControllerImplTest {
         assertThat(haptics.calls).doesNotContain("bead")
     }
 
+    // A watch bead is ticked on the wrist; the phone in the lap or on the mat stays still.
+    @Test
+    fun aWristBead_countsWithoutVibratingThePhone_andAStageEndStillRings() = runTest {
+        val controller = controller(sequence(StageSpec.Count(2, milestoneEvery = 0, minIntervalMs = 0L), StageSpec.Timed(1.minutes)))
+        controller.start(SequenceId(1L))
+        runCurrent()
+        val bells = bellPlayer.played.size
+
+        assertThat(controller.recordCountTap(feelOnPhone = false)).isEqualTo(TapFeedback.Bead)
+        assertThat(controller.recordCountTap(feelOnPhone = false)).isEqualTo(TapFeedback.StageComplete)
+        runCurrent()
+
+        assertThat(haptics.calls).doesNotContain("bead")
+        assertThat(bellPlayer.played.size).isEqualTo(bells + 1)
+    }
+
     @Test
     fun noWave_neverTouchesThePlayer() = runTest {
         val controller = controller(sequence(StageSpec.Timed(1.minutes), StageSpec.Count(3)))

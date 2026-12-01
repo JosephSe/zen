@@ -16,7 +16,7 @@ constructor(
         // The tap may be what started this process; the night it belongs to is still on disk.
         controller.restoreIfNeeded()
         if (controller.night.value?.runtime?.isFinished != false) return null
-        return when (controller.tap()) {
+        return when (controller.tap(feelOnPhone = false)) {
             NightTapKind.BOOKMARKED -> WristTapResult.BOOKMARKED
 
             NightTapKind.WAKE_ACKNOWLEDGED -> WristTapResult.WAKE_ACKNOWLEDGED

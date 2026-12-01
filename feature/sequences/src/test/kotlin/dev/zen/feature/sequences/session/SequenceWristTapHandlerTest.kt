@@ -36,6 +36,7 @@ class SequenceWristTapHandlerTest {
         assertThat(handler.onWristTap()).isEqualTo(WristTapResult.BEAD)
         clock.advanceByMillis(1_000L)
         assertThat(handler.onWristTap()).isEqualTo(WristTapResult.MILESTONE)
+        assertThat(controller.tapsFeltOnPhone).containsExactly(false, false)
     }
 
     @Test

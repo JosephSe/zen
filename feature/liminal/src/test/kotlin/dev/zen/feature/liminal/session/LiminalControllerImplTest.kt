@@ -261,6 +261,31 @@ class LiminalControllerImplTest {
         assertThat(runtime.pendingCues.first().windowIndex).isEqualTo(1)
     }
 
+    // The watch ticks for a wrist tap; the phone on the nightstand buzzed too.
+    @Test
+    fun aWristTap_bookmarksWithoutVibratingThePhone() = runTest {
+        val controller = controller()
+        controller.start(config())
+        repeat(6) { controller.deliverNext() }
+        clock.advanceByMillis(20_000L)
+
+        assertThat(controller.tap(feelOnPhone = false)).isEqualTo(NightTapKind.BOOKMARKED)
+
+        assertThat(haptics.calls).isEmpty()
+        assertThat(requireNotNull(controller.night.value).runtime.pulsesCancelled).isEqualTo(2)
+    }
+
+    @Test
+    fun aWristTapOnTheWakeBowl_silencesItWithoutVibratingThePhone() = runTest {
+        val controller = controller()
+        controller.start(config(LiminalMode.WBTB_CANWILD))
+        repeat(6) { controller.deliverNext() }
+
+        assertThat(controller.tap(feelOnPhone = false)).isEqualTo(NightTapKind.WAKE_ACKNOWLEDGED)
+        assertThat(bellPlayer.isPlaying.value).isFalse()
+        assertThat(haptics.calls).isEmpty()
+    }
+
     @Test
     fun wbtb_wakeBowlStopsOnTheAcknowledgingTap_thenTheNodChimeAndReboundCues() = runTest {
         val controller = controller()

@@ -105,8 +105,12 @@ class FakeSessionController(
         update { SessionTimeline.end(it, clock.elapsedRealtime()).runtime }
     }
 
-    override suspend fun recordCountTap(): TapFeedback? {
+    /** Whether each tap asked for the phone's own tick. */
+    val tapsFeltOnPhone = mutableListOf<Boolean>()
+
+    override suspend fun recordCountTap(feelOnPhone: Boolean): TapFeedback? {
         calls += "tap"
+        tapsFeltOnPhone += feelOnPhone
         var feedback: TapFeedback? = null
         update { rt -> SessionTimeline.recordTap(rt, clock.elapsedRealtime()).also { feedback = it.feedback }.runtime }
         return feedback

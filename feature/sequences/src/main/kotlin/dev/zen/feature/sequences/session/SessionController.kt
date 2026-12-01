@@ -40,8 +40,8 @@ interface SessionController {
 
     suspend fun end()
 
-    /** Count-stage breath tap (screen tap or Volume Down). `null` when ignored. */
-    suspend fun recordCountTap(): TapFeedback?
+    /** Count-stage breath tap (screen tap, Volume Down or the watch). `null` when ignored. [feelOnPhone] `false` (a wrist tap) skips the phone's tick. */
+    suspend fun recordCountTap(feelOnPhone: Boolean = true): TapFeedback?
 
     /** Exact-alarm delivery. Stale or duplicate `token`/`sequenceNumber` pairs are ignored. */
     suspend fun onAlarm(token: String, sequenceNumber: Int)

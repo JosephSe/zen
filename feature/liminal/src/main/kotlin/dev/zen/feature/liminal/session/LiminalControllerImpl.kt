@@ -96,7 +96,7 @@ constructor(
         return NightStartResult.STARTED
     }
 
-    override suspend fun tap(): NightTapKind {
+    override suspend fun tap(feelOnPhone: Boolean): NightTapKind {
         val kind =
             mutex.withLock {
                 val active = _night.value ?: return@withLock NightTapKind.IGNORED
@@ -104,12 +104,13 @@ constructor(
                 if (result.kind != NightTapKind.IGNORED) commit(active.token, result.runtime)
                 result.kind
             }
+        // A wrist tap is ticked on the watch; the phone on the nightstand stays still.
         when (kind) {
-            NightTapKind.BOOKMARKED -> haptics.beadTick()
+            NightTapKind.BOOKMARKED -> if (feelOnPhone) haptics.beadTick()
 
             NightTapKind.WAKE_ACKNOWLEDGED -> {
                 stopCue()
-                haptics.milestoneTick()
+                if (feelOnPhone) haptics.milestoneTick()
             }
 
             NightTapKind.IGNORED -> Unit
