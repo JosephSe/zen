@@ -515,6 +515,7 @@
 
 ### 57. Rotating during `BellSheet` preview leaks audio playback
 - **Impact / Area:** Low — Audio Cleanup (`:feature:sequences`)
+- **Status:** ✅ Done in `2abf080`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/editor/EditorSheets.kt`
 - **Problem:** Rotating the device while a bell preview is playing inside `BellSheet` disposes/recreates the UI without stopping the active bell preview.
