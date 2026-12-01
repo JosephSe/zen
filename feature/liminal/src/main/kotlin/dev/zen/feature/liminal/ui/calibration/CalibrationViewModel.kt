@@ -12,12 +12,17 @@ import dev.zen.feature.liminal.data.TotemAudition
 import dev.zen.feature.liminal.domain.AcousticLevels
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.CalibrationLadder
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -52,6 +57,7 @@ data class CalibrationUiState(
 }
 
 /** Pillow-side whisper-floor calibration (plan 0002 §3.2). */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class CalibrationViewModel
 @Inject
@@ -70,7 +76,13 @@ constructor(
             .map { Loaded(it) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val phase = MutableStateFlow<CalibrationPhase>(CalibrationPhase.Ready)
-    private val streamStep = MutableStateFlow(StreamStep(0, 0))
+
+    /** The live step of the profile's stream: the volume keys change it during calibration. */
+    private val streamStep: Flow<StreamStep> =
+        profile
+            .map { it?.profile?.audioOutput }
+            .distinctUntilChanged()
+            .flatMapLatest { output -> output?.let(streamVolumes::observe) ?: flowOf(StreamStep(0, 0)) }
 
     private var ladderJob: Job? = null
     private var pulseJob: Job? = null
@@ -81,15 +93,8 @@ constructor(
             CalibrationUiState(loading = loaded == null, profile = loaded?.profile, streamStep = step, phase = phase)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), CalibrationUiState())
 
-    /** Re-reads the system stream step shown on the instructions (call on resume). */
-    fun refreshStreamStep() {
-        val current = profile.value?.profile ?: return
-        streamStep.value = streamVolumes.step(current.audioOutput)
-    }
-
     fun start() {
         val current = profile.value?.profile ?: return
-        refreshStreamStep()
         stopLadder()
         ladderJob =
             viewModelScope.launch {

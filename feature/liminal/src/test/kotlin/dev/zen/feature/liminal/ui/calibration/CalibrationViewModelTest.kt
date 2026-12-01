@@ -143,7 +143,7 @@ class CalibrationViewModelTest {
         lastVm.previewCaptured()
         assertThat(bells.played.last().second.attenuationDb).isEqualTo(-34f)
 
-        streams.steps[AudioOutput.ALARM] = StreamStep(2, 7)
+        streams[AudioOutput.ALARM] = StreamStep(2, 7)
         lastVm.save()
         runCurrent()
 
@@ -167,13 +167,20 @@ class CalibrationViewModelTest {
         assertThat(bells.played).hasSize(pulses)
     }
 
+    // The first resume came before Room emitted, so "Now: step X of Y" stayed hidden.
     @Test
-    fun streamStep_isShownForTheProfileOutput() = runTest(mainDispatcherRule.testDispatcher) {
-        streams.steps[AudioOutput.ALARM] = StreamStep(3, 7)
+    fun streamStep_isShownForTheProfileOutput_asSoonAsItOpens() = runTest(mainDispatcherRule.testDispatcher) {
+        streams[AudioOutput.ALARM] = StreamStep(3, 7)
         lastVm = viewModel()
-        lastVm.refreshStreamStep()
-        runCurrent()
         assertThat(lastVm.uiState.value.streamStep).isEqualTo(StreamStep(3, 7))
         assertThat(lastVm.uiState.value.profile?.name).isEqualTo("Pillow")
+    }
+
+    @Test
+    fun aVolumeKeyPress_updatesTheShownStepLive() = runTest(mainDispatcherRule.testDispatcher) {
+        lastVm = viewModel()
+        streams[AudioOutput.ALARM] = StreamStep(5, 7)
+        runCurrent()
+        assertThat(lastVm.uiState.value.streamStep).isEqualTo(StreamStep(5, 7))
     }
 }

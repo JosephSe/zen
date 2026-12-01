@@ -98,7 +98,7 @@ class AcousticProfileViewModelTest {
 
     @Test
     fun outputAndStreamStep_warnWhenTheStepDiffersFromCalibration() = runTest(mainDispatcherRule.testDispatcher) {
-        streams.steps[AudioOutput.MEDIA] = StreamStep(4, 15)
+        streams[AudioOutput.MEDIA] = StreamStep(4, 15)
         val vm = viewModel()
         vm.onOutputSelected(AudioOutput.MEDIA)
         runCurrent()
@@ -129,5 +129,28 @@ class AcousticProfileViewModelTest {
         val vm = viewModel(id = 99L)
         assertThat(vm.uiState.value.loading).isFalse()
         assertThat(vm.uiState.value.profile).isNull()
+    }
+
+    // The step was read from the alarm stream before Room had said which stream the profile uses.
+    @Test
+    fun aMediaProfile_comparesAgainstTheMediaStreamFromTheStart() = runTest(mainDispatcherRule.testDispatcher) {
+        repo.profiles.value += AcousticProfile(id = 3L, name = "Speaker", calibratedStreamStep = 4, audioOutput = AudioOutput.MEDIA)
+        streams[AudioOutput.MEDIA] = StreamStep(4, 15)
+        val vm = viewModel(id = 3L)
+
+        assertThat(vm.uiState.value.streamStep).isEqualTo(StreamStep(4, 15))
+        assertThat(vm.uiState.value.streamChangedSinceCalibration).isFalse()
+    }
+
+    @Test
+    fun aVolumeKeyPress_updatesTheStepAndTheWarningAtOnce() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel()
+        assertThat(vm.uiState.value.streamChangedSinceCalibration).isFalse()
+
+        streams[AudioOutput.ALARM] = StreamStep(3, 7)
+        runCurrent()
+
+        assertThat(vm.uiState.value.streamStep).isEqualTo(StreamStep(3, 7))
+        assertThat(vm.uiState.value.streamChangedSinceCalibration).isTrue()
     }
 }

@@ -43,6 +43,7 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.AcousticLevels
+import dev.zen.feature.liminal.ui.VolumeKeysAdjust
 import dev.zen.feature.liminal.ui.formatDb
 import dev.zen.feature.liminal.ui.formatPercent
 
@@ -52,7 +53,7 @@ fun CalibrationRouteScreen(
     onDone: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStreamStep() }
+    VolumeKeysAdjust(state.profile?.audioOutput)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onStop() }
     LaunchedEffect(state.phase) { if (state.phase == CalibrationPhase.Saved) onDone() }
     // Back during the ladder stops it first; a second Back leaves.

@@ -55,7 +55,8 @@ interface AudioBackend {
     fun createVoice(@RawRes rawResId: Int, output: AudioOutput): BellVoice?
 }
 
-internal fun AudioOutput.streamType(): Int = when (this) {
+/** The `AudioManager.STREAM_*` an output plays on. */
+fun AudioOutput.streamType(): Int = when (this) {
     AudioOutput.ALARM -> AudioManager.STREAM_ALARM
     AudioOutput.MEDIA -> AudioManager.STREAM_MUSIC
 }

@@ -13,12 +13,17 @@ import dev.zen.feature.liminal.data.TotemAudition
 import dev.zen.feature.liminal.domain.AcousticLevels
 import dev.zen.feature.liminal.domain.AcousticProfile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -39,6 +44,7 @@ data class AcousticProfileUiState(
         get() = profile != null && streamStep.max > 0 && streamStep.current != profile.calibratedStreamStep
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class AcousticProfileViewModel
 @Inject
@@ -58,7 +64,13 @@ constructor(
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val nameDraft = MutableStateFlow<String?>(null)
-    private val streamStep = MutableStateFlow(StreamStep(0, 0))
+
+    /** The live step of the stream this profile plays on, once Room has said which stream that is. */
+    private val streamStep: Flow<StreamStep> =
+        loaded
+            .map { it?.profile?.audioOutput }
+            .distinctUntilChanged()
+            .flatMapLatest { output -> output?.let(streamVolumes::observe) ?: flowOf(StreamStep(0, 0)) }
     private var nameSaveJob: Job? = null
     private var previewJob: Job? = null
 
@@ -77,16 +89,6 @@ constructor(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), AcousticProfileUiState())
 
-    init {
-        refreshStreamStep()
-    }
-
-    /** Re-reads the system stream step (call on resume: the user may have changed it). */
-    fun refreshStreamStep() {
-        val output = loaded.value?.profile?.audioOutput ?: AudioOutput.ALARM
-        streamStep.value = streamVolumes.step(output)
-    }
-
     fun onNameChange(name: String) {
         nameDraft.value = name
         nameSaveJob?.cancel()
@@ -103,8 +105,7 @@ constructor(
     }
 
     fun onOutputSelected(output: AudioOutput) {
-        edit { it.copy(audioOutput = output) } ?: return
-        streamStep.value = streamVolumes.step(output)
+        edit { it.copy(audioOutput = output) }
     }
 
     /** Persists the cue boost when the slider is released. */

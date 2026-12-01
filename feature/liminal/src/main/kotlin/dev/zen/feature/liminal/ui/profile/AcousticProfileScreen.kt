@@ -37,8 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.audio.BellCatalog
 import dev.zen.core.common.AudioOutput
@@ -48,6 +46,7 @@ import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.AcousticLevels
 import dev.zen.feature.liminal.domain.AcousticProfile
+import dev.zen.feature.liminal.ui.VolumeKeysAdjust
 import dev.zen.feature.liminal.ui.formatDb
 import dev.zen.feature.liminal.ui.formatPercent
 
@@ -58,7 +57,7 @@ fun AcousticProfileRouteScreen(
     onCalibrate: (Long) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStreamStep() }
+    VolumeKeysAdjust(state.profile?.audioOutput)
     AcousticProfileScreen(
         state = state,
         onBack = onBack,
