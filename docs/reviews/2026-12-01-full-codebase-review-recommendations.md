@@ -241,6 +241,7 @@
 
 ### 26. Missing pre-start stream-volume-changed / muted warnings and live charging-on-bedding updates
 - **Impact / Area:** High — Audio & Thermal Pre-Flight Safety (`:feature:liminal`, `:feature:sequences`)
+- **Status:** ✅ Done in `7e27864` (night setup) and `cdb1624` (Sequences)
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/setup/NightSetupScreen.kt`
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/setup/NightSetupViewModel.kt`
