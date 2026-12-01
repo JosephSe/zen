@@ -216,6 +216,7 @@
 
 ### 23. Wear OS night ergonomics: missing Ongoing Activity / Ambient mode / `POST_NOTIFICATIONS`, single-tap disarm, unexpiring banners, bright launch theme, fixed padding
 - **Impact / Area:** High — Watch Dark-Room UX & Wear Compliance (`:wear`)
+- **Status:** ✅ Done in `005a75b` and `6e1dca3`
 - **Files:**
   - `wear/src/main/kotlin/dev/zen/wear/WristActivity.kt:43-124`
 - **Problem:** Watch UI lacks an Ongoing Activity / Ambient mode / `POST_NOTIFICATIONS` request (returning to the watch face well before 4 AM), uses an easily brushed single-tap disarm button and full-screen single-tap bookmark, never clears stale `lastTap`/`unreachable` messages, launches with `Theme.DeviceDefault` (risking a bright white flash), and uses fixed phone padding on round screens.
