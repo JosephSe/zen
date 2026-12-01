@@ -104,6 +104,7 @@
 
 ### 10. `AlarmClockSchedulerImpl` & `WakeLockScheduler` reliability gaps
 - **Impact / Area:** High — Alarm Delivery & Timing (`:core:scheduling`)
+- **Status:** ✅ Done in `d979178`
 - **Files:**
   - `core/scheduling/src/main/kotlin/dev/zen/core/scheduling/AlarmClockSchedulerImpl.kt:31-75`
   - `core/scheduling/src/main/kotlin/dev/zen/core/scheduling/WakeLockScheduler.kt:37-45`
