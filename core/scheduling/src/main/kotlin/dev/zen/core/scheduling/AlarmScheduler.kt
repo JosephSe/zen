@@ -32,6 +32,9 @@ interface AlarmScheduler {
 
     fun cancel(namespace: String)
 
+    /** Call when an alarm reaches its receiver, so [rescheduleAll] never arms it a second time. */
+    fun markDelivered(namespace: String, token: String, sequenceNumber: Int)
+
     /** Re-arms every pending alarm from its monotonic trigger time after a wall-clock or timezone change. */
     fun rescheduleAll()
 

@@ -1,6 +1,9 @@
 package dev.zen.core.scheduling
 
+import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.os.PowerManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.zen.core.common.ApplicationScope
@@ -37,14 +40,35 @@ constructor(
                     val wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
                     wakeLock.setReferenceCounted(false)
                     wakeLock.acquire(delayMs + WAKE_LOCK_SLACK_MS)
+                    var delivered = false
                     try {
                         delay(delayMs)
-                        context.sendBroadcast(request.operationIntent.withAlarmExtras(request).setPackage(context.packageName))
+                        deliver(request, wakeLock)
+                        delivered = true
                     } finally {
-                        if (wakeLock.isHeld) wakeLock.release()
+                        // Once sent, the lock belongs to the delivery.
+                        if (!delivered) wakeLock.releaseIfHeld()
                     }
                 }
         }
+    }
+
+    /** Ordered, so the wake lock is released only after the receiver has finished, `goAsync` work included. */
+    private fun deliver(request: ExactAlarmRequest, wakeLock: PowerManager.WakeLock) {
+        val intent =
+            request.operationIntent
+                .withAlarmExtras(request)
+                .setPackage(context.packageName)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        val whenDone =
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = wakeLock.releaseIfHeld()
+            }
+        context.sendOrderedBroadcast(intent, null, whenDone, null, Activity.RESULT_OK, null, null)
+    }
+
+    private fun PowerManager.WakeLock.releaseIfHeld() {
+        if (isHeld) release()
     }
 
     fun cancel(namespace: String) {

@@ -22,10 +22,13 @@ class LiminalAlarmReceiver : BroadcastReceiver() {
     @ApplicationScope
     lateinit var appScope: CoroutineScope
 
+    @Inject lateinit var scheduler: AlarmScheduler
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_CUE) return
         val token = intent.getStringExtra(AlarmScheduler.EXTRA_TOKEN) ?: return
         val sequenceNumber = intent.getIntExtra(AlarmScheduler.EXTRA_SEQUENCE_NUMBER, -1)
+        scheduler.markDelivered(LiminalAlarmsImpl.NAMESPACE, token, sequenceNumber)
         val pending = goAsync()
         appScope.launch {
             try {
