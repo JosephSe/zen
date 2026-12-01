@@ -308,6 +308,7 @@
 
 ### 33. Acoustic Profile deletes permanently on a single tap with no confirmation or Undo
 - **Impact / Area:** Medium — Accidental Data Loss (`:feature:liminal`)
+- **Status:** ✅ Done in `5e443c3`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/profile/AcousticProfileScreen.kt:242-246`
 - **Problem:** Tapping delete on a calibrated room/device acoustic profile removes it immediately without confirmation or Undo, forcing full recalibration on an accidental tap.
