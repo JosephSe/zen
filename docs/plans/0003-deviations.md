@@ -312,3 +312,7 @@ Added at the user's request (design: `docs/superpowers/specs/2026-12-01-history-
 ## Fix — The Watch Crashed When It Could Not Go Foreground
 
 `WristNightService` stopped itself without calling `startForeground` when Android refused the `health` type (no heart-rate permission), which crashes the app. On Android 14+ the watch now checks the permission before arming or starting the service for a phone request, and answers the phone `UNKNOWN` instead. If the `health` start is still refused, the service goes foreground as a `shortService` (added to the manifest) and stops at once. Android 13 and older do not enforce the type, so motion-only sampling still starts there.
+
+## Fix — Wrist Vibrations Muted by Bedtime Mode
+
+`WristVibes` vibrated without a usage, which Wear OS Bedtime mode and Do Not Disturb suppress, while the phone still counted the tap as delivered and kept *Wrist tap only* silent. Wrist vibrations now use the alarm usage, like the phone's haptics (`VibrationAttributes` on Wear OS 4+, `AudioAttributes` on 3.x), and the night setup screen says what still blocks them. There is no delivery receipt from the watch, so a watch that blocks alarms still gets no fallback chime. Not verified on a watch.

@@ -263,6 +263,14 @@ private fun WatchSection(
             )
         }
     }
+    if (state.choices.wristCue != WristCueMode.OFF) {
+        Text(
+            text = stringResource(R.string.setup_wrist_alarm_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("setup_wrist_alarm_note"),
+        )
+    }
     if (state.choices.wristGate || state.choices.wristCue != WristCueMode.OFF) {
         Text(
             text = stringResource(R.string.setup_watch_tip),

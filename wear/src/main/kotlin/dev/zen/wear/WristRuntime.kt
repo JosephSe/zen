@@ -1,8 +1,10 @@
 package dev.zen.wear
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.BatteryManager
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -72,7 +74,17 @@ class WristVibes(
                 val amplitudes = pulses.flatMap { listOf(0, (it.scale * MAX_AMPLITUDE).toInt().coerceIn(1, MAX_AMPLITUDE)) }.toIntArray()
                 VibrationEffect.createWaveform(timings, amplitudes, -1)
             }
-        motor.vibrate(effect)
+        motor.vibrateAsAlarm(effect)
+    }
+
+    /** Alarm usage, as on the phone: Bedtime mode and Do Not Disturb mute unlabelled vibrations. */
+    private fun Vibrator.vibrateAsAlarm(effect: VibrationEffect) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+        }
     }
 
     private companion object {

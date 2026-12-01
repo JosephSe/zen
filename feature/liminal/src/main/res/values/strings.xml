@@ -221,5 +221,6 @@
     <string name="setup_wrist_cue_with_body">A feather-light tick on the wrist with each chime.</string>
     <string name="setup_wrist_cue_only">Wrist tap only</string>
     <string name="setup_wrist_cue_only_body">No sound in the bedroom. The chime rings after all if the watch cannot be reached.</string>
+    <string name="setup_wrist_alarm_note">Wrist taps vibrate as alarms, which Bedtime mode and Do Not Disturb normally let through. If the watch blocks alarms there, or its vibration is off, you will not feel the tap and the phone cannot tell.</string>
     <string name="setup_watch_tip">Charge the watch for about 30 minutes during evening Kriya. At bedtime, open Zen on the watch and arm the wrist gate. Tapping the watch screen bookmarks, like the phone.</string>
 </resources>

@@ -1,5 +1,8 @@
 package dev.zen.feature.liminal.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -243,6 +246,21 @@ class NightScreensTest {
         composeTestRule.onNodeWithTag("setup_wrist_gate").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("setup_wrist_cue_wrist_only").performScrollTo().performClick()
         assertThat(events).containsExactly("gate:true", "cue:WRIST_ONLY").inOrder()
+    }
+
+    @Test
+    fun setup_aWristChime_warnsThatBlockedAlarmsLoseTheTap() {
+        var choices by mutableStateOf(NightChoices(profileId = 1L, wristGate = true))
+        composeTestRule.setContent {
+            ZenTheme {
+                NightSetupScreen(NightSetupUiState(loading = false, choices = choices), {}, {}, {}, {}, {}, {})
+            }
+        }
+        composeTestRule.onNodeWithTag("setup_wrist_alarm_note").assertDoesNotExist()
+
+        choices = choices.copy(wristCue = WristCueMode.WRIST_ONLY)
+
+        composeTestRule.onNodeWithTag("setup_wrist_alarm_note").performScrollTo().assertTextContains("Do Not Disturb", substring = true)
     }
 
     @Test
