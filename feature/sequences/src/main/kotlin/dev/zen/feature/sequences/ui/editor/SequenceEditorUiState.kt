@@ -8,7 +8,6 @@ import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.SequenceSummary
 import dev.zen.feature.sequences.domain.Stage
-import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.summarize
 import java.time.Instant
 import kotlin.time.Duration
@@ -51,8 +50,11 @@ data class SequenceEditorUiState(
     val canDeleteStage: Boolean get() = stages.size > SequenceRules.MIN_STAGES
     val summary: SequenceSummary get() = summarize(stages.map { it.stage.spec })
 
-    /** Last Stage Bell Rule (plan §4.4): the last Timed/Count stage's bell chip edits [finalBell]. */
-    fun isFinalBellStage(index: Int): Boolean = index == stages.lastIndex && stages[index].stage.spec !is StageSpec.OpenHorizon
+    /**
+     * Last Stage Bell Rule (plan §4.4): the last stage's bell chip edits [finalBell], since that is
+     * what rings when it ends, whatever its kind (a last Paravastha included: bowing out rings it).
+     */
+    fun isFinalBellStage(index: Int): Boolean = index == stages.lastIndex
 
     fun bellForStage(index: Int): Bell = if (isFinalBellStage(index)) finalBell else stages[index].stage.endBell
 

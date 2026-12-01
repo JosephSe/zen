@@ -189,19 +189,37 @@ class SequenceEditorViewModelTest {
         assertThat(state.bellForStage(1)).isEqualTo(gong)
     }
 
+    // Bowing out of a last Paravastha rings the final bell (SessionTimeline), so its chip must edit that bell.
     @Test
-    fun lastOpenHorizonStage_keepsItsOwnBell() = runTest(mainDispatcherRule.testDispatcher) {
+    fun lastOpenHorizonStageBell_editsTheFinalBellThatRings() = runTest(mainDispatcherRule.testDispatcher) {
         val viewModel = loadedDraft()
         val key = viewModel.uiState.value.stages.single().uiKey
         viewModel.setStageKind(key, StageKind.OPEN_HORIZON)
-        val whisper = Bell("bell_tingsha")
+        val tingsha = Bell("bell_tingsha")
 
-        viewModel.setStageBell(key, whisper)
+        viewModel.setStageBell(key, tingsha)
+
+        val state = viewModel.uiState.value
+        assertThat(state.isFinalBellStage(0)).isTrue()
+        assertThat(state.finalBell).isEqualTo(tingsha)
+        assertThat(state.bellForStage(0)).isEqualTo(tingsha)
+        assertThat(state.stages.single().stage.endBell).isNotEqualTo(tingsha)
+    }
+
+    @Test
+    fun anOpenHorizonStageBeforeTheEnd_keepsItsOwnBell() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val first = viewModel.uiState.value.stages.single().uiKey
+        viewModel.setStageKind(first, StageKind.OPEN_HORIZON)
+        viewModel.addStage()
+        val tingsha = Bell("bell_tingsha")
+
+        viewModel.setStageBell(first, tingsha)
 
         val state = viewModel.uiState.value
         assertThat(state.isFinalBellStage(0)).isFalse()
-        assertThat(state.stages.single().stage.endBell).isEqualTo(whisper)
-        assertThat(state.finalBell).isNotEqualTo(whisper)
+        assertThat(state.stages[0].stage.endBell).isEqualTo(tingsha)
+        assertThat(state.finalBell).isNotEqualTo(tingsha)
     }
 
     @Test

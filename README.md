@@ -39,7 +39,7 @@ Everything works offline. The app has no `INTERNET` permission.
 - **Editor:**
   - Drag-to-reorder stages, with the duration shown as a stage strip.
   - Per-stage bells: sound, 1–3 strikes, vibration and the *Jyoti-safe* haptic swell (felt with the ears sealed).
-  - Prep countdown, optional start bell, final bell, and a live preview of each bell.
+  - Prep countdown, optional start bell, final bell, and a live preview of each bell. The last stage's bell chip is the final bell, whatever the stage's kind (a closing *Paravastha* included), since that is the bell that rings when it ends.
   - Autosaves 500 ms after each edit.
   - **Undo** in the top bar and in the stage sheet; a burst of typing, dragging or stepping undoes as one step.
 - **Synthesized bells:** soft and bright singing bowls, temple gong, wood chime, tingsha, and four tuned *ladder bowls* (C3 · E♭3 · G3 · B♭3). All are generated offline by `tools/bellsynth/bellsynth.py`, released as CC0 and loudness-matched.
