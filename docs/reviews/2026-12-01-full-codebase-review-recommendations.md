@@ -48,6 +48,7 @@
 
 ### 4. `:wear` missing release signing and R8 config — breaks Wearable Data Layer in release builds
 - **Impact / Area:** Critical — Release Packaging / Watch Companion (`:wear`, `:app`)
+- **Status:** ✅ Done in `8afb7a1`
 - **Files:**
   - `wear/build.gradle.kts:6-22`
   - `app/build.gradle.kts:15-61`
