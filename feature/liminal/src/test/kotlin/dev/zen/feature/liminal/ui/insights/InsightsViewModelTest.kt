@@ -109,6 +109,22 @@ class InsightsViewModelTest {
     }
 
     @Test
+    fun resumingWithAccessAlreadyGranted_readsTheNightsAgain() = runTest(mainDispatcherRule.testDispatcher) {
+        history.nights.value = (0 until 5).map { night(it) }
+        sleep.access = HealthAccess.GRANTED
+        sleep.stages = (0 until 3).map { rem(it) }
+        val vm = viewModel()
+        assertThat(vm.uiState.value.rem?.syncedNights).isEqualTo(3)
+
+        sleep.stages = (0 until 5).map { rem(it) }
+        vm.refreshHealth()
+        runCurrent()
+
+        assertThat(sleep.reads).hasSize(2)
+        assertThat(vm.uiState.value.rem?.syncedNights).isEqualTo(5)
+    }
+
+    @Test
     fun fewerThanFiveSyncedNights_giveTheHitRateButNoAdvice() = runTest(mainDispatcherRule.testDispatcher) {
         history.nights.value = (0 until 5).map { night(it) }
         sleep.access = HealthAccess.GRANTED

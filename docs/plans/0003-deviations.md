@@ -436,3 +436,7 @@ The editor of a new sequence inserted it on its first autosave but kept `sequenc
 ## Fix — An Outcome Chip Could Lose to the Dream Note
 
 On the morning summary a tag toggle saved the note and tags at once, while a typed note saved 500 ms after the last keystroke with the tags Room had last emitted. A chip toggled inside that pause was overwritten when the note saved, and two quick toggles each started from the same old tags, so the first was lost. `NightSummaryViewModel` now keeps the tags as last chosen (`tagsDraft`, shown at once) beside the note draft, and every journal save goes through one `Mutex` on the app scope and writes the latest note and tags when it runs, so no save can undo a later choice. A toggle also drops the pending note save, since its own save carries the note.
+
+## Fix — Returning From Fitbit Did Not Re-Read Sleep
+
+The morning summary and Insights read Health Connect when the night or the permission changed, and `refreshHealth()` (on resume) re-set the permission flow. Coming back from Fitbit with the permission already granted set `GRANTED` on a `StateFlow` that held `GRANTED`, which emits nothing, so a night synced meanwhile stayed missing until the screen was reopened. Both view models now keep a `healthReads` counter in the read's trigger, and `refreshHealth()` bumps it when the permission is still granted (a changed permission triggers the read by itself, so it is not read twice).

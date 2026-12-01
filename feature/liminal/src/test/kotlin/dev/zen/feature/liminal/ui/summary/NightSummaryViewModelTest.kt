@@ -431,6 +431,23 @@ class NightSummaryViewModelTest {
         assertThat(state.remHitRate).isEqualTo(RemHitRate(hits = 1, cues = 2))
     }
 
+    // Back from Fitbit with the permission already granted, the StateFlow saw GRANTED again and read nothing.
+    @Test
+    fun wearable_resumingWithAccessAlreadyGranted_readsTheNightAgain() = runTest(mainDispatcherRule.testDispatcher) {
+        sleep.access = HealthAccess.GRANTED
+        val vm = viewModel(2L)
+        assertThat(sleep.reads).hasSize(1)
+        assertThat(vm.uiState.value.sleepStages).isEmpty()
+
+        // Fitbit synced the night while Zen was in the background.
+        sleep.stages = listOf(SleepStageInterval(WALL0 + 280 * MIN, WALL0 + 330 * MIN, SleepStage.REM))
+        vm.refreshHealth()
+        runCurrent()
+
+        assertThat(sleep.reads).hasSize(2)
+        assertThat(vm.uiState.value.sleepStages).hasSize(1)
+    }
+
     @Test
     fun wearable_refused_pointsToHealthConnect() = runTest(mainDispatcherRule.testDispatcher) {
         val vm = viewModel(2L)

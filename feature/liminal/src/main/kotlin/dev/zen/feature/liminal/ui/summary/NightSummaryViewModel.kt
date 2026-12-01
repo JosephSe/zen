@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -125,6 +126,9 @@ constructor(
     private var progressJob: Job? = null
     private val health = MutableStateFlow(sleep.access())
     private val healthDenied = MutableStateFlow(false)
+
+    /** Bumped to read the stages again with the permission unchanged. */
+    private val healthReads = MutableStateFlow(0)
     private val stages = MutableStateFlow<List<SleepStageInterval>?>(null)
 
     /** File names of deleted memos, by their Undo key: the bookmark's wall time. */
@@ -178,7 +182,7 @@ constructor(
         addCloseable { deletion.commitPending() }
         // Wearable stages are read once per night and whenever the sleep read is allowed.
         viewModelScope.launch {
-            combine(record.map { it?.record }.distinctUntilChangedBy { it?.id }, health) { night, access -> night to access }
+            combine(record.map { it?.record }.distinctUntilChangedBy { it?.id }, health, healthReads) { night, access, _ -> night to access }
                 .collectLatest { (night, access) ->
                     stages.value =
                         if (night == null || access != HealthAccess.GRANTED) {
@@ -315,9 +319,13 @@ constructor(
         appScope.launch { profiles.update(profile.copy(cueBoostDb = SweetSpots.boostFor(level, profile))) }
     }
 
-    /** Re-checks the sleep permission (call on resume: it can be changed in Health Connect). */
+    /**
+     * Re-checks the permission (call on resume: it can be changed in Health Connect). Still allowed,
+     * the stages are read again, since Fitbit may have synced the night while Zen was away.
+     */
     fun refreshHealth() {
-        health.value = sleep.access()
+        val access = sleep.access()
+        if (access == HealthAccess.GRANTED && health.value == HealthAccess.GRANTED) healthReads.update { it + 1 } else health.value = access
     }
 
     fun onHealthPermissionResult(granted: Boolean) {

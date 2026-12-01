@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -72,6 +73,9 @@ constructor(
 ) : ViewModel() {
     private val health = MutableStateFlow(sleep.access())
     private val healthDenied = MutableStateFlow(false)
+
+    /** Bumped to read the stages again with the permission unchanged. */
+    private val healthReads = MutableStateFlow(0)
     private val nights = history.observeNightsWithEvents()
 
     private val practice =
@@ -79,7 +83,7 @@ constructor(
 
     /** Re-read whenever the nights or the permission change. `null` while reading. */
     private val rem =
-        combine(nights, health) { list, access -> list to access }
+        combine(nights, health, healthReads) { list, access, _ -> list to access }
             .mapLatest { (list, access) -> if (access == HealthAccess.GRANTED) overview(list.take(RECENT_NIGHTS)) else null }
             .onStart { emit(null) }
 
@@ -98,9 +102,13 @@ constructor(
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), InsightsUiState())
 
-    /** Re-checks the permission (call on resume: it can be changed in Health Connect). */
+    /**
+     * Re-checks the permission (call on resume: it can be changed in Health Connect). Still allowed,
+     * the stages are read again, since Fitbit may have synced the night while Zen was away.
+     */
     fun refreshHealth() {
-        health.value = sleep.access()
+        val access = sleep.access()
+        if (access == HealthAccess.GRANTED && health.value == HealthAccess.GRANTED) healthReads.update { it + 1 } else health.value = access
     }
 
     fun onHealthPermissionResult(granted: Boolean) {
