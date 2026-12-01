@@ -460,6 +460,7 @@
 
 ### 51. Settings scope clarity & feature discoverability gaps
 - **Impact / Area:** Medium — Information Architecture & UX Clarity (`:app`, `:feature:sequences`, `:feature:liminal`)
+- **Status:** ✅ Done in `bcc7fc0` (Settings scope, Dim After), `c548f30` (return banner) and `fe37f19` (Insights card, watch pointer); Start-vs-depth kept as designed
 - **Files:**
   - `app/src/main/kotlin/dev/zen/app/ui/settings/SettingsScreen.kt`
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/setup/NightSetupScreen.kt`
