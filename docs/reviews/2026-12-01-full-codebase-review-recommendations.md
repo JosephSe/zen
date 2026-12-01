@@ -499,6 +499,7 @@
 
 ### 55. `SequenceMappers.kt` omits `.sanitized()` on loaded `StageSpec.Count`
 - **Impact / Area:** Low — Defensive Mapping (`:feature:sequences`)
+- **Status:** ✅ Done in `e010179`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/data/SequenceMappers.kt`
 - **Problem:** Unlike editor mutations, mapping stored entities to `StageSpec.Count` does not pass through `.sanitized()`, allowing malformed legacy or imported counts through unnormalized.
