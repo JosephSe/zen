@@ -1,5 +1,7 @@
 package dev.zen.feature.sequences.domain
 
+import kotlin.math.roundToInt
+
 /**
  * One finished sit as Summary and History show it: built from the live [SessionRuntime] right
  * after it ends, or from a `session_log` row.
@@ -21,6 +23,9 @@ data class SessionRecord(
     val stagesSkipped: Int,
 )
 
+/** Whole seconds a sit is logged with; the live summary rounds the same way, so it matches the history row. */
+fun loggedSeconds(ms: Long): Int = (ms / 1_000.0).roundToInt()
+
 /** Record for a finished runtime ([SessionRuntime.isFinished]). */
 fun SessionRuntime.toRecord(endedWall: Long): SessionRecord = SessionRecord(
     id = 0L,
@@ -29,7 +34,7 @@ fun SessionRuntime.toRecord(endedWall: Long): SessionRecord = SessionRecord(
     startedWall = startedWall,
     endedWall = endedWall,
     outcome = outcome ?: SessionOutcome.ENDED_EARLY,
-    meditatedMs = accumulatedMeditatedMs,
+    meditatedMs = loggedSeconds(accumulatedMeditatedMs) * 1_000L,
     plannedMs = plan.plannedMs,
     totalBreathsCounted = totalBreathsCounted,
     stagesPlanned = plan.stages.size,

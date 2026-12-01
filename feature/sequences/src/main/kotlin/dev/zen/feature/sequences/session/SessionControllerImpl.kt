@@ -27,6 +27,7 @@ import dev.zen.feature.sequences.domain.SessionTimeline
 import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.TapFeedback
 import dev.zen.feature.sequences.domain.WaveModality
+import dev.zen.feature.sequences.domain.loggedSeconds
 import dev.zen.feature.sequences.domain.toCue
 import dev.zen.feature.sequences.domain.toSessionPlan
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +42,6 @@ import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.roundToInt
 
 @Singleton
 class SessionControllerImpl
@@ -283,7 +283,7 @@ constructor(
                     startedAt = runtime.startedWall,
                     endedAt = endedWall,
                     plannedSeconds = (runtime.plan.plannedMs / 1_000L).toInt(),
-                    meditatedSeconds = (meditatedMs / 1_000.0).roundToInt(),
+                    meditatedSeconds = loggedSeconds(meditatedMs),
                     stagesPlanned = runtime.plan.stages.size,
                     stagesCompleted = runtime.completedStages.size,
                     stagesSkipped = runtime.skippedStages.size,

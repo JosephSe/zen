@@ -504,3 +504,7 @@ Insights, which compares sits with nights, was reachable only from a button insi
 ## Fix — Repeat Blocks Could Unroll Into Tens of Thousands of Stages
 
 Each Repeat block allows 8 steps × 108 rounds with breaks (971 played stages), and a sequence 50 stages, so a sit could unroll into about 48 000 stages, and the whole unrolled plan is written to DataStore on every change during a sit. `SequenceRules.PLAYED_STAGES_MAX` (1 000) caps what one sit plays, counted by `StageSpec.playedStages`. The editor refuses any edit that would take the sequence past it (`SequenceEditorViewModel.edit`), and adding a stage stops at it. The Repeat sheet disables the rounds stepper, the presets and *Add step* where they would go over, and says why. The cap is not enforced when a sit starts: a sequence saved over it before this change (no template comes near) still plays in full, and still saves its whole plan on every change.
+
+## Fix — The Summary and the History Disagreed by a Second
+
+The live summary showed the runtime's exact milliseconds, which `formatTimer` floors, while the log stores the time sat rounded to the nearest second, which the history shows, so one sit could read 20:34 on the summary and 20:35 in the history. `loggedSeconds` is now the one rounding, used by the log and by `SessionRuntime.toRecord`.
