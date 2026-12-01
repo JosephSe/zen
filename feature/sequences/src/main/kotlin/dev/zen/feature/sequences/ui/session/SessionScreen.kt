@@ -65,6 +65,7 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
 import dev.zen.feature.sequences.session.SessionPhase
+import dev.zen.feature.sequences.ui.FittedReadout
 import dev.zen.feature.sequences.ui.bellStreamName
 import kotlinx.coroutines.delay
 
@@ -360,27 +361,6 @@ private fun SessionControls(
 
 private val RING_MAX_SIZE = 280.dp
 private const val READOUT_WIDTH_FRACTION = 0.74f
-
-/**
- * Timer numerals honour the user's font scale up to the width of the ring, then step down so a
- * 200% `h:mm:ss` never spills over the ring or wraps (plan §4.1 `tnum` + M6 font-scale pass).
- */
-@Composable
-private fun FittedReadout(
-    text: String,
-    style: TextStyle,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    BasicText(
-        text = text,
-        modifier = modifier,
-        style = style.merge(TextStyle(color = color, textAlign = TextAlign.Center)),
-        maxLines = 1,
-        softWrap = false,
-        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize, stepSize = 1.sp),
-    )
-}
 
 private data class Readout(
     val main: String,

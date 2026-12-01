@@ -3,6 +3,7 @@ package dev.zen.feature.sequences.ui.editor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -15,7 +16,11 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +32,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.common.AudioOutput
@@ -46,6 +52,7 @@ import dev.zen.feature.sequences.domain.withWave
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -342,6 +349,38 @@ class SequenceEditorScreenTest {
     // ---- Sadhana Depth Dial & harmonic ladder (K2) -----------------------------------------
 
     private fun stageState(spec: StageSpec) = singleStageState().let { state -> state.copy(stages = state.stages.map { it.copy(stage = it.stage.copy(spec = spec)) }) }
+
+    // Through the configuration, not LocalDensity: the stage sheet is a window of its own and reads it from there.
+    private fun showAtDoubleFont(actions: FakeActions) {
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2f)
+    fun atDoubleFontScale_theTopBarStartIsAnIcon_soTheTitleKeepsItsRoom() {
+        val actions = FakeActions(stageState(StageSpec.Timed(10.minutes)))
+        showAtDoubleFont(actions)
+
+        composeTestRule.onNodeWithTag("editor_start").assert(hasContentDescription("Start")).assert(hasText("Start").not())
+        composeTestRule.onNodeWithText("New sequence").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_start").performClick()
+        composeTestRule.onNodeWithTag("start_depth_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2f)
+    fun atDoubleFontScale_eachDepthCountLabelSitsAboveItsStepper() {
+        val actions = FakeActions(stageState(StageSpec.Count(targetCount = 24)))
+        showAtDoubleFont(actions)
+        composeTestRule.onNodeWithTag("spec_chip_0").performClick()
+        composeTestRule.onNodeWithTag("depth_short").performScrollTo()
+
+        val label = composeTestRule.onNode(hasText("Short") and hasAnyAncestor(hasTestTag("depth_short"))).getUnclippedBoundsInRoot()
+        val stepper = composeTestRule.onNodeWithContentDescription("Increase Short").getUnclippedBoundsInRoot()
+        assertThat(stepper.top).isAtLeast(label.bottom)
+    }
 
     @Test
     fun editorStart_opensTheDepthSheet_andStartsAtTheChosenDepth() {

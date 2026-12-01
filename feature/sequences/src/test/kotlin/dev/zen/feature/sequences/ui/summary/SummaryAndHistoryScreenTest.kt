@@ -1,5 +1,8 @@
 package dev.zen.feature.sequences.ui.summary
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,8 +14,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.designsystem.theme.ZenTheme
@@ -25,12 +31,30 @@ import dev.zen.feature.sequences.ui.history.HistoryUiState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.time.ZoneOffset
 
 @RunWith(AndroidJUnit4::class)
 class SummaryAndHistoryScreenTest {
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    // Plain Text in the hero style wrapped an h:mm:ss time onto two lines at 200 % font.
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun summary_atDoubleFontScale_keepsTheMeditatedTimeOnOneLine() {
+        val long = record(1L, meditatedMs = (2 * 3_600 + 34 * 60 + 56) * 1_000L)
+        composeTestRule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, 2f)) {
+                ZenTheme { SessionSummaryScreen(state = SessionSummaryUiState(loading = false, record = long), onDone = {}, onRepeat = { _, _ -> }) }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeTestRule.onNodeWithTag("summary_meditated").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertThat(layouts.single().lineCount).isEqualTo(1)
+        assertThat(layouts.single().hasVisualOverflow).isFalse()
+    }
 
     @Test
     fun summary_showsOutcomeTimeBreathsAndRepeat() {

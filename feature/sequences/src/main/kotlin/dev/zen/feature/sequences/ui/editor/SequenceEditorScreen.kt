@@ -54,12 +54,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.designsystem.component.StageStrip
 import dev.zen.core.designsystem.component.VolumeKeysAdjust
+import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
@@ -116,7 +119,11 @@ fun SequenceEditorScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(stringResource(if (uiState.isUnsavedDraft) R.string.editor_title_new else R.string.editor_title_edit))
+                    Text(
+                        stringResource(if (uiState.isUnsavedDraft) R.string.editor_title_new else R.string.editor_title_edit),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
@@ -131,13 +138,21 @@ fun SequenceEditorScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = stringResource(R.string.editor_undo))
                     }
+                    val startLabel = stringResource(R.string.sequences_start)
+                    // At a large font the word would push the title out of the bar: the icon alone, labelled.
+                    val iconOnly = isLargeFontScale()
                     FilledTonalButton(
                         onClick = { startSheetOpen = true },
                         enabled = uiState.isEditable,
-                        modifier = Modifier.padding(end = 8.dp).zenMinTouchTarget().testTag("editor_start"),
+                        modifier =
+                        Modifier
+                            .padding(end = 8.dp)
+                            .zenMinTouchTarget()
+                            .then(if (iconOnly) Modifier.semantics { contentDescription = startLabel } else Modifier)
+                            .testTag("editor_start"),
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                        Text(stringResource(R.string.sequences_start), modifier = Modifier.padding(start = 6.dp))
+                        if (!iconOnly) Text(startLabel, modifier = Modifier.padding(start = 6.dp))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),

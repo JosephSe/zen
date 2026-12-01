@@ -34,6 +34,7 @@ import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionRecord
+import dev.zen.feature.sequences.ui.FittedReadout
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -91,11 +92,12 @@ fun SessionSummaryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Text(
+                // Shrinks to one line at a large font instead of wrapping h:mm:ss.
+                FittedReadout(
                     text = DurationFormatter.formatTimer(record.meditatedMs.milliseconds),
                     style = ZenTheme.typographyTokens.timerHero,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.testTag("summary_meditated"),
+                    modifier = Modifier.fillMaxWidth().testTag("summary_meditated"),
                 )
                 Text(
                     text = stringResource(R.string.summary_meditated_label),

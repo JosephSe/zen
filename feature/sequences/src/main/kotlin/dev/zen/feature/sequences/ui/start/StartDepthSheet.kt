@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.designsystem.component.SingleChoiceRow
 import dev.zen.core.designsystem.component.ZenModalBottomSheet
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
@@ -122,19 +123,13 @@ private fun DepthBody(
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
-    val depths = SadhanaDepth.entries
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        depths.forEachIndexed { index, depth ->
-            SegmentedButton(
-                selected = selected == depth,
-                onClick = { onSelect(depth) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = depths.size),
-                modifier = Modifier.zenMinTouchTarget().testTag("depth_${depth.name}"),
-            ) {
-                Text(stringResource(depth.labelRes()), maxLines = 1)
-            }
-        }
-    }
+    SingleChoiceRow(
+        options = SadhanaDepth.entries,
+        selected = selected,
+        onSelect = onSelect,
+        label = { stringResource(it.labelRes()) },
+        optionModifier = { Modifier.testTag("depth_${it.name}") },
+    )
     if (preview != null) {
         Column(
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

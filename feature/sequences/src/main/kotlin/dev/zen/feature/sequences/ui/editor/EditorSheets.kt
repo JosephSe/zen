@@ -49,7 +49,9 @@ import androidx.compose.ui.unit.dp
 import dev.zen.core.audio.BellCatalog
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.component.DurationPicker
+import dev.zen.core.designsystem.component.SingleChoiceRow
 import dev.zen.core.designsystem.component.ZenModalBottomSheet
+import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
@@ -442,12 +444,7 @@ private fun DepthCountRow(
     onAuto: () -> Unit,
     tag: String,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    val controls: @Composable () -> Unit = {
         Stepper(
             value = value.toString(),
             label = label,
@@ -462,6 +459,22 @@ private fun DepthCountRow(
             label = { Text(stringResource(R.string.spec_depth_auto)) },
             modifier = Modifier.zenMinTouchTarget().semantics { contentDescription = autoLabel }.testTag("${tag}_auto"),
         )
+    }
+    if (isLargeFontScale()) {
+        // At a large font the label above leaves the stepper and chip a full line of their own.
+        Column(modifier = Modifier.fillMaxWidth().testTag(tag), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { controls() }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth().testTag(tag),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            controls()
+        }
     }
 }
 
@@ -558,29 +571,21 @@ private fun PranicWaveEditor(
         )
 
         SectionLabel(stringResource(R.string.spec_wave_modality))
-        val modalities = WaveModality.entries
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            modalities.forEachIndexed { index, modality ->
-                SegmentedButton(
-                    selected = wave.modality == modality,
-                    onClick = { onWaveChange(wave.copy(modality = modality)) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = modalities.size),
-                    modifier = Modifier.testTag("wave_modality_${modality.name}"),
-                ) {
-                    Text(
-                        stringResource(
-                            when (modality) {
-                                WaveModality.HARMONIC_AUDIO -> R.string.wave_modality_tone
-                                WaveModality.HAPTIC -> R.string.wave_modality_haptic
-                                WaveModality.BOTH -> R.string.wave_modality_both
-                            },
-                        ),
-                        maxLines = 1,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
-        }
+        SingleChoiceRow(
+            options = WaveModality.entries,
+            selected = wave.modality,
+            onSelect = { onWaveChange(wave.copy(modality = it)) },
+            label = { modality ->
+                stringResource(
+                    when (modality) {
+                        WaveModality.HARMONIC_AUDIO -> R.string.wave_modality_tone
+                        WaveModality.HAPTIC -> R.string.wave_modality_haptic
+                        WaveModality.BOTH -> R.string.wave_modality_both
+                    },
+                )
+            },
+            optionModifier = { Modifier.testTag("wave_modality_${it.name}") },
+        )
 
         if (spec is StageSpec.Count) {
             SwitchRow(

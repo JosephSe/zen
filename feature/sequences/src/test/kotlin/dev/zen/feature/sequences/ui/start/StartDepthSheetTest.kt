@@ -57,4 +57,16 @@ class StartDepthSheetTest {
         start.performClick()
         assertThat(started).isEqualTo(SadhanaDepth.DEEP)
     }
+
+    @Test
+    fun atDoubleFontScale_theDepthsStack_insteadOfClippingSideBySide() {
+        composeTestRule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, 2f)) {
+                ZenTheme { StartDepthContent(sequenceName = "Kriya Sadhana", previews = previews(), onStart = {}) }
+            }
+        }
+        val tops = SadhanaDepth.entries.map { composeTestRule.onNodeWithTag("depth_${it.name}").getUnclippedBoundsInRoot().top }
+        assertThat(tops).isInStrictOrder()
+    }
 }
