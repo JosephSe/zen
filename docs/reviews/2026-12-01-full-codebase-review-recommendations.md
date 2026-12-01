@@ -432,6 +432,7 @@
 
 ### 48. `ZeroPhotonVeil` does not hide underlying controls from TalkBack
 - **Impact / Area:** Medium — Accessibility (`:core:designsystem`)
+- **Status:** ✅ Done in `3fa82f8`
 - **Files:**
   - `core/designsystem/src/main/kotlin/dev/zen/core/designsystem/component/ZeroPhotonVeil.kt:53-79`
 - **Problem:** When the veil is engaged, TalkBack can still traverse and activate invisible Pause/Skip/End buttons underneath the overlay.
