@@ -39,6 +39,7 @@
 
 ### 3. Backup rules omit Room SQLite WAL/SHM files (`zen.db-wal` / `zen.db-shm`)
 - **Impact / Area:** Critical — Data Durability / Backup & Device Transfer (`:app`, `:core:database`)
+- **Status:** ✅ Done in `c879912`
 - **Files:**
   - `app/src/main/res/xml/data_extraction_rules.xml:4-10`
   - `core/database/src/main/kotlin/dev/zen/core/database/DatabaseModule.kt:22-29`
