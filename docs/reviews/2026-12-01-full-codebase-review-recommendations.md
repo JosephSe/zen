@@ -65,6 +65,7 @@
 
 ### 6. Watch Ghost Taps silenced in Wear OS Bedtime Mode / DND (missing `VibrationAttributes.USAGE_ALARM`), breaking `WRIST_ONLY` with no audio fallback
 - **Impact / Area:** Critical — Overnight Cue Delivery (`:wear`, `:feature:liminal`)
+- **Status:** ✅ Done in `afa19f8`
 - **Files:**
   - `wear/src/main/kotlin/dev/zen/wear/WristRuntime.kt:62-76`
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/session/LiminalControllerImpl.kt:324-334`
