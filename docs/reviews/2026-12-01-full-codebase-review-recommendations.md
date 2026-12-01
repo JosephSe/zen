@@ -181,6 +181,7 @@
 
 ### 19. Silent disarm of `WristNightService` on watch process kill (RAM-only `armed` + `START_NOT_STICKY`)
 - **Impact / Area:** High — Watch Reliability (`:wear`)
+- **Status:** ✅ Done in `e987263`
 - **Files:**
   - `wear/src/main/kotlin/dev/zen/wear/WristNightService.kt:53-69`
 - **Problem:** `armed` lives only in RAM with `START_NOT_STICKY`. If Wear OS reclaims the process during the 5-hour silence gate, subsequent `QUERY_STATE` calls fail background FGS start and silently degrade to `UNKNOWN`.
