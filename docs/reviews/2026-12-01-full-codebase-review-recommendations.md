@@ -423,6 +423,7 @@
 
 ### 47. Wrist taps also vibrate the phone on the mattress/nightstand
 - **Impact / Area:** Medium — Sleep Hygiene (`:feature:liminal`, `:feature:sequences`)
+- **Status:** ✅ Done in `71f73c9`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/session/LiminalWristTapHandler.kt`
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/session/SequenceWristTapHandler.kt`
