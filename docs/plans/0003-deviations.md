@@ -520,3 +520,7 @@ The optional *sit complete* notification (Settings: *notify gently when a timed 
 ## Fix — A Bell Preview Played On After Rotating
 
 The editor's bell sheet is opened from a plain `remember` (it is not restored after a configuration change), and its preview plays in the view model, which survives one, so rotating mid-preview closed the sheet and left the bell ringing with nothing to stop it. `BellSheet` now stops the preview whenever it leaves composition (a `DisposableEffect`), as it already did on dismiss.
+
+## Fix — The Repeat Editor's Lengths and Step Bell
+
+The Repeat sheet stepped every step and break length by 5 s on a 5 s grid, so a 2–4 s step could not be set and a long one took many taps, and `RoundsRules.STEP_PRESETS` and `REST_PRESETS` were never shown. The steppers now move by 1 s under 10 s (5 s for breaks), 5 s under a minute, 30 s under ten minutes and a minute beyond, snapping to the grid of the range they land in. Each step and the break have their preset chips, and the step bell has the same *Preview* button as the other bells, stopped when the stage sheet closes.

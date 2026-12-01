@@ -108,7 +108,13 @@ internal fun StageSpecSheet(
     onUndo: () -> Unit,
     onDismiss: () -> Unit,
     playedStagesAllowed: Int = SequenceRules.PLAYED_STAGES_MAX,
+    isPreviewPlaying: Boolean = false,
+    onPreviewBell: (Bell) -> Unit = {},
+    onStopPreview: () -> Unit = {},
 ) {
+    // A step-bell preview stops with the sheet, as the bell sheet's does.
+    val currentStopPreview by rememberUpdatedState(onStopPreview)
+    DisposableEffect(Unit) { onDispose { currentStopPreview() } }
     ZenModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier =
@@ -135,7 +141,15 @@ internal fun StageSpecSheet(
 
                 is StageSpec.OpenHorizon -> OpenHorizonSpecEditor(spec = spec, onSpecChange = onSpecChange)
 
-                is StageSpec.Rounds -> RoundsSpecEditor(spec = spec, onSpecChange = onSpecChange, playedStagesAllowed = playedStagesAllowed)
+                is StageSpec.Rounds ->
+                    RoundsSpecEditor(
+                        spec = spec,
+                        onSpecChange = onSpecChange,
+                        playedStagesAllowed = playedStagesAllowed,
+                        isPreviewPlaying = isPreviewPlaying,
+                        onPreviewBell = onPreviewBell,
+                        onStopPreview = onStopPreview,
+                    )
             }
 
             if (spec is StageSpec.Timed || spec is StageSpec.Count) {
@@ -205,6 +219,9 @@ private fun RoundsSpecEditor(
     spec: StageSpec.Rounds,
     onSpecChange: (StageSpec) -> Unit,
     playedStagesAllowed: Int = SequenceRules.PLAYED_STAGES_MAX,
+    isPreviewPlaying: Boolean = false,
+    onPreviewBell: (Bell) -> Unit = {},
+    onStopPreview: () -> Unit = {},
 ) {
     fun withSteps(steps: List<RoundStep>) = onSpecChange(spec.copy(steps = steps))
 
@@ -244,9 +261,15 @@ private fun RoundsSpecEditor(
                     label = lengthLabel,
                     canDecrement = step.duration > RoundsRules.STEP_MIN,
                     canIncrement = step.duration < RoundsRules.STEP_MAX,
-                    onDecrement = { withSteps(spec.steps.toMutableList().apply { set(index, step.copy(duration = step.duration.stepDown(RoundsRules.STEP_MIN))) }) },
-                    onIncrement = { withSteps(spec.steps.toMutableList().apply { set(index, step.copy(duration = step.duration.stepUp(RoundsRules.STEP_MAX))) }) },
+                    onDecrement = { withSteps(spec.steps.toMutableList().apply { set(index, step.copy(duration = step.duration.stepDown(RoundsRules.STEP_MIN, finest = 1L))) }) },
+                    onIncrement = { withSteps(spec.steps.toMutableList().apply { set(index, step.copy(duration = step.duration.stepUp(RoundsRules.STEP_MAX, finest = 1L))) }) },
                     modifier = Modifier.testTag("rounds_step_length_$index"),
+                )
+                PresetChips(
+                    presets = RoundsRules.STEP_PRESETS,
+                    selected = step.duration,
+                    onSelect = { preset -> withSteps(spec.steps.toMutableList().apply { set(index, step.copy(duration = preset)) }) },
+                    tagPrefix = "rounds_step_preset_${index}_",
                 )
             }
         }
@@ -300,9 +323,16 @@ private fun RoundsSpecEditor(
             label = restLabel,
             canDecrement = spec.restBetween > Duration.ZERO,
             canIncrement = spec.restBetween < RoundsRules.REST_MAX,
-            onDecrement = { onSpecChange(spec.copy(restBetween = spec.restBetween.stepDown(Duration.ZERO))) },
-            onIncrement = { onSpecChange(spec.copy(restBetween = spec.restBetween.stepUp(RoundsRules.REST_MAX))) },
+            onDecrement = { onSpecChange(spec.copy(restBetween = spec.restBetween.stepDown(Duration.ZERO, finest = ROUNDS_STEP_S))) },
+            onIncrement = { onSpecChange(spec.copy(restBetween = spec.restBetween.stepUp(RoundsRules.REST_MAX, finest = ROUNDS_STEP_S))) },
             modifier = Modifier.testTag("rounds_rest"),
+        )
+        PresetChips(
+            presets = RoundsRules.REST_PRESETS,
+            selected = spec.restBetween,
+            onSelect = { onSpecChange(spec.copy(restBetween = it)) },
+            tagPrefix = "rounds_rest_preset_",
+            zeroLabel = stringResource(R.string.spec_rounds_rest_off),
         )
 
         Text(
@@ -319,6 +349,12 @@ private fun RoundsSpecEditor(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         SoundChips(selected = spec.stepBell.soundId, onSelect = { onSpecChange(spec.copy(stepBell = spec.stepBell.copy(soundId = it))) })
+        BellPreviewButton(
+            isPlaying = isPreviewPlaying,
+            onPreview = { onPreviewBell(spec.stepBell) },
+            onStop = onStopPreview,
+            modifier = Modifier.testTag("rounds_step_bell_preview"),
+        )
         SwitchRow(
             title = stringResource(R.string.bell_vibrate),
             checked = spec.stepBell.vibrate,
@@ -334,19 +370,54 @@ private fun RoundsSpecEditor(
     }
 }
 
-/** 5 s steps, snapping to the 5 s grid, within [floor]. */
-private fun Duration.stepDown(floor: Duration): Duration {
+/**
+ * The step size at [seconds]: [finest] below 10 s (1 s for a Repeat step, so 2–4 s steps are
+ * possible), 5 s below a minute, 30 s below ten minutes, then a minute, so long steps take few taps.
+ */
+private fun stepSizeAt(seconds: Long, finest: Long): Long = when {
+    seconds < 10L -> finest
+    seconds < 60L -> 5L
+    seconds < 600L -> 30L
+    else -> 60L
+}
+
+/** One step down, snapping to the grid of the range it lands in, within [floor]. */
+private fun Duration.stepDown(floor: Duration, finest: Long): Duration {
     val s = inWholeSeconds
-    val next = if (s % ROUNDS_STEP_S == 0L) s - ROUNDS_STEP_S else s - s % ROUNDS_STEP_S
+    val step = stepSizeAt((s - 1).coerceAtLeast(0L), finest)
+    val next = if (s % step == 0L) s - step else s - s % step
     return next.seconds.coerceAtLeast(floor)
 }
 
-private fun Duration.stepUp(ceiling: Duration): Duration {
+/** One step up, snapping to the grid of the range it starts in, within [ceiling]. */
+private fun Duration.stepUp(ceiling: Duration, finest: Long): Duration {
     val s = inWholeSeconds
-    return (s - s % ROUNDS_STEP_S + ROUNDS_STEP_S).seconds.coerceAtMost(ceiling)
+    val step = stepSizeAt(s, finest)
+    return (s - s % step + step).seconds.coerceAtMost(ceiling)
 }
 
 private const val ROUNDS_STEP_S = 5L
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PresetChips(
+    presets: List<Duration>,
+    selected: Duration,
+    onSelect: (Duration) -> Unit,
+    tagPrefix: String,
+    zeroLabel: String? = null,
+) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        presets.forEach { preset ->
+            FilterChip(
+                selected = selected == preset,
+                onClick = { onSelect(preset) },
+                label = { Text(if (preset == Duration.ZERO && zeroLabel != null) zeroLabel else formatClock(preset)) },
+                modifier = Modifier.zenMinTouchTarget().testTag("$tagPrefix${preset.inWholeSeconds}"),
+            )
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -771,10 +842,11 @@ private fun BellPreviewButton(
     isPlaying: Boolean,
     onPreview: () -> Unit,
     onStop: () -> Unit,
+    modifier: Modifier = Modifier.testTag("bell_preview"),
 ) {
     OutlinedButton(
         onClick = if (isPlaying) onStop else onPreview,
-        modifier = Modifier.zenMinTouchTarget().testTag("bell_preview"),
+        modifier = Modifier.zenMinTouchTarget().then(modifier),
     ) {
         Icon(if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, contentDescription = null)
         Text(

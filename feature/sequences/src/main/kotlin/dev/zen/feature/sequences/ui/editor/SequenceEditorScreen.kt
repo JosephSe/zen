@@ -193,6 +193,9 @@ fun SequenceEditorScreen(
             onAutoCountChange = { actions.setAutoCountFromWave(specStage.uiKey, it) },
             onDismiss = { specSheetKey = null },
             playedStagesAllowed = uiState.playedStagesAllowedFor(specStage.uiKey),
+            isPreviewPlaying = uiState.isBellPreviewPlaying,
+            onPreviewBell = actions::previewBell,
+            onStopPreview = actions::stopBellPreview,
         )
     }
 

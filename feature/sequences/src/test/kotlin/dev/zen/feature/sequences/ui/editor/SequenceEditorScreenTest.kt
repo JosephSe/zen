@@ -357,6 +357,37 @@ class SequenceEditorScreenTest {
         composeTestRule.onNodeWithTag("rounds_step_remove_0").assertIsNotEnabled()
     }
 
+    private fun roundsSpec() = actions58.state.stages.single().stage.spec as StageSpec.Rounds
+
+    private lateinit var actions58: FakeActions
+
+    // 5 s snapping made 2–4 s steps impossible, and a 20-minute step took 200 taps.
+    @Test
+    fun repeatEditor_stepLengthsStepFinelyWhenShort_andCoarselyWhenLong() {
+        actions58 = FakeActions(stageState(StageSpec.Rounds(listOf(RoundStep("Nabhi", 10.seconds), RoundStep("Kutastha", 55.seconds)), rounds = 3)))
+        openSpecSheet(actions58)
+
+        composeTestRule.onNodeWithContentDescription("Decrease Nabhi length").performScrollTo().performClick()
+        assertThat(roundsSpec().steps[0].duration).isEqualTo(9.seconds)
+        composeTestRule.onNodeWithContentDescription("Increase Kutastha length").performScrollTo().performClick()
+        assertThat(roundsSpec().steps[1].duration).isEqualTo(60.seconds)
+        composeTestRule.onNodeWithContentDescription("Increase Kutastha length").performClick()
+        assertThat(roundsSpec().steps[1].duration).isEqualTo(90.seconds)
+    }
+
+    @Test
+    fun repeatEditor_offersStepAndBreakPresets_andPreviewsTheStepBell() {
+        actions58 = FakeActions(stageState(StageSpec.Rounds(listOf(RoundStep("Nabhi", 10.seconds)), rounds = 3)))
+        openSpecSheet(actions58)
+
+        composeTestRule.onNodeWithTag("rounds_step_preset_0_45").performScrollTo().performClick()
+        assertThat(roundsSpec().steps[0].duration).isEqualTo(45.seconds)
+        composeTestRule.onNodeWithTag("rounds_rest_preset_15").performScrollTo().performClick()
+        assertThat(roundsSpec().restBetween).isEqualTo(15.seconds)
+        composeTestRule.onNodeWithTag("rounds_step_bell_preview").performScrollTo().performClick()
+        assertThat(actions58.previewed).containsExactly(roundsSpec().stepBell)
+    }
+
     @Test
     fun specChip_showsRoundsAndTheWholeBlockLength() {
         val block = StageSpec.Rounds(listOf(RoundStep("Vishuddhi", 10.seconds), RoundStep("Nabhi", 30.seconds)), rounds = 3, restBetween = 5.seconds)
