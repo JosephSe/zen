@@ -4,13 +4,68 @@ A personal, strictly offline Android 14+ (`minSdk = 34`) instrument for **initia
 
 ## Status
 
-**Approved Plans — Ready for sequential implementation (`16` milestones).**
+**12 of 16 milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K2`). Next: **`K3` — Dark-Screen 2-Finger Voice Recall**.
 
-To build the app step by step with an AI coding agent, start at **[`docs/plans/README.md`](docs/plans/README.md)** (*"Implement the next unchecked milestone in `docs/plans/README.md`"*):
+To keep building with an AI coding agent, start at **[`docs/plans/README.md`](docs/plans/README.md)** (*"Implement the next unchecked milestone in `docs/plans/README.md`"*):
 
-1. **[`docs/plans/0001-meditation-interval-timer.md`](docs/plans/0001-meditation-interval-timer.md)** (`M0`–`M6`, `P0`): Multi-module foundation, shared exact-alarm & synthesized-audio cores, and **Kriya & Meditation Sequences** (`Timed`, `Zero-Look Mala Count` via black-screen / Volume-Down tap, `OpenHorizon` *Paravastha*, *Jyoti-Safe* haptic swells, `#000000` OLED + `590 nm` Night Amber UI).
-2. **[`docs/plans/0002-liminal-obe-rem.md`](docs/plans/0002-liminal-obe-rem.md)** (`L1`–`L4`, `P1`–`P2`): **Liminal OBE & REM Lab** (`PASSIVE_TLR` & `5-Hour WBTB + CANWILD` protocols, zero-touch auto-vanishing Ghost Chimes, Pillow Whisper-Floor Calibration, 3-min Bedtime Totem Conditioning, Blind 1-Tap Bookmarks, and Mattress Accelerometer Stillness Gate).
-3. **[`docs/plans/0003-kriya-pacer-and-mastery.md`](docs/plans/0003-kriya-pacer-and-mastery.md)** (`K1`–`K4`, `P2`–`P3`): **Pranic Wave** spinal breath pacer (with progressive slowing), **Sadhana Depth Dial** (`Short · Daily · Deep`), dark-screen 2-finger voice recall, and offline **Sadhana ↔ OBE Correlation** + optional Android 14 `Health Connect` REM stage overlay.
+1. **[`docs/plans/0001-meditation-interval-timer.md`](docs/plans/0001-meditation-interval-timer.md)** (`M0`–`M6`, `P0`, **done**): Multi-module foundation, shared exact-alarm & synthesized-audio cores, and **Kriya & Meditation Sequences**.
+2. **[`docs/plans/0002-liminal-obe-rem.md`](docs/plans/0002-liminal-obe-rem.md)** (`L1`–`L4`, `P1`–`P2`, **done**): **Liminal OBE & REM Lab**.
+3. **[`docs/plans/0003-kriya-pacer-and-mastery.md`](docs/plans/0003-kriya-pacer-and-mastery.md)** (`K1`–`K5`, `P2`–`P3`, **`K1`–`K2` done**): Pranic Wave pacer, Sadhana Depth Dial, dark-screen voice recall, Sadhana ↔ OBE correlation with an optional `Health Connect` REM overlay, and an optional Pixel Watch companion.
+
+Implementation differences from each plan are logged in `docs/plans/000N-deviations.md`.
+
+## Features
+
+Everything works offline. The app has no `INTERNET` permission.
+
+### Home & Settings
+- **Home hub:** a card for each practice. A banner leads back to a sequence or a Liminal night that is still running. Only one practice can run at a time.
+- **Appearance:** Calm Dark, Night Amber, System or Dynamic theme. *Auto Night Amber* switches to 590 nm red-amber on `#000000` from 21:00 to 07:00.
+- **Session screen:** optional *Keep Screen On*, and a *Zero-Photon Veil* that fades the session screen to true OLED black after a delay you choose.
+- **Audio & Haptics:** bell volume from 1 % to 100 % (perceptual), Alarm or Media output, a warning when that stream is muted, and *Vibrate with Bell*.
+- **Background reliability:** one panel checks exact alarms, unrestricted battery use and the session notification, each with a *Fix* button. Optionally, a gentle notification when a sit completes.
+
+### Kriya & Meditation Sequences (`M2`–`M6`, `K1`–`K2`)
+- **Three stage types:**
+  - **Timed:** 5 s to 4 h.
+  - **Count:** the *Zero-Look Mala*. It advances on the Nth breath, counted by a tap anywhere on the black screen or a Volume Down press. A refractory guard blocks double taps, and an optional milestone tick sounds every N breaths.
+  - **OpenHorizon:** *Paravastha*. A whisper bell sounds after a minimum time, then the stage counts up until you bow out.
+- **Templates:** *Kriya Sadhana*, *Quick Calm*, *Classic Sit* and *Body Scan*. Sequences can be duplicated, renamed and deleted (with Undo).
+- **Editor:**
+  - Drag-to-reorder stages, with the duration shown as a stage strip.
+  - Per-stage bells: sound, 1–3 strikes, vibration and the *Jyoti-safe* haptic swell (felt with the ears sealed).
+  - Prep countdown, optional start bell, final bell, and a live preview of each bell.
+  - Autosaves 500 ms after each edit.
+- **Synthesized bells:** soft and bright singing bowls, temple gong, wood chime, tingsha, and four tuned *ladder bowls* (C3 · E♭3 · G3 · B♭3). All are generated offline by `tools/bellsynth/bellsynth.py`, released as CC0 and loudness-matched.
+- **Ascending stage bowls (`K2`):** an optional per-sequence switch. Each stage opens one bowl higher (C → E♭ → G → B♭, then holding at B♭), so you know which stage began by pitch alone. Strikes and haptics stay as configured.
+- **Sadhana Depth Dial (`K2`):** pick `Short · Daily · Deep` on the Start sheet. Nothing saved is changed.
+  - **Short** shortens stages of 3 min or more and the Paravastha minimum to 0.65× (to the nearest 30 s, never below 1 min). It also cuts breath counts of 12 or more to half, at least 12.
+  - **Deep** lengthens the same stages 1.5× and doubles the counts.
+  - Each Count stage can set its own Short and Deep targets in the editor.
+  - The ▶ on a card is the one-tap *Daily* start. The tune button and the editor's Start open the sheet, which previews every stage that changes.
+  - *Repeat* on the summary keeps the depth.
+- **Organic Pranic Wave pacer (`K1`):** an optional spinal-breath guide for Timed and Count stages.
+  - The sound is a warm tone with its fifth, synthesized live: it glides 144 → 216 Hz on the inhale and back on the exhale, with silent holds at the crown and the base.
+  - The breath lengthens a little every 6 cycles, up to a cap.
+  - Presets are *Gentle*, *Kriya* and *Deep*. It can play as tone, vibration or both.
+  - On Count stages, *Count beads from the wave* counts one breath per completed wave cycle, so your hands can stay in mudra.
+- **Eyes-closed session:**
+  - The screen is immersive and `#000000`. *Skip stage* and *End* use a 1.5 s press-and-hold instead of a confirmation dialog.
+  - A silent notification has Pause and End.
+  - Bells are driven by exact alarms, so they ring on time with the screen off, through Doze and after the app is killed. A sit survives process death, and a reboot ends it as *interrupted*.
+- **Summary & History:** time meditated, breaths counted, stages completed and skipped, and a history of every sit.
+- **Accessibility:** TalkBack labels and state descriptions throughout, layouts that hold up at 200 % font size, and large touch targets.
+
+### Liminal OBE & REM Lab (`L1`–`L4`)
+- **Acoustic profiles & whisper-floor calibration:** lie where the phone will sleep, and tap the moment you first hear tones rising from −54 dB. Ghost Chimes then play just above that floor. You get a warning if the system volume step has changed since calibration.
+- **Totems:** *Theta shimmer*, *Crystal drop* and *Distant bowl*. They have no strike: each swells in and fades out on its own, so you never move to dismiss it.
+- **Two night protocols:**
+  - **Passive TLR:** whisper-level Ghost Chimes in the late-REM window, 4 h 45 to 6 h 45 after lights-out.
+  - **WBTB + CANWILD:** a soft wake bowl at 5 h and 8 minutes awake at Kutastha. Ghost Chimes follow 20, 35 and 50 minutes after you nod off.
+- **Bedtime conditioning:** three minutes of totems at an audible level, pairing the sound with "am I dreaming?".
+- **Night screen:** `#000000` with 590 nm amber. One blind tap anywhere bookmarks a phenomenon and cancels the rest of that chime's escalation. *End night* uses a 1.5 s hold.
+- **Mattress stillness gate:** for phones next to the pillow or on the mattress. The accelerometer is sampled at low power for 6 minutes before each window, and a Ghost Chime waits 10 minutes if you are tossing and turning. There is a charging-safety warning for bedding placement.
+- **Morning summary & night history:** a timeline of chimes, deferrals and bookmarks, with *sweet spots* (a Ghost Chime in the 10 minutes before a bookmark).
 
 ## Building & Installing
 
@@ -51,7 +106,7 @@ Release builds are minified and resource-shrunk by R8. Signing secrets never ent
 
 If any `zen.release.*` property is missing, `assembleRelease` warns and signs the R8 build with the **debug key**. That APK installs over a debug install in place, keeping its data, which is useful for checking R8 on the phone. A release-key APK cannot replace a debug-key install, or the reverse. Switching keys therefore needs one `adb uninstall dev.zen.app`, which deletes the app's sequences and history.
 
-## Planned Repository Layout
+## Repository Layout
 
 - `build-logic/`: Gradle convention plugins
 - `tools/bellsynth/`: Deterministic offline Python + `numpy` audio synthesizer (singing bowls, gongs, chimes, liminal totems)
@@ -59,5 +114,5 @@ If any `zen.release.*` property is missing, `assembleRelease` warns and signs th
 - `core/*`: Shared modules (`common`, `designsystem`, `database`, `datastore`, `audio`, `scheduling`, `testing`)
 - `feature/sequences`: Kriya Yoga & meditation sadhana sequencer
 - `feature/liminal`: Overnight REM/OBE acoustic cueing & recall lab
-- `wear/`: Optional Wear OS companion for Pixel Watch 1st Gen (`K5`)
+- `wear/`: Optional Wear OS companion for Pixel Watch 1st Gen (`K5`, not built yet)
 - `docs/plans/`: Step-by-step AI implementation plans & milestone tracker

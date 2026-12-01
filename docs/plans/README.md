@@ -12,7 +12,7 @@ When asked to *"build the next milestone"* (or *"continue building Zen"*):
 2. **Read the active plan:** Read the full specification file for that milestone (`0001`, `0002`, or `0003`), paying close attention to concurrency, timing, Room schema, and eyes-closed UX invariants.
 3. **Implement & test:** Write production code and tests together (pure timeline/domain logic **test-first**).
 4. **Verify before stopping:** Run `./gradlew spotlessApply testDebugUnitTest lintDebug` (plus `assembleRelease` on `M6`). Fix every failure or lint error before finishing.
-5. **Update progress & commit:** Mark the completed milestone `[x]` in this file, record any unavoidable API/library adjustments in `docs/plans/<nnnn>-deviations.md`, and create a focused Conventional Commit.
+5. **Update progress & commit:** Mark the completed milestone `[x]` in this file, record any unavoidable API/library adjustments in `docs/plans/<nnnn>-deviations.md`, update the root [`README.md`](../../README.md) (**Status** count and **Features** list) with what the milestone ships, and create a focused Conventional Commit.
 
 ---
 
