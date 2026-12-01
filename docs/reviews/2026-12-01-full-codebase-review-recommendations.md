@@ -406,6 +406,7 @@
 
 ### 45. `MainActivity.pendingStart` lost on rotation during `POST_NOTIFICATIONS` prompt
 - **Impact / Area:** Medium — First-Run Start Flow (`:app`)
+- **Status:** ✅ Done in `2cedb97`
 - **Files:**
   - `app/src/main/kotlin/dev/zen/app/MainActivity.kt:67-73`
 - **Problem:** `pendingStart` is kept in an ordinary unsaved `Activity` field while the system `POST_NOTIFICATIONS` dialog is visible; rotating the device drops the queued start action.
