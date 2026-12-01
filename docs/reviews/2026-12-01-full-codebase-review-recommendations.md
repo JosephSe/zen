@@ -208,7 +208,7 @@
 
 ### 22. Watch tap during `CONDITIONING` logs bogus bookmarks
 - **Impact / Area:** High — Overnight Log Accuracy (`:feature:liminal`)
-- **Status:** ✅ Done in `cab8204`
+- **Status:** ✅ Done in `cab8204`; the watch's label for such a tap made truthful in `b84a4c0`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/domain/LiminalTimeline.kt:199-203`
 - **Problem:** Unlike phone `NightViewModel`, `LiminalTimeline` does not reject `NightPhase.CONDITIONING` when receiving a wrist tap, recording accidental bookmarks during the pre-sleep conditioning phase.
