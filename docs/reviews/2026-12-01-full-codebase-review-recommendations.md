@@ -542,7 +542,7 @@
 
 ### 60. Targeted regression & integration test blind spots
 - **Impact / Area:** Low — Verification Coverage (All Modules)
-- **Status:** 🟡 Sub-items 1–3 done in `44ec479`; 4 in `ac679e6`; 5 in `b869c74`; 6 in `9570523`
+- **Status:** ✅ Sub-items 1–3 done in `44ec479`; 4 in `ac679e6`; 5 in `b869c74`; 6 in `9570523`. Every Batch 3 fix carries its own regression tests (see each item's commit)
 - **Files:**
   - `core/designsystem/src/test/kotlin/...`
   - `feature/sequences/src/test/kotlin/dev/zen/feature/sequences/ui/summary/SummaryAndHistoryScreenTest.kt`

@@ -14,7 +14,7 @@ To keep building with an AI coding agent, start at **[`docs/plans/README.md`](do
 
 Implementation differences from each plan are logged in `docs/plans/000N-deviations.md`.
 
-**Review fixes:** Batches 1 (correctness and data safety) and 2 (overnight and eyes-closed reliability) of the [2026-12-01 full codebase review](docs/reviews/2026-12-01-full-codebase-review-recommendations.md) are done; Batch 3 is open. Each finished item there names its commit.
+**Review fixes:** all three batches of the [2026-12-01 full codebase review](docs/reviews/2026-12-01-full-codebase-review-recommendations.md) are done in code: 1 (correctness and data safety), 2 (overnight and eyes-closed reliability) and 3 (UX, calibration, discoverability, accessibility and release verification). Each finished item there names its commit. Batch 3 has been checked by unit, Robolectric and release-build tests only, not yet on the phone or the watch.
 
 **On-device QA** (plan 0001 §10, Pixel 9 Pro XL): exact bells with the screen off and after the app's process is killed, blind Count taps and Volume-Down, the horizon whisper, the 1.5 s Skip/End holds and the black veil all passed. The *Jyoti-Safe* swell and a dark-room look at Night Amber are still to be checked by hand. Results are in [`docs/adr/0001-session-timing.md`](docs/adr/0001-session-timing.md).
 
