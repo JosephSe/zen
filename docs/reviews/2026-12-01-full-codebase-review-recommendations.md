@@ -364,6 +364,7 @@
 
 ### 40. `autoCountFromWave` + slightly early manual tap (or overdue alarm) double-counts a breath
 - **Impact / Area:** Medium — Breath Counter Accuracy (`:feature:sequences`)
+- **Status:** ✅ Done in `a7dec1b`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/domain/SessionTimeline.kt:243-252`
 - **Problem:** In `autoCountFromWave` stages, a manual tap just before a wave cycle boundary (or during an overdue alarm) does not coalesce with or suppress the imminent `WAVE_CYCLE` bead increment, counting one breath twice.
