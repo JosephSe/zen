@@ -191,6 +191,15 @@ fun NightSetupScreen(
             if (state.voiceNeedsMic) Warning(stringResource(R.string.setup_voice_recall_mic), "setup_voice_recall_mic")
 
             state.preview?.let { PlanPreview(it, state.choices.mode) }
+            val tunedGate = state.choices.silenceGateMinutes
+            if (tunedGate > 0 && state.choices.mode == LiminalMode.PASSIVE_TLR) {
+                Text(
+                    text = stringResource(R.string.setup_gate_tuned, tunedGate / 60, tunedGate % 60),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("setup_gate_tuned"),
+                )
+            }
             Text(
                 text = stringResource(R.string.setup_guidance),
                 style = MaterialTheme.typography.bodyMedium,

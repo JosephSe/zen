@@ -23,6 +23,7 @@ import dev.zen.feature.liminal.domain.NightTapKind
 import dev.zen.feature.liminal.domain.NightstandPassthroughGate
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.testing.FakeAcousticProfileRepository
+import dev.zen.feature.liminal.testing.FakeSleepStageSource
 import dev.zen.feature.liminal.testing.FakeVoiceMemoPlayer
 import dev.zen.feature.liminal.testing.FakeVoiceMemoRecorder
 import dev.zen.feature.liminal.ui.summary.NightSummaryViewModel
@@ -142,6 +143,7 @@ class BookmarkToMorningSummaryTest {
                 appScope = backgroundScope,
                 player = FakeVoiceMemoPlayer(),
                 io = Dispatchers.Unconfined,
+                sleep = FakeSleepStageSource(),
             )
         backgroundScope.launch { vm.uiState.collect {} }
         val state = vm.uiState.first { !it.loading }

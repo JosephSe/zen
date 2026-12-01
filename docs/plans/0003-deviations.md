@@ -170,3 +170,40 @@ This document records adjustments made relative to `docs/plans/0003-kriya-pacer-
    - There is no waveform. The plan's "waveform/play scrubber" is a plain scrubber, since drawing amplitude would need a decode pass or a sidecar file.
    - Night History has no delete-night UI yet. `deleteNight` (with file cleanup) is ready in the repository.
    - There are no device instrumentation tests for `MediaRecorder` / `MediaPlayer`. JVM tests use fakes behind `VoiceMemoRecorder` / `VoiceMemoPlayer`.
+
+## K4 — Sadhana ↔ Liminal Insights & Fitbit `Health Connect` REM Overlay
+
+1. **Platform Health Connect, No New Library:**
+   - On Android 14+ (`minSdk = 34`), Health Connect is part of the platform, so the reader uses `android.health.connect.HealthConnectManager` directly. The Jetpack `connect-client` is not added. There is no new dependency, and no network or `<queries>` entry is needed.
+   - `READ_SLEEP` is the only health permission. It is declared in `:feature:liminal` and requested only when *Sync wearable sleep stages (Health Connect)* is tapped, on the morning summary or on Insights. Granting it is the opt-in: there is no separate setting.
+   - Android 14 grants health permissions only to an app that answers `VIEW_PERMISSION_USAGE` / `HEALTH_PERMISSIONS`. `:app` declares an `activity-alias` of `MainActivity`, guarded by `START_VIEW_PERMISSION_USAGE`. That link opens Liminal Insights, which explains the read.
+   - After a refusal Android stops asking, so both screens then offer *Open Health Connect* (`ACTION_MANAGE_HEALTH_PERMISSIONS`).
+   - Reads happen only while a screen is open (foreground). Without background read access, nothing runs overnight.
+   - `SleepStageSource` hides the platform API. JVM tests use a fake. Mapping: `AWAKE`, `AWAKE_IN_BED` and `AWAKE_OUT_OF_BED` become *Awake*; light, deep, REM and generic sleep keep their meaning. A session with no stages counts as plain sleep, so chimes in it count as misses rather than being ignored.
+
+2. **Correlation Rules (`PracticeCorrelationAnalyzer`, pure and unit-tested):**
+   - A night is "with sadhana" when a `session_log` sit ended in the 8 hours before the night started. Sits under 5 minutes of meditated time do not count.
+   - *Breakthrough* means the morning tags include OBE exit, vibrations or lucid dream. Rates are shown as % (count) for each group.
+   - `session_log` keeps no per-stage times, so the plan's "median *Paravastha* / breath count" uses the total meditated minutes of the sits before each OBE-exit night (several sits before one night add up). The breath median uses only nights where breaths were counted.
+   - The "top-performing hour offset and volume" is the median sweet-spot chime time after lights-out and its median level in dB. The app speaks dB everywhere, so it is not shown as a %.
+
+3. **REM Hit Rate (`RemWindowAdvisor`):**
+   - Every Ghost Chime pulse counts (WBTB wake bowls do not). A pulse is a hit when it falls inside a wearable REM interval and no *Awake* interval starts in the 3 minutes after it.
+   - Chimes outside the wearable's recorded sleep are not counted, so a night that was only partly synced is not penalized.
+   - A night's stages are read from its start until whichever is later: its end, or lights-out + 7.5 h.
+
+4. **Silence-Gate Advice:**
+   - *Late-REM onset* is the start of the first REM block, at least 5 minutes long, between 3.5 h and 7.5 h after lights-out. Fragments less than 2 minutes apart are merged.
+   - Advice appears once at least 5 of the last 30 nights have one. The suggested gate is the median onset + 5 min (so the first chime lands once REM has settled), rounded to 5 min and kept within 3 h–7 h.
+   - *Tune silence gate to my Fitbit REM cycles* stores `ZenSettings.liminalSilenceGateMinutes`. Night setup reads it into `LiminalConfig.silenceGate` and shows a *tuned* line. *Reset* restores the 4 h 45 m default.
+   - Out-of-range stored values fall back to the default. The gate only moves `PASSIVE_TLR` windows; WBTB keeps its wake time.
+
+5. **Where It Lives:**
+   - *Insights* is a button on the Liminal home screen (a separate route, not a tab).
+   - The morning summary draws REM, deep, light and awake bands behind the existing timeline strip, with a legend and the night's REM Hit Rate.
+   - Room is unchanged (still v5). The only new query is `observeAllEvents()`, which gives the sweet spots across nights.
+
+6. **Not in K4:**
+   - Health Connect is not read in the background and no history beyond what it returns is imported.
+   - Stages are not written back to Health Connect.
+   - There are no device instrumentation tests against a real Health Connect. The platform reader is covered by compile-time API checks and manual testing on the Pixel.

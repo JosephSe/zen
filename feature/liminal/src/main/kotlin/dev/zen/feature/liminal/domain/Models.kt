@@ -35,7 +35,7 @@ data class LiminalConfig(
     val profile: AcousticProfile,
     /** 3-min pre-sleep totem priming (4 pulses). */
     val runBedtimeConditioning: Boolean = true,
-    val silenceGate: Duration = 4.hours + 45.minutes,
+    val silenceGate: Duration = DEFAULT_SILENCE_GATE,
     val remWindowSpan: Duration = 2.hours,
     val cueWindowCount: Int = 3,
     /** `1..3` pulses, 90 s apart at `+0.0, +1.5, +3.0` dB. */
@@ -46,4 +46,9 @@ data class LiminalConfig(
     val placementMode: PlacementMode = PlacementMode.MATTRESS_PILLOW,
     /** 2-finger hold records a voice memo on the night screen (plan 0003 §3); needs the microphone. */
     val voiceRecall: Boolean = false,
-)
+) {
+    companion object {
+        /** Lights-out to the first Ghost Chime window unless tuned to the wearable's REM (plan 0003 §4.2). */
+        val DEFAULT_SILENCE_GATE: Duration = 4.hours + 45.minutes
+    }
+}

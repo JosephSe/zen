@@ -67,6 +67,10 @@ interface LiminalDao {
     @Query("SELECT * FROM liminal_events WHERE session_id = :sessionId ORDER BY at_wall ASC, id ASC")
     fun observeEventsFor(sessionId: Long): Flow<List<LiminalEventEntity>>
 
+    /** Every night's events, for the Insights tab. */
+    @Query("SELECT * FROM liminal_events ORDER BY at_wall ASC, id ASC")
+    fun observeAllEvents(): Flow<List<LiminalEventEntity>>
+
     @Query("DELETE FROM liminal_sessions WHERE id = :id")
     suspend fun deleteSession(id: Long)
 

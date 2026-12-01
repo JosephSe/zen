@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -52,19 +55,28 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.DurationFormatter
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
+import dev.zen.feature.liminal.data.HealthAccess
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightLogEvent
 import dev.zen.feature.liminal.domain.NightOutcome
 import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.NightTag
+import dev.zen.feature.liminal.domain.SleepStage
+import dev.zen.feature.liminal.domain.SleepStageInterval
 import dev.zen.feature.liminal.domain.SweetSpot
 import dev.zen.feature.liminal.ui.formatDb
 import dev.zen.feature.liminal.ui.formatPercent
+import dev.zen.feature.liminal.ui.insights.HealthDenied
+import dev.zen.feature.liminal.ui.insights.hitRateText
+import dev.zen.feature.liminal.ui.openHealthConnectSettings
+import dev.zen.feature.liminal.ui.rememberHealthPermissionRequest
 import java.util.Date
 import java.text.DateFormat as JavaDateFormat
 
@@ -74,11 +86,14 @@ fun NightSummaryRouteScreen(
     onDone: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val done = {
         viewModel.dismiss()
         onDone()
     }
     BackHandler(onBack = done)
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshHealth() }
+    val requestHealth = rememberHealthPermissionRequest(viewModel::onHealthPermissionResult)
     NightSummaryScreen(
         state = state,
         onDone = done,
@@ -88,6 +103,8 @@ fun NightSummaryRouteScreen(
         onToggleMemo = viewModel::toggleMemo,
         onSeekMemo = viewModel::seekMemo,
         onDeleteMemo = viewModel::deleteMemo,
+        onSyncWearable = requestHealth,
+        onOpenHealthConnect = { openHealthConnectSettings(context) },
     )
 }
 
@@ -102,6 +119,8 @@ fun NightSummaryScreen(
     onToggleMemo: (String) -> Unit = {},
     onSeekMemo: (String, Long) -> Unit = { _, _ -> },
     onDeleteMemo: (String) -> Unit = {},
+    onSyncWearable: () -> Unit = {},
+    onOpenHealthConnect: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val time = remember(context) { DateFormat.getTimeFormat(context) }
@@ -136,7 +155,8 @@ fun NightSummaryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Stats(record, clock)
-                TimelineStrip(record, state.sweetSpots)
+                TimelineStrip(record, state.sweetSpots, state.sleepStages.orEmpty())
+                WearableSection(state, onSyncWearable, onOpenHealthConnect)
                 SweetSpotSection(state, clock, onAdopt)
                 VoiceMemoSection(state, clock, onToggleMemo, onSeekMemo, onDeleteMemo)
                 EventList(record, state.sweetSpots, clock)
@@ -176,7 +196,8 @@ private fun StatRow(label: String, value: String) {
 
 /** Lights-out → end, with cue ticks (taller = louder), sweet-spot cues and bookmarks highlighted. */
 @Composable
-private fun TimelineStrip(record: NightRecord, spots: List<SweetSpot>) {
+private fun TimelineStrip(record: NightRecord, spots: List<SweetSpot>, stages: List<SleepStageInterval>) {
+    val stageColors = stageColors()
     val track = MaterialTheme.colorScheme.outlineVariant
     val cueColor = MaterialTheme.colorScheme.onSurfaceVariant
     val highlight = MaterialTheme.colorScheme.primary
@@ -200,6 +221,13 @@ private fun TimelineStrip(record: NightRecord, spots: List<SweetSpot>) {
     ) {
         fun x(wall: Long) = ((wall - start).toFloat() / span).coerceIn(0f, 1f) * size.width
         val base = size.height * 0.8f
+        // Wearable sleep stages, behind the chimes and bookmarks.
+        stages.forEach { interval ->
+            val color = stageColors[interval.stage] ?: return@forEach
+            val left = x(interval.startWall)
+            val width = x(interval.endWall) - left
+            if (width > 0f) drawRect(color, Offset(left, 0f), Size(width, base))
+        }
         drawLine(track, Offset(0f, base), Offset(size.width, base), strokeWidth = 2.dp.toPx())
         val lightsOut = x(record.lightsOutWall)
         drawLine(track, Offset(lightsOut, base - 10.dp.toPx()), Offset(lightsOut, base), strokeWidth = 2.dp.toPx())
@@ -223,6 +251,79 @@ private fun TimelineStrip(record: NightRecord, spots: List<SweetSpot>) {
                     // A voice memo: a dot on top of its bookmark.
                     if (event.audioMemo != null) drawCircle(bookmarkColor, 4.dp.toPx(), Offset(px, 4.dp.toPx()))
                 }
+            }
+        }
+    }
+}
+
+/** Band colours of the wearable stages; light and unknown sleep are not drawn. */
+@Composable
+private fun stageColors(): Map<SleepStage, Color> = mapOf(
+    SleepStage.REM to MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+    SleepStage.DEEP to MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
+    SleepStage.LIGHT to MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f),
+    SleepStage.AWAKE to MaterialTheme.colorScheme.error.copy(alpha = 0.2f),
+)
+
+/** Opt-in Health Connect sync, the stage legend and the REM Hit Rate (plan 0003 §4.2). */
+@Composable
+private fun WearableSection(state: NightSummaryUiState, onSyncWearable: () -> Unit, onOpenHealthConnect: () -> Unit) {
+    when (state.health) {
+        HealthAccess.UNAVAILABLE -> Unit
+
+        HealthAccess.NOT_GRANTED ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onSyncWearable,
+                    modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("summary_health_sync"),
+                ) {
+                    Text(stringResource(R.string.health_sync))
+                }
+                if (state.healthDenied) HealthDenied(onOpenHealthConnect, "summary_health_settings")
+            }
+
+        HealthAccess.GRANTED -> {
+            val stages = state.sleepStages ?: return
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("summary_wearable")) {
+                Text(stringResource(R.string.summary_wearable_heading), style = MaterialTheme.typography.titleMedium)
+                if (stages.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.summary_health_none),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    StageLegend()
+                    state.remHitRate?.let { rate ->
+                        Text(
+                            text = hitRateText(rate),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("summary_rem_hit_rate"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StageLegend() {
+    val colors = stageColors()
+    val labels =
+        listOf(
+            SleepStage.REM to R.string.stage_rem,
+            SleepStage.DEEP to R.string.stage_deep,
+            SleepStage.LIGHT to R.string.stage_light,
+            SleepStage.AWAKE to R.string.stage_awake,
+        )
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        labels.forEach { (stage, label) ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val color = colors.getValue(stage)
+                Canvas(Modifier.size(12.dp)) { drawRect(color.copy(alpha = 0.8f)) }
+                Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
             }
         }
     }

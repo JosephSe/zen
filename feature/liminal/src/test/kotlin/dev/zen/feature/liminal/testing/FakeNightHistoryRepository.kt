@@ -16,6 +16,8 @@ class FakeNightHistoryRepository(
 
     override fun observeNights(): Flow<List<NightRecord>> = nights
 
+    override fun observeNightsWithEvents(): Flow<List<NightRecord>> = nights
+
     override fun observeNight(id: Long): Flow<NightRecord?> = nights.map { list -> list.firstOrNull { it.id == id } }
 
     override fun observeNightStartedAt(startedWall: Long): Flow<NightRecord?> = nights.map { list -> list.firstOrNull { it.startedWall == startedWall } }

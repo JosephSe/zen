@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.minutes
 
 data class NightChoices(
     val mode: LiminalMode = LiminalMode.PASSIVE_TLR,
@@ -34,6 +35,8 @@ data class NightChoices(
     val conditioning: Boolean = true,
     /** 2-finger hold voice memos (plan 0003 §3); remembered in settings. */
     val voiceRecall: Boolean = false,
+    /** Silence gate tuned on Insights to the wearable's REM cycles; `0` is the protocol default. */
+    val silenceGateMinutes: Int = 0,
 )
 
 /** Wall-clock preview of tonight's plan if started now. */
@@ -118,16 +121,16 @@ constructor(
         viewModelScope.launch {
             val list = profiles.observeProfiles().first()
             val last = history.observeNights().first().firstOrNull()
-            val voiceRecall = settings.settings.first().liminalVoiceRecall
+            val saved = settings.settings.first()
+            val remembered = NightChoices(voiceRecall = saved.liminalVoiceRecall, silenceGateMinutes = saved.liminalSilenceGateMinutes)
             choices.value =
                 if (last == null) {
-                    NightChoices(profileId = list.firstOrNull()?.id, voiceRecall = voiceRecall)
+                    remembered.copy(profileId = list.firstOrNull()?.id)
                 } else {
-                    NightChoices(
+                    remembered.copy(
                         mode = last.mode,
                         placement = last.placementMode,
                         profileId = (list.firstOrNull { it.name == last.profileName } ?: list.firstOrNull())?.id,
-                        voiceRecall = voiceRecall,
                     )
                 }
         }
@@ -211,6 +214,7 @@ constructor(
             runBedtimeConditioning = choices.conditioning,
             placementMode = choices.placement,
             voiceRecall = choices.voiceRecall && micGranted,
+            silenceGate = choices.silenceGateMinutes.takeIf { it > 0 }?.minutes ?: LiminalConfig.DEFAULT_SILENCE_GATE,
         )
     }
 }

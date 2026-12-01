@@ -1,0 +1,137 @@
+package dev.zen.feature.liminal.ui.insights
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.zen.core.datastore.SettingsRepository
+import dev.zen.feature.liminal.data.HealthAccess
+import dev.zen.feature.liminal.data.NightHistoryRepository
+import dev.zen.feature.liminal.data.PracticeLogRepository
+import dev.zen.feature.liminal.data.SleepStageSource
+import dev.zen.feature.liminal.domain.GateAdvice
+import dev.zen.feature.liminal.domain.LiminalConfig
+import dev.zen.feature.liminal.domain.NightRecord
+import dev.zen.feature.liminal.domain.PracticeCorrelationAnalyzer
+import dev.zen.feature.liminal.domain.PracticeInsights
+import dev.zen.feature.liminal.domain.RemHitRate
+import dev.zen.feature.liminal.domain.RemNight
+import dev.zen.feature.liminal.domain.RemWindowAdvisor
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** Wearable REM across the recent nights that Health Connect has stages for. */
+data class RemOverview(
+    val syncedNights: Int,
+    val hitRate: RemHitRate,
+    /** `null` below [RemWindowAdvisor.MIN_NIGHTS] nights with late REM. */
+    val advice: GateAdvice?,
+)
+
+data class InsightsUiState(
+    val loading: Boolean = true,
+    val practice: PracticeInsights? = null,
+    val nights: Int = 0,
+    val health: HealthAccess = HealthAccess.UNAVAILABLE,
+    /** The sleep read was just refused; Android will not ask again, so point to Health Connect. */
+    val healthDenied: Boolean = false,
+    /** `null` until read (or when Health Connect cannot be read). */
+    val rem: RemOverview? = null,
+    /** `0` = protocol default. */
+    val tunedGateMinutes: Int = 0,
+) {
+    val defaultGateMinutes: Int get() = LiminalConfig.DEFAULT_SILENCE_GATE.inWholeMinutes.toInt()
+
+    val adviceGateMinutes: Int? get() = rem?.advice?.let { (it.silenceGateMs / 60_000L).toInt() }
+
+    /** The advice is already in use. */
+    val adviceApplied: Boolean get() = adviceGateMinutes != null && adviceGateMinutes == tunedGateMinutes
+}
+
+/**
+ * Liminal Insights (plan 0003 §4): evening sadhana vs morning outcomes, and (opt-in) the wearable's
+ * REM Hit Rate with a 1-tap silence gate tuned to the user's late-REM onset.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class InsightsViewModel
+@Inject
+constructor(
+    history: NightHistoryRepository,
+    practiceLog: PracticeLogRepository,
+    private val sleep: SleepStageSource,
+    private val settings: SettingsRepository,
+) : ViewModel() {
+    private val health = MutableStateFlow(sleep.access())
+    private val healthDenied = MutableStateFlow(false)
+    private val nights = history.observeNightsWithEvents()
+
+    private val practice =
+        combine(nights, practiceLog.observeSits()) { list, sits -> list to PracticeCorrelationAnalyzer.analyze(list, sits) }
+
+    /** Re-read whenever the nights or the permission change. `null` while reading. */
+    private val rem =
+        combine(nights, health) { list, access -> list to access }
+            .mapLatest { (list, access) -> if (access == HealthAccess.GRANTED) overview(list.take(RECENT_NIGHTS)) else null }
+            .onStart { emit(null) }
+
+    private val healthState = combine(health, healthDenied, rem) { access, denied, overview -> Triple(access, denied, overview) }
+
+    val uiState: StateFlow<InsightsUiState> =
+        combine(practice, healthState, settings.settings.map { it.liminalSilenceGateMinutes }) { (list, insights), (access, denied, overview), gate ->
+            InsightsUiState(
+                loading = false,
+                practice = insights,
+                nights = list.size,
+                health = access,
+                healthDenied = denied && access != HealthAccess.GRANTED,
+                rem = overview,
+                tunedGateMinutes = gate,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), InsightsUiState())
+
+    /** Re-checks the permission (call on resume: it can be changed in Health Connect). */
+    fun refreshHealth() {
+        health.value = sleep.access()
+    }
+
+    fun onHealthPermissionResult(granted: Boolean) {
+        health.value = sleep.access()
+        healthDenied.value = !granted
+    }
+
+    /** 1-tap: Ghost Chimes start at the user's own late-REM onset from the next night on. */
+    fun tuneGate() {
+        val minutes = uiState.value.adviceGateMinutes ?: return
+        viewModelScope.launch { settings.update { it.copy(liminalSilenceGateMinutes = minutes) } }
+    }
+
+    fun resetGate() {
+        viewModelScope.launch { settings.update { it.copy(liminalSilenceGateMinutes = 0) } }
+    }
+
+    private suspend fun overview(recent: List<NightRecord>): RemOverview {
+        if (recent.isEmpty()) return RemOverview(0, RemHitRate.NONE, null)
+        val windows = recent.map(RemWindowAdvisor::windowOf)
+        val all = sleep.stages(windows.minOf { it.first }, windows.maxOf { it.second })
+        val synced = recent.map { it to RemWindowAdvisor.stagesFor(it, all) }.filter { it.second.isNotEmpty() }
+        return RemOverview(
+            syncedNights = synced.size,
+            hitRate = synced.fold(RemHitRate.NONE) { total, (night, stages) -> total + RemWindowAdvisor.hitRate(night, stages) },
+            advice = RemWindowAdvisor.advise(synced.map { (night, stages) -> RemNight(night.lightsOutWall, stages) }),
+        )
+    }
+
+    companion object {
+        /** Nights (newest first) whose wearable stages are read. */
+        const val RECENT_NIGHTS = 30
+    }
+}

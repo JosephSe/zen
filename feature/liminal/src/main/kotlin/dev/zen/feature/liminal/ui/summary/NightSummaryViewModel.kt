@@ -7,11 +7,16 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.IoDispatcher
 import dev.zen.feature.liminal.data.AcousticProfileRepository
+import dev.zen.feature.liminal.data.HealthAccess
 import dev.zen.feature.liminal.data.NightHistoryRepository
+import dev.zen.feature.liminal.data.SleepStageSource
 import dev.zen.feature.liminal.data.VoiceMemoPlayer
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.NightTag
+import dev.zen.feature.liminal.domain.RemHitRate
+import dev.zen.feature.liminal.domain.RemWindowAdvisor
+import dev.zen.feature.liminal.domain.SleepStageInterval
 import dev.zen.feature.liminal.domain.SweetSpot
 import dev.zen.feature.liminal.domain.SweetSpots
 import dev.zen.feature.liminal.session.LiminalController
@@ -24,7 +29,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -62,7 +69,21 @@ data class NightSummaryUiState(
     /** Dark-screen voice memos (plan 0003 §3), oldest first. */
     val memos: List<VoiceMemoItem> = emptyList(),
     val playback: MemoPlayback? = null,
-)
+    /** Wearable sleep via Health Connect (plan 0003 §4.2); strictly opt-in. */
+    val health: HealthAccess = HealthAccess.UNAVAILABLE,
+    /** The sleep read was just refused. */
+    val healthDenied: Boolean = false,
+    /** `null` until read; empty when Health Connect has nothing for this night. */
+    val sleepStages: List<SleepStageInterval>? = null,
+) {
+    /** Ghost Chimes that landed in wearable REM; `null` without stages. */
+    val remHitRate: RemHitRate?
+        get() {
+            val night = record ?: return null
+            val read = sleepStages?.takeIf { it.isNotEmpty() } ?: return null
+            return RemWindowAdvisor.hitRate(night, read)
+        }
+}
 
 /**
  * Morning Correlation Summary (plan 0002 §6). `sessionId == 0` means "the night that just ended":
@@ -80,6 +101,7 @@ constructor(
     @param:ApplicationScope private val appScope: CoroutineScope,
     private val player: VoiceMemoPlayer,
     @param:IoDispatcher private val io: CoroutineDispatcher,
+    private val sleep: SleepStageSource,
 ) : ViewModel() {
     private val sessionId: Long = savedStateHandle.get<Long>(ARG_SESSION_ID) ?: 0L
     private val noteDraft = MutableStateFlow<String?>(null)
@@ -88,6 +110,9 @@ constructor(
     private val durations = MutableStateFlow<Map<String, Long?>>(emptyMap())
     private val playback = MutableStateFlow<MemoPlayback?>(null)
     private var progressJob: Job? = null
+    private val health = MutableStateFlow(sleep.access())
+    private val healthDenied = MutableStateFlow(false)
+    private val stages = MutableStateFlow<List<SleepStageInterval>?>(null)
 
     private val record: StateFlow<Loaded?> =
         source()
@@ -97,8 +122,13 @@ constructor(
 
     private val memoState = combine(durations, playback) { known, playing -> known to playing }
 
+    private val extras =
+        combine(memoState, health, healthDenied, stages) { memo, access, denied, read ->
+            Extras(memo.first, memo.second, access, denied && access != HealthAccess.GRANTED, read)
+        }
+
     val uiState: StateFlow<NightSummaryUiState> =
-        combine(record, profiles.observeProfiles(), noteDraft, adopted, memoState) { loaded, list, draft, adoptedCues, (known, playing) ->
+        combine(record, profiles.observeProfiles(), noteDraft, adopted, extras) { loaded, list, draft, adoptedCues, extra ->
             val night = loaded?.record
             if (loaded == null) {
                 NightSummaryUiState()
@@ -110,13 +140,29 @@ constructor(
                     profile = night?.let { n -> list.firstOrNull { it.name == n.profileName } },
                     noteInput = draft ?: night?.notes.orEmpty(),
                     adoptedCues = adoptedCues,
-                    memos = night?.voiceMemos.orEmpty().mapNotNull { event -> event.audioMemo?.let { VoiceMemoItem(it, event.atWall, known[it]) } },
-                    playback = playing,
+                    memos = night?.voiceMemos.orEmpty().mapNotNull { event -> event.audioMemo?.let { VoiceMemoItem(it, event.atWall, extra.durations[it]) } },
+                    playback = extra.playback,
+                    health = extra.health,
+                    healthDenied = extra.healthDenied,
+                    sleepStages = extra.stages,
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), NightSummaryUiState())
 
     init {
+        // Wearable stages are read once per night and whenever the sleep read is allowed.
+        viewModelScope.launch {
+            combine(record.map { it?.record }.distinctUntilChangedBy { it?.id }, health) { night, access -> night to access }
+                .collectLatest { (night, access) ->
+                    stages.value =
+                        if (night == null || access != HealthAccess.GRANTED) {
+                            null
+                        } else {
+                            val (from, to) = RemWindowAdvisor.windowOf(night)
+                            RemWindowAdvisor.stagesFor(night, sleep.stages(from, to))
+                        }
+                }
+        }
         // Memo lengths are read from the files once, off the main thread.
         viewModelScope.launch {
             record.collect { loaded ->
@@ -208,6 +254,16 @@ constructor(
         appScope.launch { profiles.update(profile.copy(cueBoostDb = SweetSpots.boostFor(level, profile))) }
     }
 
+    /** Re-checks the sleep permission (call on resume: it can be changed in Health Connect). */
+    fun refreshHealth() {
+        health.value = sleep.access()
+    }
+
+    fun onHealthPermissionResult(granted: Boolean) {
+        health.value = sleep.access()
+        healthDenied.value = !granted
+    }
+
     /** Releases the finished night so Home and the next start see an idle controller. */
     fun dismiss() = controller.dismissFinished()
 
@@ -246,6 +302,14 @@ constructor(
     }
 
     private data class Loaded(val record: NightRecord?)
+
+    private data class Extras(
+        val durations: Map<String, Long?>,
+        val playback: MemoPlayback?,
+        val health: HealthAccess,
+        val healthDenied: Boolean,
+        val stages: List<SleepStageInterval>?,
+    )
 
     companion object {
         /** Matches the property name of `NightSummaryRoute.sessionId`. */

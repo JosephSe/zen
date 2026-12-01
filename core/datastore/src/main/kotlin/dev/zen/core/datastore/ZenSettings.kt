@@ -18,4 +18,9 @@ data class ZenSettings(
     val showCompletionNotification: Boolean = true,
     /** Liminal 2-finger hold voice recall (plan 0003 §3); off until the user turns it on. */
     val liminalVoiceRecall: Boolean = false,
+    /**
+     * Liminal silence gate tuned to the wearable's REM cycles (plan 0003 §4.2), in minutes;
+     * `0` keeps the protocol default.
+     */
+    val liminalSilenceGateMinutes: Int = 0,
 )

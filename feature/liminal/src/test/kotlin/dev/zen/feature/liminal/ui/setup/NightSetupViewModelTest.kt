@@ -194,4 +194,17 @@ class NightSetupViewModelTest {
         runCurrent()
         assertThat(vm.uiState.value.voiceNeedsMic).isFalse()
     }
+
+    @Test
+    fun aSilenceGateTunedOnInsights_movesTheGhostChimesAndReachesTheNight() = runTest(mainDispatcherRule.testDispatcher) {
+        settings.update { ZenSettings(liminalSilenceGateMinutes = 300) }
+        val vm = viewModel()
+
+        assertThat(vm.uiState.value.choices.silenceGateMinutes).isEqualTo(300)
+        val lightsOut = wall0 + 3.minutes.inWholeMilliseconds
+        assertThat(vm.uiState.value.preview?.cueWalls?.first()).isEqualTo(lightsOut + 5.hours.inWholeMilliseconds)
+        vm.start {}
+        runCurrent()
+        assertThat(controller.started.single().silenceGate).isEqualTo(5.hours)
+    }
 }

@@ -163,4 +163,49 @@
         <item quantity="one">%d night</item>
         <item quantity="other">%d nights</item>
     </plurals>
+
+    <!-- K4: Insights & Health Connect -->
+    <string name="liminal_insights">Insights</string>
+    <string name="insights_title">Insights</string>
+    <string name="insights_private">Worked out on this phone from your own log. Nothing leaves it.</string>
+    <string name="insights_empty">Insights appear after your first logged night.</string>
+    <string name="insights_practice_title">Evening sadhana and your mornings</string>
+    <string name="insights_practice_body">Nights with a sit in the 8 hours before, compared with nights without.</string>
+    <string name="insights_with_sit">With a sit</string>
+    <string name="insights_without_sit">Without</string>
+    <string name="insights_row_nights">Nights</string>
+    <string name="insights_row_breakthrough">Any breakthrough</string>
+    <string name="insights_row_bookmarked">Bookmarked</string>
+    <string name="insights_rate">%1$d%% (%2$d)</string>
+    <string name="insights_none">–</string>
+    <string name="insights_obe_sits">Before OBE exits you sat a median of %1$d min.</string>
+    <string name="insights_obe_sits_breaths">Before OBE exits you sat a median of %1$d min and counted %2$d breaths.</string>
+    <string name="insights_sweet_title">Ghost Chime sweet spot</string>
+    <string name="insights_sweet_body">Chimes just before a bookmark rang a median %1$s after lights-out, at %2$s (%3$d sweet spots).</string>
+    <string name="insights_sweet_none">No sweet spots yet. Bookmark when a chime reaches you in a dream.</string>
+    <string name="insights_offset">+%1$d h %2$02d m</string>
+    <string name="insights_rem_title">Wearable REM (Health Connect)</string>
+    <string name="insights_rem_synced">Nights with wearable stages: %1$d</string>
+    <string name="insights_rem_onset">Your late REM starts a median %1$s after lights-out (%2$d nights).</string>
+    <string name="insights_gate_needs_nights">Silence gate advice needs %1$d synced nights with late REM.</string>
+    <string name="insights_tune_gate">Tune silence gate to my Fitbit REM cycles (%1$d h %2$02d m)</string>
+    <string name="insights_gate_applied">Silence gate tuned to your REM cycles</string>
+    <string name="insights_gate_current_default">Silence gate: %1$d h %2$02d m (default)</string>
+    <string name="insights_gate_current_tuned">Silence gate: %1$d h %2$02d m (tuned)</string>
+    <string name="insights_gate_reset">Reset</string>
+    <string name="health_unavailable">Health Connect is not available on this phone.</string>
+    <string name="health_explain">Fitbit and Pixel Watch save sleep stages to Health Connect. Zen can read them, sleep only and on this phone, to show which chimes landed in REM.</string>
+    <string name="health_sync">Sync wearable sleep stages (Health Connect)</string>
+    <string name="health_reading">Reading Health Connect…</string>
+    <string name="health_denied">Sleep access was not allowed. You can allow it in Health Connect.</string>
+    <string name="health_open_settings">Open Health Connect</string>
+    <string name="health_hit_rate">REM hit rate: %1$d%% (%2$d of %3$d chimes in REM)</string>
+    <string name="health_hit_rate_none">REM hit rate: no chimes during recorded sleep</string>
+    <string name="summary_wearable_heading">Wearable sleep</string>
+    <string name="summary_health_none">No wearable sleep in Health Connect for this night yet.</string>
+    <string name="stage_rem">REM</string>
+    <string name="stage_deep">Deep</string>
+    <string name="stage_light">Light</string>
+    <string name="stage_awake">Awake</string>
+    <string name="setup_gate_tuned">Silence gate tuned to your wearable REM: %1$d h %2$02d m</string>
 </resources>

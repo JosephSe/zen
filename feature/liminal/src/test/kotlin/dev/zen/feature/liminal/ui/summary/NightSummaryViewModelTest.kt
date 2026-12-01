@@ -4,14 +4,20 @@ import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.MainDispatcherRule
+import dev.zen.feature.liminal.data.HealthAccess
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightTag
+import dev.zen.feature.liminal.domain.RemHitRate
+import dev.zen.feature.liminal.domain.SleepStage
+import dev.zen.feature.liminal.domain.SleepStageInterval
 import dev.zen.feature.liminal.testing.FakeAcousticProfileRepository
 import dev.zen.feature.liminal.testing.FakeLiminalController
 import dev.zen.feature.liminal.testing.FakeNightHistoryRepository
+import dev.zen.feature.liminal.testing.FakeSleepStageSource
 import dev.zen.feature.liminal.testing.FakeVoiceMemoPlayer
+import dev.zen.feature.liminal.testing.NightFixtures.MIN
 import dev.zen.feature.liminal.testing.NightFixtures.WALL0
 import dev.zen.feature.liminal.testing.NightFixtures.bookmark
 import dev.zen.feature.liminal.testing.NightFixtures.chime
@@ -46,6 +52,7 @@ class NightSummaryViewModelTest {
         )
     private val history = FakeNightHistoryRepository(listOf(lucid, older, recalled))
     private val player = FakeVoiceMemoPlayer(mapOf(memoA to 42_000L, memoB to 9_000L))
+    private val sleep = FakeSleepStageSource()
 
     private fun TestScope.viewModel(sessionId: Long = 0L): NightSummaryViewModel {
         val vm =
@@ -57,6 +64,7 @@ class NightSummaryViewModelTest {
                 appScope = backgroundScope,
                 player = player,
                 io = mainDispatcherRule.testDispatcher,
+                sleep = sleep,
             )
         backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
@@ -232,5 +240,52 @@ class NightSummaryViewModelTest {
         vm.toggleMemo("night_9_9.m4a")
         runCurrent()
         assertThat(vm.uiState.value.playback).isNull()
+    }
+
+    @Test
+    fun wearable_beforeOptingIn_offersTheSync_andReadsNothing() = runTest(mainDispatcherRule.testDispatcher) {
+        val state = viewModel(2L).uiState.value
+        assertThat(state.health).isEqualTo(HealthAccess.NOT_GRANTED)
+        assertThat(state.sleepStages).isNull()
+        assertThat(state.remHitRate).isNull()
+        assertThat(sleep.reads).isEmpty()
+    }
+
+    @Test
+    fun wearable_onceAllowed_readsTheNightsStages_andScoresTheChimes() = runTest(mainDispatcherRule.testDispatcher) {
+        sleep.stages =
+            listOf(
+                SleepStageInterval(WALL0 + 280 * MIN, WALL0 + 300 * MIN + 30_000L, SleepStage.REM),
+                SleepStageInterval(WALL0 + 300 * MIN + 30_000L, WALL0 + 330 * MIN, SleepStage.LIGHT),
+            )
+        val vm = viewModel(2L)
+
+        sleep.access = HealthAccess.GRANTED
+        vm.onHealthPermissionResult(granted = true)
+        runCurrent()
+
+        val state = vm.uiState.value
+        assertThat(state.health).isEqualTo(HealthAccess.GRANTED)
+        assertThat(state.healthDenied).isFalse()
+        assertThat(state.sleepStages).hasSize(2)
+        // Chime at 300 min lands in REM; the one at 301 min in light sleep.
+        assertThat(state.remHitRate).isEqualTo(RemHitRate(hits = 1, cues = 2))
+    }
+
+    @Test
+    fun wearable_refused_pointsToHealthConnect() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel(2L)
+        vm.onHealthPermissionResult(granted = false)
+        runCurrent()
+        assertThat(vm.uiState.value.healthDenied).isTrue()
+        assertThat(vm.uiState.value.sleepStages).isNull()
+    }
+
+    @Test
+    fun wearable_allowedButNothingSynced_saysSo() = runTest(mainDispatcherRule.testDispatcher) {
+        sleep.access = HealthAccess.GRANTED
+        val state = viewModel(2L).uiState.value
+        assertThat(state.sleepStages).isEmpty()
+        assertThat(state.remHitRate).isNull()
     }
 }

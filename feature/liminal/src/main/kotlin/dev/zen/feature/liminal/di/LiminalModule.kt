@@ -15,12 +15,16 @@ import dev.zen.feature.liminal.data.AcousticProfileRepository
 import dev.zen.feature.liminal.data.AcousticProfileRepositoryImpl
 import dev.zen.feature.liminal.data.AndroidMicPermission
 import dev.zen.feature.liminal.data.AndroidPowerStatus
+import dev.zen.feature.liminal.data.HealthConnectSleepSource
 import dev.zen.feature.liminal.data.MediaVoiceMemoPlayer
 import dev.zen.feature.liminal.data.MediaVoiceMemoRecorder
 import dev.zen.feature.liminal.data.MicPermission
 import dev.zen.feature.liminal.data.NightHistoryRepository
 import dev.zen.feature.liminal.data.NightHistoryRepositoryImpl
 import dev.zen.feature.liminal.data.PowerStatus
+import dev.zen.feature.liminal.data.PracticeLogRepository
+import dev.zen.feature.liminal.data.PracticeLogRepositoryImpl
+import dev.zen.feature.liminal.data.SleepStageSource
 import dev.zen.feature.liminal.data.VoiceMemoPlayer
 import dev.zen.feature.liminal.data.VoiceMemoRecorder
 import dev.zen.feature.liminal.data.VoiceMemoStore
@@ -81,6 +85,12 @@ abstract class LiminalModule {
 
     @Binds
     abstract fun bindVoiceMemoPlayer(impl: MediaVoiceMemoPlayer): VoiceMemoPlayer
+
+    @Binds
+    abstract fun bindPracticeLogRepository(impl: PracticeLogRepositoryImpl): PracticeLogRepository
+
+    @Binds
+    abstract fun bindSleepStageSource(impl: HealthConnectSleepSource): SleepStageSource
 
     companion object {
         @Provides

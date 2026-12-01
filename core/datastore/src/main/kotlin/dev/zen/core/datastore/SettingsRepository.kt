@@ -80,6 +80,7 @@ constructor(
             prefs[KEY_TEMPLATES_SEEDED] = updated.templatesSeeded
             prefs[KEY_SHOW_COMPLETION_NOTIFICATION] = updated.showCompletionNotification
             prefs[KEY_LIMINAL_VOICE_RECALL] = updated.liminalVoiceRecall
+            prefs[KEY_LIMINAL_SILENCE_GATE_MINUTES] = updated.liminalSilenceGateMinutes
         }
     }
 
@@ -160,6 +161,7 @@ constructor(
             showCompletionNotification =
             this[KEY_SHOW_COMPLETION_NOTIFICATION] ?: defaults.showCompletionNotification,
             liminalVoiceRecall = this[KEY_LIMINAL_VOICE_RECALL] ?: defaults.liminalVoiceRecall,
+            liminalSilenceGateMinutes = sanitizedGate(this[KEY_LIMINAL_SILENCE_GATE_MINUTES] ?: defaults.liminalSilenceGateMinutes),
         )
     }
 
@@ -168,11 +170,17 @@ constructor(
         dimAfterSeconds = dimAfterSeconds.coerceAtLeast(0),
         defaultStageBell = defaultStageBell.ifBlank { "bowl_soft" },
         defaultFinalBell = defaultFinalBell.ifBlank { "gong_temple" },
+        liminalSilenceGateMinutes = sanitizedGate(liminalSilenceGateMinutes),
     )
+
+    /** `0` (protocol default) or a gate within `3 h..7 h`; anything else falls back to `0`. */
+    private fun sanitizedGate(minutes: Int): Int = if (minutes in MIN_SILENCE_GATE_MINUTES..MAX_SILENCE_GATE_MINUTES) minutes else 0
 
     internal companion object {
         const val MIN_BELL_VOLUME_PCT = 0.1f
         const val MAX_BELL_VOLUME_PCT = 100f
+        const val MIN_SILENCE_GATE_MINUTES = 180
+        const val MAX_SILENCE_GATE_MINUTES = 420
 
         val KEY_BELL_VOLUME_PCT = floatPreferencesKey("bell_volume_pct")
         val KEY_AUDIO_OUTPUT = stringPreferencesKey("audio_output")
@@ -187,5 +195,6 @@ constructor(
         val KEY_TEMPLATES_SEEDED = booleanPreferencesKey("templates_seeded")
         val KEY_SHOW_COMPLETION_NOTIFICATION = booleanPreferencesKey("show_completion_notification")
         val KEY_LIMINAL_VOICE_RECALL = booleanPreferencesKey("liminal_voice_recall")
+        val KEY_LIMINAL_SILENCE_GATE_MINUTES = intPreferencesKey("liminal_silence_gate_minutes")
     }
 }

@@ -25,6 +25,7 @@ import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.liminal.navigation.liminalGraph
+import dev.zen.feature.liminal.navigation.navigateToInsights
 import dev.zen.feature.liminal.navigation.navigateToNight
 import dev.zen.feature.liminal.session.EXTRA_OPEN_NIGHT
 import dev.zen.feature.sequences.domain.SadhanaDepth
@@ -57,6 +58,9 @@ class MainActivity : ComponentActivity() {
     /** "Open the night screen" requests (night notification, alarm show intent, Home banner). */
     private val openNightRequests = Channel<Unit>(Channel.CONFLATED)
 
+    /** Health Connect's "why does Zen read sleep?" link: Liminal Insights explains it. */
+    private val openInsightsRequests = Channel<Unit>(Channel.CONFLATED)
+
     private val mainViewModel: MainViewModel by viewModels()
 
     /** Sequence waiting on the notification-permission answer; the sit starts either way. */
@@ -80,6 +84,9 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(navController) {
                 openNightRequests.receiveAsFlow().collect { navController.navigateToNight() }
+            }
+            LaunchedEffect(navController) {
+                openInsightsRequests.receiveAsFlow().collect { navController.navigateToInsights() }
             }
 
             ZenTheme(
@@ -160,5 +167,6 @@ class MainActivity : ComponentActivity() {
     private fun handleDeepLink(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_OPEN_SESSION, false) == true) openSessionRequests.trySend(Unit)
         if (intent?.getBooleanExtra(EXTRA_OPEN_NIGHT, false) == true) openNightRequests.trySend(Unit)
+        if (intent?.action == Intent.ACTION_VIEW_PERMISSION_USAGE) openInsightsRequests.trySend(Unit)
     }
 }

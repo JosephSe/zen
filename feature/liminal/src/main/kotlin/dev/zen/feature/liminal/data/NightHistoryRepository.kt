@@ -13,6 +13,7 @@ import dev.zen.feature.liminal.domain.PlacementMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -25,6 +26,9 @@ import javax.inject.Singleton
 interface NightHistoryRepository {
     /** Without events (the list does not need them). */
     fun observeNights(): Flow<List<NightRecord>>
+
+    /** Every night with its events (Insights); newest first. */
+    fun observeNightsWithEvents(): Flow<List<NightRecord>>
 
     /** With events. */
     fun observeNight(id: Long): Flow<NightRecord?>
@@ -52,6 +56,11 @@ constructor(
     private val memos: VoiceMemoStore,
 ) : NightHistoryRepository {
     override fun observeNights(): Flow<List<NightRecord>> = dao.observeSessions().map { rows -> rows.map { it.toRecord(emptyList()) } }
+
+    override fun observeNightsWithEvents(): Flow<List<NightRecord>> = combine(dao.observeSessions(), dao.observeAllEvents()) { rows, events ->
+        val bySession = events.groupBy { it.sessionId }
+        rows.map { it.toRecord(bySession[it.id].orEmpty(), memos::exists) }
+    }.flowOn(Dispatchers.IO)
 
     override fun observeNight(id: Long): Flow<NightRecord?> = dao.observeSession(id).withLiveEvents()
 

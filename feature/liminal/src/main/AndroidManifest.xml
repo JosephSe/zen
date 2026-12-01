@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- K3: 2-finger voice recall on the night screen; asked only when switched on. Memos never leave filesDir. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- K4: reads wearable (Fitbit / Pixel Watch) sleep stages from on-device Health Connect; opt-in, read-only. -->
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
 
     <application>
         <service

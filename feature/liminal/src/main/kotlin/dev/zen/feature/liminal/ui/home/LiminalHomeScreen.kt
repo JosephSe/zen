@@ -46,6 +46,7 @@ fun LiminalHomeRouteScreen(
     onPlanNight: () -> Unit,
     onOpenNight: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenInsights: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val newName = stringResource(R.string.liminal_new_profile_name)
@@ -57,6 +58,7 @@ fun LiminalHomeRouteScreen(
         onPlanNight = onPlanNight,
         onOpenNight = onOpenNight,
         onOpenHistory = onOpenHistory,
+        onOpenInsights = onOpenInsights,
     )
 }
 
@@ -71,6 +73,7 @@ fun LiminalHomeScreen(
     onPlanNight: () -> Unit = {},
     onOpenNight: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
+    onOpenInsights: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -125,6 +128,10 @@ fun LiminalHomeScreen(
                         onClick = onOpenHistory,
                         modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("liminal_history"),
                     ) { Text(stringResource(R.string.night_history_title)) }
+                    OutlinedButton(
+                        onClick = onOpenInsights,
+                        modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("liminal_insights"),
+                    ) { Text(stringResource(R.string.liminal_insights)) }
                 }
             }
             item(key = "heading") {

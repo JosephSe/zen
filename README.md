@@ -4,13 +4,13 @@ A personal, strictly offline Android 14+ (`minSdk = 34`) instrument for **initia
 
 ## Status
 
-**13 of 16 milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K3`). Next: **`K4` — Sadhana ↔ Liminal Insights & Fitbit `Health Connect` REM Overlay**.
+**14 of 16 milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K4`). Next: **`K5` — Optional Pixel Watch 1st Gen Companion (`:wear`)**.
 
 To keep building with an AI coding agent, start at **[`docs/plans/README.md`](docs/plans/README.md)** (*"Implement the next unchecked milestone in `docs/plans/README.md`"*):
 
 1. **[`docs/plans/0001-meditation-interval-timer.md`](docs/plans/0001-meditation-interval-timer.md)** (`M0`–`M6`, `P0`, **done**): Multi-module foundation, shared exact-alarm & synthesized-audio cores, and **Kriya & Meditation Sequences**.
 2. **[`docs/plans/0002-liminal-obe-rem.md`](docs/plans/0002-liminal-obe-rem.md)** (`L1`–`L4`, `P1`–`P2`, **done**): **Liminal OBE & REM Lab**.
-3. **[`docs/plans/0003-kriya-pacer-and-mastery.md`](docs/plans/0003-kriya-pacer-and-mastery.md)** (`K1`–`K5`, `P2`–`P3`, **`K1`–`K3` done**): Pranic Wave pacer, Sadhana Depth Dial, dark-screen voice recall, Sadhana ↔ OBE correlation with an optional `Health Connect` REM overlay, and an optional Pixel Watch companion.
+3. **[`docs/plans/0003-kriya-pacer-and-mastery.md`](docs/plans/0003-kriya-pacer-and-mastery.md)** (`K1`–`K5`, `P2`–`P3`, **`K1`–`K4` done**): Pranic Wave pacer, Sadhana Depth Dial, dark-screen voice recall, Sadhana ↔ OBE correlation with an optional `Health Connect` REM overlay, and an optional Pixel Watch companion.
 
 Implementation differences from each plan are logged in `docs/plans/000N-deviations.md`.
 
@@ -56,7 +56,7 @@ Everything works offline. The app has no `INTERNET` permission.
 - **Summary & History:** time meditated, breaths counted, stages completed and skipped, and a history of every sit.
 - **Accessibility:** TalkBack labels and state descriptions throughout, layouts that hold up at 200 % font size, and large touch targets.
 
-### Liminal OBE & REM Lab (`L1`–`L4`, `K3`)
+### Liminal OBE & REM Lab (`L1`–`L4`, `K3`–`K4`)
 - **Acoustic profiles & whisper-floor calibration:** lie where the phone will sleep, and tap the moment you first hear tones rising from −54 dB. Ghost Chimes then play just above that floor. You get a warning if the system volume step has changed since calibration.
 - **Totems:** *Theta shimmer*, *Crystal drop* and *Distant bowl*. They have no strike: each swells in and fades out on its own, so you never move to dismiss it.
 - **Two night protocols:**
@@ -67,6 +67,8 @@ Everything works offline. The app has no `INTERNET` permission.
 - **2-finger voice recall** (opt-in on the night setup screen, asks for the microphone only then): hold two fingers on the dark night screen for 0.4 s. A soft double pulse means it is bookmarking and listening. Speak, then lift your fingers; one soft tick means the memo was kept. Memos stop by themselves at 3 minutes, never change the screen's light, and stay in the app's private storage (not backed up, never sent anywhere).
 - **Mattress stillness gate:** for phones next to the pillow or on the mattress. The accelerometer is sampled at low power for 6 minutes before each window, and a Ghost Chime waits 10 minutes if you are tossing and turning. There is a charging-safety warning for bedding placement.
 - **Morning summary & night history:** a timeline of chimes, deferrals and bookmarks, with *sweet spots* (a Ghost Chime in the 10 minutes before a bookmark). Voice memos play inline with a play/pause button and a scrubber; swipe one left (or use its delete button) to delete the recording, keeping its bookmark.
+- **Wearable REM overlay (`K4`, opt-in):** tap *Sync wearable sleep stages (Health Connect)* on the morning summary to let Zen read sleep (and nothing else) from Android's on-device Health Connect, where Fitbit and Pixel Watch save their nights. REM, deep, light and awake bands then appear behind the chimes on the timeline, with the night's *REM hit rate*: the share of Ghost Chimes that landed in REM without waking you within 3 minutes. Everything works the same without it.
+- **Insights (`K4`):** compares nights that followed an evening sit (within 8 hours) with nights that did not: breakthrough, OBE-exit, vibrations, lucid and bookmark rates. It also shows the median sit length and breath count before OBE exits, and your typical sweet-spot chime time and level. With Health Connect allowed, it adds the REM hit rate across nights. After 5 synced nights with late REM, it offers *Tune silence gate to my Fitbit REM cycles*: one tap moves tonight's first Ghost Chime window to your median late-REM onset + 5 min, and *Reset* restores the default.
 
 ## Building & Installing
 

@@ -43,6 +43,7 @@ class SettingsRepositoryTest {
         assertThat(defaults.templatesSeeded).isFalse()
         assertThat(defaults.showCompletionNotification).isTrue()
         assertThat(defaults.liminalVoiceRecall).isFalse()
+        assertThat(defaults.liminalSilenceGateMinutes).isEqualTo(0)
     }
 
     @Test
@@ -68,7 +69,7 @@ class SettingsRepositoryTest {
             repo1.setDefaultFinalBell("bowl_bright")
             repo1.setTemplatesSeeded(true)
             repo1.setShowCompletionNotification(false)
-            repo1.update { it.copy(liminalVoiceRecall = true) }
+            repo1.update { it.copy(liminalVoiceRecall = true, liminalSilenceGateMinutes = 295) }
         }
 
         runTest {
@@ -94,6 +95,7 @@ class SettingsRepositoryTest {
                 assertThat(restored.templatesSeeded).isTrue()
                 assertThat(restored.showCompletionNotification).isFalse()
                 assertThat(restored.liminalVoiceRecall).isTrue()
+                assertThat(restored.liminalSilenceGateMinutes).isEqualTo(295)
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -116,5 +118,19 @@ class SettingsRepositoryTest {
         val loaded = repo.settings.first()
         assertThat(loaded.theme).isEqualTo(ThemeMode.CALM_DARK)
         assertThat(loaded.audioOutput).isEqualTo(AudioOutput.ALARM)
+    }
+
+    @Test
+    fun silenceGateOutsideThreeToSevenHours_fallsBackToTheDefault() = runTest {
+        val ds =
+            PreferenceDataStoreFactory.create(
+                scope = backgroundScope,
+                produceFile = { tempFolder.newFile("zen_settings_gate.preferences_pb") },
+            )
+        val repo = SettingsRepositoryImpl(ds)
+        repo.update { it.copy(liminalSilenceGateMinutes = 60) }
+        assertThat(repo.settings.first().liminalSilenceGateMinutes).isEqualTo(0)
+        repo.update { it.copy(liminalSilenceGateMinutes = 420) }
+        assertThat(repo.settings.first().liminalSilenceGateMinutes).isEqualTo(420)
     }
 }

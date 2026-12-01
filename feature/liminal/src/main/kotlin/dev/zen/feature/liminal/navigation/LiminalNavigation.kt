@@ -8,6 +8,7 @@ import androidx.navigation.compose.composable
 import dev.zen.feature.liminal.ui.calibration.CalibrationRouteScreen
 import dev.zen.feature.liminal.ui.history.NightHistoryRouteScreen
 import dev.zen.feature.liminal.ui.home.LiminalHomeRouteScreen
+import dev.zen.feature.liminal.ui.insights.InsightsRouteScreen
 import dev.zen.feature.liminal.ui.night.NightRouteScreen
 import dev.zen.feature.liminal.ui.profile.AcousticProfileRouteScreen
 import dev.zen.feature.liminal.ui.setup.NightSetupRouteScreen
@@ -37,9 +38,17 @@ data class NightSummaryRoute(val sessionId: Long = 0L)
 @Serializable
 data object NightHistoryRoute
 
+@Serializable
+data object LiminalInsightsRoute
+
 /** Opens (or returns to) the night screen without stacking duplicates. */
 fun NavController.navigateToNight() {
     navigate(NightRoute) { launchSingleTop = true }
+}
+
+/** Opens Liminal Insights (also where Health Connect's "why does Zen read sleep?" link lands). */
+fun NavController.navigateToInsights() {
+    navigate(LiminalInsightsRoute) { launchSingleTop = true }
 }
 
 /** Registers the Liminal Lab screens. */
@@ -52,6 +61,7 @@ fun NavGraphBuilder.liminalGraph(navController: NavHostController) {
             onPlanNight = { navController.navigate(NightSetupRoute) },
             onOpenNight = { navController.navigateToNight() },
             onOpenHistory = { navController.navigate(NightHistoryRoute) },
+            onOpenInsights = { navController.navigateToInsights() },
         )
     }
     composable<AcousticProfileRoute> {
@@ -95,6 +105,12 @@ fun NavGraphBuilder.liminalGraph(navController: NavHostController) {
         NightSummaryRouteScreen(
             viewModel = hiltViewModel(),
             onDone = { navController.popBackStack() },
+        )
+    }
+    composable<LiminalInsightsRoute> {
+        InsightsRouteScreen(
+            viewModel = hiltViewModel(),
+            onBack = { navController.popBackStack() },
         )
     }
     composable<NightHistoryRoute> {
