@@ -357,6 +357,7 @@
 
 ### 39. `syncWave()` races with stage-end bell haptics / Jyoti swell on shared vibrator
 - **Impact / Area:** Medium — Haptic Cue Delivery (`:feature:sequences`)
+- **Status:** ✅ Done in `a4e6734`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/session/SessionControllerImpl.kt:143-146, 171-180`
 - **Problem:** `ring(bell)` is invoked before `syncWave()`. Leaving a haptic wave stage calls `wavePlayer.stop()` → `haptics.cancel()` on the shared vibrator right after the stage-end bell starts, potentially cancelling the bell's vibration or Jyoti swell.
@@ -372,6 +373,7 @@
 
 ### 41. `SessionControllerImpl.onAlarm()` reads `waveHaptics` from pre-transition stage
 - **Impact / Area:** Medium — Stage Transition State (`:feature:sequences`)
+- **Status:** ✅ Done in `a4e6734`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/session/SessionControllerImpl.kt:161`
 - **Problem:** `onAlarm()` inspects `waveHaptics` before calling `advanceDueTransitions()`, mis-gating bead ticks when recovering across stage boundaries after Doze.
