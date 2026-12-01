@@ -173,6 +173,7 @@
 
 ### 18. Wear OS `WRIST_ONLY` buzzes on nightstand charger without bedside audio fallback
 - **Impact / Area:** High — Overnight Cue Delivery (`:wear`)
+- **Status:** ✅ Done in `c862cd8`
 - **Files:**
   - `wear/src/main/kotlin/dev/zen/wear/WristListenerService.kt:15`
 - **Problem:** `GHOST_TAP` handling on the watch does not check `isCharging` before vibrating and acknowledging delivery. When the watch sits on a nightstand charger, it buzzes silently on the puck instead of triggering `WRIST_ONLY`'s bedside audio fallback on the phone.
