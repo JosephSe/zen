@@ -266,6 +266,7 @@
 
 ### 29. `BellPlayerImpl` native `MediaPlayer` leak on cancellation during `createVoice()` and mid-fade-in stop volume spike
 - **Impact / Area:** High — Native Resource Leak & Audio Glitch (`:core:audio`)
+- **Status:** ✅ Done in `c0c6673`
 - **Files:**
   - `core/audio/src/main/kotlin/dev/zen/core/audio/BellPlayer.kt:134-152`
 - **Problem:** Cancelling a bell coroutine during `withContext(ioDispatcher) { createVoice(...) }` leaks the newly prepared native `MediaPlayer`, and stopping during `fadeInMs` initializes the fade-out from full target `gain` rather than the current attenuated volume, causing an audible jump.
