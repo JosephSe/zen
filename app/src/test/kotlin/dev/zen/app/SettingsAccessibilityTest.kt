@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -48,7 +50,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 
-/** TalkBack on Settings: one target per switch row, and a slider that says what it sets. */
+/** Settings for TalkBack (one target per switch row, a slider that says what it sets) and what each setting reaches. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class SettingsAccessibilityTest {
@@ -105,5 +107,27 @@ class SettingsAccessibilityTest {
         composeTestRule.onNodeWithTag("bell_volume_slider")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Bell Volume")))
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription))
+    }
+
+    // Dim After could be changed with the veil off, where it does nothing.
+    @Test
+    fun dimAfter_isOnlyOfferedWhileTheVeilIsOn() = runTest {
+        openSettings()
+        composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("dim_after_10"))
+        composeTestRule.onNodeWithTag("dim_after_10").assertIsEnabled()
+
+        composeTestRule.onNodeWithTag("zero_photon_veil_switch").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("dim_after_10").assertIsNotEnabled()
+    }
+
+    // Nothing said the session settings and the bell settings leave a Liminal night alone.
+    @Test
+    fun theSettingsSayWhichPracticeTheyReach() = runTest {
+        openSettings()
+        composeTestRule.onNodeWithTag("keep_screen_on_switch").assert(hasText("night", substring = true))
+        composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings_audio_scope"))
+        composeTestRule.onNodeWithTag("settings_audio_scope").assert(hasText("Sequences", substring = true))
     }
 }

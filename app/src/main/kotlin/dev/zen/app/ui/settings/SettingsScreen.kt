@@ -243,6 +243,8 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.dimAfterSeconds == seconds,
                                 onClick = { onDimAfterSecondsChanged(seconds) },
+                                // The delay is the veil's: with the veil off it changes nothing.
+                                enabled = settings.zeroPhotonVeil,
                                 modifier =
                                 Modifier
                                     .zenMinTouchTarget()
@@ -264,7 +266,15 @@ fun SettingsScreen(
             }
 
             item(key = "section_audio") {
-                SectionHeader(text = stringResource(R.string.settings_section_audio))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SectionHeader(text = stringResource(R.string.settings_section_audio))
+                    Text(
+                        text = stringResource(R.string.settings_audio_scope),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("settings_audio_scope"),
+                    )
+                }
             }
 
             item(key = "bell_volume") {
