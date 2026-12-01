@@ -96,6 +96,7 @@
 
 ### 9. `PranicWavePlayerImpl` plays over incoming calls, leaks a 5-hour WakeLock on `AudioTrack` error, and drifts haptic pulses
 - **Impact / Area:** High — Audio Reliability & Battery Safety (`:core:audio`)
+- **Status:** ✅ Done in `054e6b5`
 - **Files:**
   - `core/audio/src/main/kotlin/dev/zen/core/audio/PranicWavePlayer.kt:121-189`
 - **Problem:** `isInCall()` is checked only once at playback start, audio focus uses `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` with no focus-change listener for up-to-4 h sessions, `AudioTrack` errors can exit `stream()` without releasing the 5-hour WakeLock or clearing `_isPlaying`, and `pulseHaptics()` accumulates `delay()` drift relative to the audio stream over long sits.
