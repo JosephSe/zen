@@ -102,8 +102,15 @@ class WristNightService : Service() {
         armed = true
         WristRuntime.setArmed(true)
         disarmJob?.cancel()
+        // delay() counts only time awake, which stops while the watch sleeps; elapsedRealtime() and the
+        // wall-clock deadline on disk do not. So the deadline is checked every minute the watch is awake.
+        val deadline = SystemClock.elapsedRealtime() + durationMs
         disarmJob = scope.launch {
-            delay(durationMs)
+            var left = durationMs
+            while (left > 0L) {
+                delay(left.coerceAtMost(DEADLINE_CHECK_MS))
+                left = minOf(deadline - SystemClock.elapsedRealtime(), arming.remainingMs())
+            }
             disarm()
         }
     }
@@ -275,6 +282,9 @@ class WristNightService : Service() {
 
         /** Arming lasts one night at most. */
         internal const val ARMED_MAX_MS = 12 * 60 * 60_000L
+
+        /** How often, in time awake, the arming deadline is checked against the wall clock. */
+        private const val DEADLINE_CHECK_MS = 60_000L
 
         const val ACTION_ARM = "dev.zen.wear.action.ARM"
         const val ACTION_DISARM = "dev.zen.wear.action.DISARM"

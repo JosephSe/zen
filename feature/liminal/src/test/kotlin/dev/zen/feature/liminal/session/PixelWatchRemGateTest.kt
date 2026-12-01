@@ -16,6 +16,7 @@ import dev.zen.feature.liminal.testing.FakeAccelerometerSource
 import dev.zen.feature.liminal.testing.FakeWristLink
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -138,5 +139,18 @@ class PixelWatchRemGateTest {
         assertThat(gates.forNight(LiminalConfig(profile = profile, wristGate = true))).isSameInstanceAs(wristMattress)
         assertThat(gates.forNight(LiminalConfig(profile = profile, placementMode = PlacementMode.NIGHTSTAND, wristGate = true)))
             .isNotSameInstanceAs(wristMattress)
+    }
+
+    // Each message went out in its own coroutine, so a slow hop could deliver "stop" before "start".
+    @Test
+    fun messagesReachTheWatchInTheOrderTheyWereSent_evenWhenTheFirstIsSlow() = runTest {
+        link.latencyMs = { path -> if (path == WristProtocol.QUERY_STATE) 2_000L else 0L }
+        val gate = gate()
+        gate.beginSampling()
+        gate.stopSampling()
+        gate.beginSampling()
+        advanceTimeBy(10_000L)
+
+        assertThat(link.paths).containsExactly(WristProtocol.QUERY_STATE, WristProtocol.STOP_SAMPLING, WristProtocol.QUERY_STATE).inOrder()
     }
 }

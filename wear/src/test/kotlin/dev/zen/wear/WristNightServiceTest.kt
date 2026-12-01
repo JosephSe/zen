@@ -189,6 +189,21 @@ class WristNightServiceTest {
         assertThat(arming.remainingMs()).isEqualTo(0L)
     }
 
+    // delay(12 h) counts uptime, which stops while the watch sleeps: it stayed armed well past 12 hours.
+    @Test
+    fun theTwelveHourDisarm_followsTheWallClock_notTheTimeTheWatchWasAwake() {
+        allowHeartRate()
+        val service = start(WristNightService.ACTION_ARM)
+        assertThat(WristRuntime.armed.value).isTrue()
+
+        // Twelve hours pass, nearly all of them asleep: the wall clock moves, uptime hardly does.
+        arming.armFor(-1L)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(2))
+
+        assertThat(WristRuntime.armed.value).isFalse()
+        assertThat(shadowOf(service).isStoppedBySelf).isTrue()
+    }
+
     @Test
     fun aRestoredService_disarmsWhenTheOriginalDeadlineComes_notTwelveHoursLater() {
         allowHeartRate()

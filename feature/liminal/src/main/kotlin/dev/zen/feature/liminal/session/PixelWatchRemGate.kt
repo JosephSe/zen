@@ -28,6 +28,10 @@ class PixelWatchRemGate(
     private val lock = Any()
     private var askedAt: Long? = null
 
+    /** Messages waiting for the Bluetooth hop, in the order they were sent; guarded by [lock]. */
+    private val outbox = ArrayDeque<String>()
+    private var draining = false
+
     override fun beginSampling() {
         fallback.beginSampling()
         val first =
@@ -62,8 +66,34 @@ class PixelWatchRemGate(
         return since
     }
 
-    /** Fire-and-forget: a missing watch is simply a missing verdict. */
+    /**
+     * Fire-and-forget, a missing watch being simply a missing verdict, but in order: one coroutine
+     * sends them one after another (and ends when none are left), so a slow `query_state` cannot
+     * arrive after the `stop_sampling` that followed it.
+     */
     private fun send(path: String) {
-        scope.launch { link.send(path) }
+        val startDrain =
+            synchronized(lock) {
+                outbox.addLast(path)
+                !draining.also { draining = true }
+            }
+        if (startDrain) scope.launch { drain() }
+    }
+
+    private suspend fun drain() {
+        var emptied = false
+        try {
+            while (true) {
+                // Found empty and marked idle in one step, so a message sent meanwhile starts a new drain.
+                val next =
+                    synchronized(lock) {
+                        outbox.removeFirstOrNull().also { if (it == null) draining = false.also { emptied = true } }
+                    } ?: return
+                link.send(next)
+            }
+        } finally {
+            // After a failed send: the next message starts a new drain for whatever is left.
+            if (!emptied) synchronized(lock) { draining = false }
+        }
     }
 }
