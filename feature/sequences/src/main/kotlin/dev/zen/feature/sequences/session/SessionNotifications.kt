@@ -61,8 +61,12 @@ internal class SessionNotifications(
         return builder.build()
     }
 
-    /** Posts the "sit complete" summary after the ongoing notification is removed. */
+    /**
+     * Posts the "sit complete" summary after the ongoing notification is removed. A sit ended by hand
+     * gets none: it was ended at the screen, which already says so.
+     */
     fun postCompletion(model: SessionNotificationModel) {
+        if (model.outcome == SessionOutcome.ENDED_EARLY) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val title =
             context.getString(
@@ -71,7 +75,13 @@ internal class SessionNotifications(
         val notification =
             baseBuilder()
                 .setContentTitle(title)
-                .setContentText(context.getString(R.string.session_complete_text, model.sequenceName, DurationFormatter.formatCountUp(model.meditatedMs)))
+                .setContentText(
+                    context.getString(
+                        R.string.session_complete_text,
+                        model.sequenceName.ifBlank { context.getString(R.string.session_untitled) },
+                        DurationFormatter.formatCountUp(model.meditatedMs),
+                    ),
+                )
                 .setAutoCancel(true)
                 .setShowWhen(true)
                 .build()

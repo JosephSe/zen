@@ -512,3 +512,7 @@ The live summary showed the runtime's exact milliseconds, which `formatTimer` fl
 ## Fix — Loaded Count Stages Skipped Sanitizing
 
 `StageEntity.toDomain` sanitized Repeat stages only, so a malformed or legacy Count row (a target of 0, a milestone beyond the target, a refractory under 0.5 s) reached the editor and the sit as stored. Every loaded spec now goes through `StageSpec.sanitized()`, the same bounds an edit applies. Nothing is written back until the sequence is next edited.
+
+## Fix — The Completion Notification After a Sit Ended by Hand
+
+The optional *sit complete* notification (Settings: *notify gently when a timed practice finishes*) was also posted when the user ended the sit themselves, at the screen, and a sequence with a blank name gave text beginning with a bare separator. `SessionNotifications.postCompletion` now posts nothing for `ENDED_EARLY`, and names an untitled sit *Sadhana*, as the session screen does. A sit cut short by a reboot (`INTERRUPTED`) is logged on the next start and never reaches this notification.
