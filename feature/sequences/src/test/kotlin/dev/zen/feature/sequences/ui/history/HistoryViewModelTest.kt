@@ -1,5 +1,9 @@
 package dev.zen.feature.sequences.ui.history
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.database.entity.SessionLogEntity
 import dev.zen.core.testing.MainDispatcherRule
@@ -10,6 +14,7 @@ import dev.zen.feature.sequences.testing.FakeSessionHistoryRepository
 import dev.zen.feature.sequences.testing.SessionFixtures.record
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -23,7 +28,7 @@ class HistoryViewModelTest {
     @Test
     fun history_listsNewestFirstWithTotals() = runTest {
         val repo = FakeSessionHistoryRepository(listOf(record(3L, 120_000L), record(2L, 60_000L)))
-        val vm = HistoryViewModel(repo)
+        val vm = HistoryViewModel(repo, backgroundScope)
         backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
 
@@ -37,6 +42,69 @@ class HistoryViewModelTest {
         runCurrent()
         assertThat(vm.uiState.value.records).isEmpty()
         assertThat(vm.uiState.value.loading).isFalse()
+    }
+
+    private fun TestScope.started(repo: FakeSessionHistoryRepository): HistoryViewModel {
+        val vm = HistoryViewModel(repo, backgroundScope)
+        backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+        return vm
+    }
+
+    @Test
+    fun delete_hidesTheSitAtOnce_dropsItFromTheTotals_andWaitsForTheSnackbar() = runTest {
+        val repo = FakeSessionHistoryRepository(listOf(record(3L, 120_000L), record(2L, 60_000L)))
+        val vm = started(repo)
+
+        vm.delete(3L)
+        runCurrent()
+
+        val state = vm.uiState.value
+        assertThat(state.records.map { it.id }).containsExactly(2L)
+        assertThat(state.totalMeditatedMs).isEqualTo(60_000L)
+        assertThat(state.pendingDelete?.id).isEqualTo(3L)
+        assertThat(repo.deleted).isEmpty()
+    }
+
+    @Test
+    fun undoDelete_bringsTheSitBack_andDeletesNothing() = runTest {
+        val repo = FakeSessionHistoryRepository(listOf(record(3L), record(2L)))
+        val vm = started(repo)
+        vm.delete(3L)
+
+        vm.undoDelete()
+        runCurrent()
+
+        assertThat(vm.uiState.value.records.map { it.id }).containsExactly(3L, 2L).inOrder()
+        assertThat(vm.uiState.value.pendingDelete).isNull()
+        assertThat(repo.deleted).isEmpty()
+    }
+
+    @Test
+    fun commitDelete_deletesTheSit_afterTheSnackbarGoesAway() = runTest {
+        val repo = FakeSessionHistoryRepository(listOf(record(3L), record(2L)))
+        val vm = started(repo)
+        vm.delete(3L)
+
+        vm.commitDelete()
+        runCurrent()
+
+        assertThat(repo.deleted).containsExactly(3L)
+        assertThat(vm.uiState.value.records.map { it.id }).containsExactly(2L)
+        assertThat(vm.uiState.value.pendingDelete).isNull()
+    }
+
+    @Test
+    fun leavingTheScreen_withAnUndoStillOffered_deletesTheSit() = runTest {
+        val repo = FakeSessionHistoryRepository(listOf(record(3L), record(2L)))
+        val store = ViewModelStore()
+        val vm = ViewModelProvider.create(store, viewModelFactory { initializer { HistoryViewModel(repo, backgroundScope) } })[HistoryViewModel::class]
+        vm.delete(3L)
+
+        store.clear()
+        runCurrent()
+
+        assertThat(repo.deleted).containsExactly(3L)
     }
 
     @Test

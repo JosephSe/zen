@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.designsystem.theme.ZenTheme
@@ -335,5 +336,29 @@ class NightScreensTest {
         composeTestRule.onNodeWithTag("night_history_totals").assertTextEquals("1 night · 1 bookmark")
         composeTestRule.onNodeWithTag("night_history_row_5").assertTextContains("Lucid dream", substring = true).performClick()
         assertThat(opened).containsExactly(5L)
+    }
+
+    @Test
+    fun history_swipingANightLeftDeletesIt_andAPendingDeleteOffersUndo() {
+        val deleted = mutableListOf<Long>()
+        var undone = 0
+        composeTestRule.setContent {
+            ZenTheme {
+                NightHistoryScreen(
+                    state = NightHistoryUiState(loading = false, nights = listOf(record(id = 5L)), pendingDelete = record(id = 6L)),
+                    onBack = {},
+                    onOpenNight = {},
+                    onDelete = { deleted += it },
+                    onUndoDelete = { undone++ },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("night_history_row_5").performTouchInput { swipeLeft() }
+        composeTestRule.onNodeWithText("Undo").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(deleted).containsExactly(5L)
+        assertThat(undone).isEqualTo(1)
     }
 }

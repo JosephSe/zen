@@ -286,3 +286,13 @@ Added at the user's request. The ViewModel keeps up to 100 earlier versions of t
 Found while running the plan 0001 §10 checklist on a Pixel 9 Pro XL. `HoldToConfirmButton` drew its ring with a 1.5 s `tween` and confirmed when that animation finished. Compose scales animation durations by the system *Animator duration scale*, so on a phone set to 0.5× a 0.8 s hold skipped the stage, and with *Remove animations* (0×) a touch would have confirmed at once. The hold is now timed from frame timestamps, which are real time, and the ring is drawn from that progress. Robolectric tests run the button at 0.5× and 0× and check that 0.8 s and 1.4 s holds do not confirm and 1.55 s does. No other control finishes on an animation.
 
 The same run found that the Pixel's vibrator HAL plays the 6 ms Count tick (plan 0001 §10) as a 36–47 ms pulse (`dumpsys vibrator_manager`). The app still asks for 6 ms, and the tick feels short and distinct, so this is left as is.
+
+## Delete Records from History
+
+Added at the user's request (design: `docs/superpowers/specs/2026-12-01-history-delete-design.md`).
+
+- **Deleting:** a sit in **History** or a night in **Night history** is deleted by swiping it left, from a long-press menu, or with a TalkBack *Delete* custom action (`DeletableRow` in `core/designsystem`).
+- **Undo:** the row disappears at once, and the totals and bookmark count drop with it. A snackbar offers *Undo*. The row is deleted for real only when the snackbar goes away, when another row is deleted, or when the screen closes. `PendingDeletion` (`core/common`) runs that delete on `@ApplicationScope`. So *Undo* restores the row exactly, with the same id and, for a night, the same voice memos.
+- **Effects of deleting:** a deleted sit also leaves the Insights correlations, which read the same `session_log`. Deleting a night removes its events and memo files (`NightHistoryRepository.deleteNight`, which no screen called before).
+- **Not included:** bulk delete and "clear all".
+

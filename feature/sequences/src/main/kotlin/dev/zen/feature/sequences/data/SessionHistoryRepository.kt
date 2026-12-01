@@ -11,11 +11,13 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Read side of `session_log` (the controller writes it). Newest first. */
+/** Read side of `session_log` (the controller writes it), plus deleting a sit from History. Newest first. */
 interface SessionHistoryRepository {
     fun observeHistory(): Flow<List<SessionRecord>>
 
     suspend fun latest(): SessionRecord?
+
+    suspend fun delete(id: Long)
 }
 
 @Singleton
@@ -27,6 +29,8 @@ constructor(
     override fun observeHistory(): Flow<List<SessionRecord>> = dao.observeAll().map { rows -> rows.map { it.toRecord() } }
 
     override suspend fun latest(): SessionRecord? = observeHistory().first().firstOrNull()
+
+    override suspend fun delete(id: Long) = dao.deleteById(id)
 }
 
 internal fun SessionLogEntity.toRecord(): SessionRecord = SessionRecord(

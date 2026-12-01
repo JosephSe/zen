@@ -132,4 +132,11 @@ class FakeSessionHistoryRepository(
     override fun observeHistory(): Flow<List<SessionRecord>> = records
 
     override suspend fun latest(): SessionRecord? = records.value.firstOrNull()
+
+    val deleted = mutableListOf<Long>()
+
+    override suspend fun delete(id: Long) {
+        deleted += id
+        records.value = records.value.filterNot { it.id == id }
+    }
 }

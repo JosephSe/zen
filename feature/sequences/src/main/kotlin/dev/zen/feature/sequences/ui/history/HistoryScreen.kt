@@ -18,6 +18,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -32,6 +34,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.DurationFormatter
+import dev.zen.core.designsystem.component.DeletableRow
+import dev.zen.core.designsystem.component.DeletedRecordSnackbar
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -51,7 +55,13 @@ fun HistoryRouteScreen(
     onBack: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    HistoryScreen(state = state, onBack = onBack)
+    HistoryScreen(
+        state = state,
+        onBack = onBack,
+        onDelete = viewModel::delete,
+        onUndoDelete = viewModel::undoDelete,
+        onCommitDelete = viewModel::commitDelete,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,9 +70,21 @@ fun HistoryScreen(
     state: HistoryUiState,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onDelete: (Long) -> Unit = {},
+    onUndoDelete: () -> Unit = {},
+    onCommitDelete: () -> Unit = {},
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val formatter = remember(zone) { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(zone) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val untitled = stringResource(R.string.session_untitled)
+    DeletedRecordSnackbar(
+        key = state.pendingDelete?.id,
+        name = state.pendingDelete?.sequenceName?.ifBlank { untitled }.orEmpty(),
+        hostState = snackbarHostState,
+        onUndo = onUndoDelete,
+        onTimeout = onCommitDelete,
+    )
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -76,6 +98,7 @@ fun HistoryScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         LazyColumn(
@@ -110,7 +133,9 @@ fun HistoryScreen(
                 }
             }
             items(items = state.records, key = { it.id }) { record ->
-                HistoryRow(record = record, startedText = formatter.format(Instant.ofEpochMilli(record.startedWall)))
+                DeletableRow(onDelete = { onDelete(record.id) }, modifier = Modifier.animateItem()) {
+                    HistoryRow(record = record, startedText = formatter.format(Instant.ofEpochMilli(record.startedWall)))
+                }
             }
         }
     }

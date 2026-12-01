@@ -1,11 +1,18 @@
 package dev.zen.feature.sequences.ui.summary
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.designsystem.theme.ZenTheme
@@ -96,5 +103,50 @@ class SummaryAndHistoryScreenTest {
             }
         }
         composeTestRule.onNodeWithTag("history_empty").assertIsDisplayed()
+    }
+
+    @Test
+    fun history_swipeLongPressAndTalkBack_allDeleteTheSit() {
+        val deleted = mutableListOf<Long>()
+        composeTestRule.setContent {
+            ZenTheme {
+                HistoryScreen(
+                    state = HistoryUiState(loading = false, records = listOf(record(9L), record(8L))),
+                    onBack = {},
+                    onDelete = { deleted += it },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("history_row_9").performTouchInput { swipeLeft() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("history_row_8").performTouchInput { longClick() }
+        composeTestRule.onNodeWithTag("deletable_row_menu_delete").performClick()
+        val row8 = composeTestRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions) and hasAnyDescendant(hasText("Sit 8")))
+        composeTestRule.runOnIdle {
+            row8.fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == "Delete" }.action()
+        }
+
+        assertThat(deleted).containsExactly(9L, 8L, 8L).inOrder()
+    }
+
+    @Test
+    fun history_pendingDelete_offersUndo() {
+        var undone = 0
+        composeTestRule.setContent {
+            ZenTheme {
+                HistoryScreen(
+                    state = HistoryUiState(loading = false, records = listOf(record(8L)), pendingDelete = record(9L)),
+                    onBack = {},
+                    onUndoDelete = { undone++ },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Deleted · Sit 9").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Undo").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(undone).isEqualTo(1)
     }
 }
