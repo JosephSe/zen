@@ -11,18 +11,24 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.Stage
 import dev.zen.feature.sequences.domain.StageId
 import dev.zen.feature.sequences.domain.StageKind
@@ -85,7 +91,15 @@ class SequenceEditorScreenTest {
 
         override fun setFinalBell(bell: Bell) = Unit
 
-        override fun start() = Unit
+        override fun setHarmonicProgression(enabled: Boolean) {
+            state = state.copy(harmonicProgression = enabled)
+        }
+
+        val started = mutableListOf<SadhanaDepth>()
+
+        override fun start(depth: SadhanaDepth) {
+            started += depth
+        }
 
         val previewed = mutableListOf<Bell>()
         var stopPreviewCount = 0
@@ -265,5 +279,76 @@ class SequenceEditorScreenTest {
             ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
         }
         composeTestRule.onNodeWithTag("spec_chip_0").assertTextContains("5:00 · Wave")
+    }
+
+    // ---- Sadhana Depth Dial & harmonic ladder (K2) -----------------------------------------
+
+    private fun stageState(spec: StageSpec) = singleStageState().let { state -> state.copy(stages = state.stages.map { it.copy(stage = it.stage.copy(spec = spec)) }) }
+
+    @Test
+    fun editorStart_opensTheDepthSheet_andStartsAtTheChosenDepth() {
+        val actions = FakeActions(stageState(StageSpec.Timed(10.minutes)))
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+
+        composeTestRule.onNodeWithTag("editor_start").performClick()
+        composeTestRule.onNodeWithTag("start_depth_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("depth_DAILY").assertIsSelected()
+        composeTestRule.onNodeWithTag("depth_total").assertTextEquals("10 min")
+        assertThat(actions.started).isEmpty()
+
+        composeTestRule.onNodeWithTag("depth_SHORT").performClick()
+        composeTestRule.onNodeWithTag("depth_total").assertTextEquals("6 min 30 s")
+        composeTestRule.onNodeWithText("10:00 → 6:30").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("start_sheet_start").performClick()
+        assertThat(actions.started).containsExactly(SadhanaDepth.SHORT)
+        composeTestRule.onNodeWithTag("start_depth_sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun harmonicSwitch_togglesTheAscendingBowls() {
+        val actions = FakeActions(singleStageState())
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+
+        composeTestRule.onNodeWithTag("editor_list").performScrollToNode(hasTestTag("editor_settings_toggle"))
+        composeTestRule.onNodeWithTag("editor_settings_toggle").performClick()
+        composeTestRule.onNodeWithTag("editor_list").performScrollToNode(hasTestTag("editor_harmonic_switch"))
+        composeTestRule.onNodeWithTag("editor_harmonic_switch").assertIsOff().performClick()
+        assertThat(actions.state.harmonicProgression).isTrue()
+        composeTestRule.onNodeWithTag("editor_harmonic_switch").assertIsOn()
+    }
+
+    @Test
+    fun depthCounts_showAutoTargets_andAcceptCustomOnes() {
+        val actions = FakeActions(stageState(StageSpec.Count(targetCount = 24)))
+        openSpecSheet(actions)
+
+        composeTestRule.onNodeWithTag("depth_counts_editor").performScrollTo()
+        composeTestRule.onNodeWithContentDescription("Short 12").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Deep 48").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("depth_short_auto").assertIsSelected()
+
+        composeTestRule.onNodeWithContentDescription("Increase Short").performScrollTo().performClick()
+        composeTestRule.onNodeWithContentDescription("Increase Short").performClick()
+        assertThat((actions.state.stages.single().stage.spec as StageSpec.Count).shortCount).isEqualTo(14)
+        composeTestRule.onNodeWithContentDescription("Short 14").assertIsDisplayed()
+
+        composeTestRule.onNodeWithContentDescription("Decrease Deep").performScrollTo().performClick()
+        assertThat((actions.state.stages.single().stage.spec as StageSpec.Count).deepCount).isEqualTo(47)
+
+        composeTestRule.onNodeWithTag("depth_short_auto").performScrollTo().performClick()
+        assertThat((actions.state.stages.single().stage.spec as StageSpec.Count).shortCount).isNull()
+    }
+
+    @Test
+    fun depthCounts_areHiddenForShortRitualCounts() {
+        val actions = FakeActions(stageState(StageSpec.Count(targetCount = 3, milestoneEvery = 0)))
+        openSpecSheet(actions)
+        composeTestRule.onNodeWithTag("count_editor").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("depth_counts_editor").assertDoesNotExist()
     }
 }

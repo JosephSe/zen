@@ -59,6 +59,10 @@ sealed interface StageSpec {
         val wave: PranicWaveConfig? = null,
         /** With a [wave], one bead is counted automatically per completed wave cycle; taps still count. */
         val autoCountFromWave: Boolean = false,
+        /** Sadhana Depth `SHORT` target (plan 0003 §2.1); `null` uses [SadhanaScaler.defaultShortCount]. */
+        val shortCount: Int? = null,
+        /** Sadhana Depth `DEEP` target; `null` uses [SadhanaScaler.defaultDeepCount]. */
+        val deepCount: Int? = null,
     ) : StageSpec {
         override val kind: StageKind get() = StageKind.COUNT
     }
@@ -91,6 +95,8 @@ data class MeditationSequence(
     val sortOrder: Int,
     val createdAt: Instant,
     val updatedAt: Instant,
+    /** Stage openings step up the pitched bowl ladder (plan 0003 §2.2). */
+    val harmonicProgression: Boolean = false,
 )
 
 /** The last stage's end is announced by the final bell unless it is open-ended. */

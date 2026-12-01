@@ -56,6 +56,8 @@ fun StageSpec.sanitized(): StageSpec = when (this) {
             minIntervalMs = minIntervalMs.coerceIn(SequenceRules.MIN_INTERVAL_MS_MIN, SequenceRules.MIN_INTERVAL_MS_MAX),
             wave = wave?.sanitized(),
             autoCountFromWave = autoCountFromWave && wave != null,
+            shortCount = shortCount?.coerceIn(SequenceRules.COUNT_MIN, target),
+            deepCount = deepCount?.coerceIn(target, SequenceRules.COUNT_MAX),
         )
     }
 

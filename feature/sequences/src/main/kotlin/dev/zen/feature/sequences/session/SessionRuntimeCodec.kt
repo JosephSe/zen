@@ -3,6 +3,7 @@ package dev.zen.feature.sequences.session
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.RuntimeCursor
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionPlan
@@ -88,6 +89,8 @@ object SessionRuntimeCodec {
         val endBell: BellDto,
         val wave: WaveDto? = null,
         val autoCountFromWave: Boolean = false,
+        val shortCount: Int? = null,
+        val deepCount: Int? = null,
     )
 
     @Serializable
@@ -98,6 +101,7 @@ object SessionRuntimeCodec {
         val prepMs: Long,
         val startBell: BellDto?,
         val finalBell: BellDto,
+        val depth: String = DEPTH_DAILY,
     )
 
     @Serializable
@@ -173,6 +177,8 @@ object SessionRuntimeCodec {
                 endBell = endBell.toDto(),
                 wave = spec.wave?.toDto(),
                 autoCountFromWave = spec.autoCountFromWave,
+                shortCount = spec.shortCount,
+                deepCount = spec.deepCount,
             )
 
         is StageSpec.OpenHorizon ->
@@ -190,7 +196,7 @@ object SessionRuntimeCodec {
         val spec =
             when (kind) {
                 KIND_TIMED -> StageSpec.Timed(durationMs.milliseconds, wave?.toDomain())
-                KIND_COUNT -> StageSpec.Count(targetCount, milestoneEvery, minIntervalMs, wave?.toDomain(), autoCountFromWave)
+                KIND_COUNT -> StageSpec.Count(targetCount, milestoneEvery, minIntervalMs, wave?.toDomain(), autoCountFromWave, shortCount, deepCount)
                 KIND_OPEN -> StageSpec.OpenHorizon(durationMs.milliseconds, horizonBell?.toDomain())
                 else -> error("Unknown stage kind $kind")
             }
@@ -208,6 +214,7 @@ object SessionRuntimeCodec {
                 prepMs = plan.prepMs,
                 startBell = plan.startBell?.toDto(),
                 finalBell = plan.finalBell.toDto(),
+                depth = plan.depth.name,
             ),
             cursor =
             when (cursor) {
@@ -243,6 +250,7 @@ object SessionRuntimeCodec {
                 prepDuration = plan.prepMs.milliseconds,
                 startBell = plan.startBell?.toDomain(),
                 finalBell = plan.finalBell.toDomain(),
+                depth = runCatching { SadhanaDepth.valueOf(plan.depth) }.getOrDefault(SadhanaDepth.DAILY),
             )
         val runtimeCursor =
             when (cursor) {
@@ -276,6 +284,7 @@ object SessionRuntimeCodec {
     private const val KIND_TIMED = "TIMED"
     private const val KIND_COUNT = "COUNT"
     private const val KIND_OPEN = "OPEN_HORIZON"
+    private const val DEPTH_DAILY = "DAILY"
     private const val CURSOR_PREPARING = "PREPARING"
     private const val CURSOR_IN_STAGE = "IN_STAGE"
     private const val CURSOR_FINISHED = "FINISHED"

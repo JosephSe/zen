@@ -23,4 +23,7 @@ data class SequenceEntity(
     val createdAt: Long,
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long,
+    /** v4: stage openings step up the pitched bowl ladder (plan 0003 §2.2). */
+    @ColumnInfo(name = "harmonic_progression", defaultValue = "0")
+    val harmonicProgression: Boolean = false,
 )

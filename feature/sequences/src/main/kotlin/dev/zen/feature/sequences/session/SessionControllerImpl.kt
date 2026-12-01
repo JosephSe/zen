@@ -19,6 +19,7 @@ import dev.zen.feature.sequences.data.SequenceRepository
 import dev.zen.feature.sequences.data.toCue
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.RuntimeCursor
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionRuntime
@@ -72,14 +73,14 @@ constructor(
     /** The stage visit the wave belongs to; `running` is false while halted by a pause. Guarded by [waveMutex]. */
     private var waveState: WaveState? = null
 
-    override suspend fun start(sequenceId: SequenceId): StartResult {
+    override suspend fun start(sequenceId: SequenceId, depth: SadhanaDepth): StartResult {
         val sequence = repository.getSequence(sequenceId) ?: return StartResult.NOT_FOUND
         var bell: Bell? = null
         val started =
             mutex.withLock {
                 if (_session.value?.runtime?.isFinished == false) return@withLock false
                 if (!coordinator.tryAcquire(ActivePracticeType.SEQUENCE)) return@withLock false
-                val transition = SessionTimeline.start(sequence.toSessionPlan(), clock.elapsedRealtime(), clock.currentTimeMillis())
+                val transition = SessionTimeline.start(sequence.toSessionPlan(depth), clock.elapsedRealtime(), clock.currentTimeMillis())
                 bell = transition.bell
                 commit(UUID.randomUUID().toString(), transition.runtime)
                 true

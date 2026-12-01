@@ -15,6 +15,7 @@ import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.sequences.data.SequenceTemplates
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
@@ -214,15 +215,29 @@ class SequenceEditorViewModelTest {
     fun start_persistsUntouchedDraftAndRequestsNavigation() = runTest(mainDispatcherRule.testDispatcher) {
         val viewModel = loadedDraft()
 
-        viewModel.start()
+        viewModel.start(SadhanaDepth.DEEP)
         advanceUntilIdle()
 
         val pending = viewModel.uiState.value.pendingStart
-        assertThat(pending).isNotNull()
+        assertThat(pending?.depth).isEqualTo(SadhanaDepth.DEEP)
+        assertThat(pending?.sequenceId?.isNew).isFalse()
         assertThat(repository.count()).isEqualTo(1)
 
         viewModel.onStartHandled()
         assertThat(viewModel.uiState.value.pendingStart).isNull()
+    }
+
+    @Test
+    fun harmonicProgression_isLoadedAndAutosaved() = runTest(mainDispatcherRule.testDispatcher) {
+        val saved = repository.save(SequenceTemplates.kriyaSadhana().copy(harmonicProgression = false))
+        val viewModel = createViewModel(id = saved.id.value, applicationScope = backgroundScope)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.harmonicProgression).isFalse()
+
+        viewModel.setHarmonicProgression(true)
+        advanceUntilIdle()
+
+        assertThat(repository.getSequence(saved.id)?.harmonicProgression).isTrue()
     }
 
     @Test

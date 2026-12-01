@@ -2,6 +2,7 @@ package dev.zen.feature.sequences.ui.editor
 
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
 import kotlin.time.Duration
@@ -41,10 +42,14 @@ interface SequenceEditorActions {
 
     fun setFinalBell(bell: Bell)
 
+    /** Ascending harmonic stage bowls (plan 0003 §2.2). */
+    fun setHarmonicProgression(enabled: Boolean)
+
     /** Rings [bell] as configured (sound, strikes, vibrate, Jyoti swell), replacing any running preview. */
     fun previewBell(bell: Bell)
 
     fun stopBellPreview()
 
-    fun start()
+    /** Persists the sequence, then asks the host to start it at [depth]. */
+    fun start(depth: SadhanaDepth)
 }

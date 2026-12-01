@@ -61,3 +61,59 @@ This document records adjustments made relative to `docs/plans/0003-kriya-pacer-
     - The eyes-closed session screen does not show the current wave phase.
     - The editor has no wave audition button.
     - No built-in template ships with a wave enabled.
+
+## K2 — Sadhana Depth Dial & Ascending Stage Bowls
+
+1. **Room v4, Not v3:**
+   - K1 already took v3, and the test device runs it, so K2 ships `MIGRATION_3_4` and `schemas/…/4.json`. K3's `audio_memo_path` column will need v5.
+   - `stages` gains `short_count` and `deep_count` as nullable `INTEGER`s. `NULL` means "use the default target", so existing stages need no backfill.
+   - `sequences` gains `harmonic_progression INTEGER NOT NULL DEFAULT 0`, so existing sequences keep their bells.
+   - `MigrationTestHelper` covers 3→4 (stages and waves kept, defaults `NULL`/`0`) and the full 1→4 chain.
+
+2. **Scaling Rules (`SadhanaScaler`):**
+   - The plan gives the 3-minute threshold only for `SHORT`. It applies to Timed stages at both `SHORT` and `DEEP`, so short ritual stages (e.g. the 2 min Invocation) keep their saved length at every depth.
+   - OpenHorizon minimums are always scaled.
+   - Count stages under 12 breaths (e.g. Maha Mudra × 3) never change.
+   - Both depths round to the nearest 30 s, half up (`5:00 × 0.65 = 3:15 → 3:30`).
+   - `SHORT` never goes below 1 min, and that floor never lengthens a stage saved shorter than 1 min.
+   - `DEEP` is capped at the 4 h stage maximum, and deep counts at 216.
+   - Overrides are clamped to their own side of the saved target: `shortCount ∈ [1, target]` and `deepCount ∈ [target, 216]`. Milestone ticks are clamped to the new target.
+   - Prep, waves, names and bells are never scaled.
+
+3. **Per-Stage Overrides:**
+   - `StageSpec.Count` gains nullable `shortCount` and `deepCount`. They are sanitized on save and load.
+   - Changing a stage's target in the editor clamps them to their side of the target.
+   - The Count spec sheet shows a *Sadhana depth* section, but only for targets of 12 or more. It has a Short stepper and a Deep stepper showing the effective value, each with an *Auto* chip that resets it to the default.
+
+4. **Start Path Stays Non-Destructive:**
+   - `SessionController.start(id, depth = DAILY)` calls `toSessionPlan(depth)`, which runs `SadhanaScaler.scale` and then `HarmonicProgression.apply` on an in-memory copy. Starting never writes to Room.
+   - `SessionPlan.depth` is snapshotted with the plan. The runtime codec gains `PlanDto.depth` (default `"DAILY"`, and an unknown value decodes as Daily) and `StageDto.shortCount` / `deepCount`. The snapshot version stays `1`, and a test decodes a snapshot written before K1 and K2.
+   - Restore keeps the scaled plan.
+
+5. **Start Sheet UX:**
+   - The card's ▶ is the one-tap bypass: it always starts at Daily.
+   - Each card has a new tune icon (*Choose depth and start …*) that opens the Start sheet. The editor's Start button always opens the sheet.
+   - The sheet has:
+     - A `Short · Daily · Deep` segmented dial, starting at Daily each time.
+     - The resulting total and a one-line rule.
+     - The stages that depth changes, e.g. `10:00 → 6:30` or `24 → 12`, announced as a polite live region.
+     - A full-width Start button.
+   - Summary *Repeat* restarts at the depth of the sit that just finished. After process death the summary comes from `session_log`, which does not store the depth, so Repeat falls back to Daily.
+
+6. **Pitched Bowls:**
+   - `bellsynth.py` gains `ladder_bowl()`, the `bowl_soft` voice (same partial ratios, slightly softer upper modes, 14 s) retuned to `bowl_c3` 130.8 Hz, `bowl_eb3` 155.6 Hz, `bowl_g3` 196.0 Hz and `bowl_bb3` 233.1 Hz. They use fixed seeds and the same loudness normalization as the other bells.
+   - A new `--only ID…` flag renders a subset of the bells. Re-running the full script reproduced every existing `.ogg` byte for byte.
+   - The bowls are also in `BellCatalog.sounds`, so they can be picked for any bell as *Ladder bowl C / E♭ / G / B♭*. `BellCatalog.harmonicLadder` lists them lowest first.
+
+7. **Harmonic Ladder Mapping:**
+   - The bell that opens stage `n` plays `harmonicLadder[min(n, 3)]`: the start bell opens stage 1, and each stage's end bell opens the next.
+   - From the fourth stage on, the ladder holds at B♭ rather than wrapping, so the pitch never falls mid-sit. The 6-stage Kriya template plays C · E♭ · G · B♭ · B♭ · B♭.
+   - Only the sound is replaced. Strikes, vibration and the ears-sealed swell stay as configured, and a silent start stays silent.
+   - The closing bell, the last stage's own bell and the horizon whisper are unchanged.
+   - The editor's bell chips still show the saved sounds. The switch's hint explains the override.
+
+8. **Not in K2:**
+   - The session and summary screens do not show the depth.
+   - `session_log` and History do not record it.
+   - The Start sheet does not remember the last depth.
+   - The editor cannot audition the whole ladder.

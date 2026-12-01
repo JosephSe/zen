@@ -11,6 +11,8 @@ data class SessionPlan(
     val prepDuration: Duration,
     val startBell: Bell?,
     val finalBell: Bell,
+    /** The Sadhana Depth this plan was scaled to at Start (plan 0003 §2.1). */
+    val depth: SadhanaDepth = SadhanaDepth.DAILY,
 ) {
     init {
         require(stages.isNotEmpty()) { "A session needs at least one stage" }
@@ -32,14 +34,22 @@ data class SessionPlan(
     fun endBellFor(index: Int): Bell = if (index == stages.lastIndex) finalBell else stages[index].endBell
 }
 
-fun MeditationSequence.toSessionPlan(): SessionPlan = SessionPlan(
-    sequenceId = id,
-    sequenceName = name,
-    stages = stages,
-    prepDuration = prepDuration,
-    startBell = startBell,
-    finalBell = finalBell,
-)
+/**
+ * Snapshots this sequence for one sit, scaled to [depth] and with the harmonic stage ladder applied.
+ * The stored sequence is never changed.
+ */
+fun MeditationSequence.toSessionPlan(depth: SadhanaDepth = SadhanaDepth.DAILY): SessionPlan {
+    val played = HarmonicProgression.apply(SadhanaScaler.scale(this, depth))
+    return SessionPlan(
+        sequenceId = id,
+        sequenceName = name,
+        stages = played.stages,
+        prepDuration = prepDuration,
+        startBell = played.startBell,
+        finalBell = finalBell,
+        depth = depth,
+    )
+}
 
 enum class SessionOutcome {
     COMPLETED,

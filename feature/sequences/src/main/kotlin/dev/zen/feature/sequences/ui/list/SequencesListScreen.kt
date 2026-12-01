@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -55,7 +56,9 @@ import dev.zen.core.designsystem.component.StageStrip
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.ui.start.StartDepthSheet
 
 @Composable
 fun SequencesListRouteScreen(
@@ -63,7 +66,7 @@ fun SequencesListRouteScreen(
     onBack: () -> Unit,
     onOpenSequence: (SequenceId) -> Unit,
     onNewSequence: () -> Unit,
-    onStartSequence: (SequenceId) -> Unit,
+    onStartSequence: (SequenceId, SadhanaDepth) -> Unit,
     onOpenHistory: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -90,7 +93,7 @@ fun SequencesListScreen(
     onBack: () -> Unit,
     onOpenSequence: (SequenceId) -> Unit,
     onNewSequence: () -> Unit,
-    onStartSequence: (SequenceId) -> Unit,
+    onStartSequence: (SequenceId, SadhanaDepth) -> Unit,
     onDuplicate: (SequenceId) -> Unit,
     onRename: (SequenceId, String) -> Unit,
     onDelete: (SequenceId) -> Unit,
@@ -101,6 +104,7 @@ fun SequencesListScreen(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var renameTarget by remember { mutableStateOf<SequenceCardUi?>(null) }
+    var depthTarget by remember { mutableStateOf<SequenceCardUi?>(null) }
 
     val deletedName = uiState.recentlyDeletedName
     val untitled = stringResource(R.string.sequences_untitled)
@@ -161,7 +165,9 @@ fun SequencesListScreen(
                     SequenceCard(
                         card = card,
                         onOpen = { onOpenSequence(card.id) },
-                        onStart = { onStartSequence(card.id) },
+                        // ▶ is the one-tap bypass: Daily, exactly as saved (plan 0003 §2.1).
+                        onStart = { onStartSequence(card.id, SadhanaDepth.DAILY) },
+                        onChooseDepth = { depthTarget = card },
                         onDuplicate = { onDuplicate(card.id) },
                         onRename = { renameTarget = card },
                         onDelete = { onDelete(card.id) },
@@ -169,6 +175,18 @@ fun SequencesListScreen(
                 }
             }
         }
+    }
+
+    depthTarget?.let { target ->
+        StartDepthSheet(
+            sequenceName = target.name,
+            previews = target.depthPreviews,
+            onStart = { depth ->
+                depthTarget = null
+                onStartSequence(target.id, depth)
+            },
+            onDismiss = { depthTarget = null },
+        )
     }
 
     renameTarget?.let { target ->
@@ -188,6 +206,7 @@ private fun SequenceCard(
     card: SequenceCardUi,
     onOpen: () -> Unit,
     onStart: () -> Unit,
+    onChooseDepth: () -> Unit,
     onDuplicate: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -257,6 +276,12 @@ private fun SequenceCard(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 StageStrip(segments = card.segments, modifier = Modifier.weight(1f))
+                IconButton(
+                    onClick = onChooseDepth,
+                    modifier = Modifier.zenMinTouchTarget().testTag("sequence_depth_${card.id.value}"),
+                ) {
+                    Icon(Icons.Rounded.Tune, contentDescription = stringResource(R.string.cd_choose_depth, displayName))
+                }
                 FilledTonalButton(
                     onClick = onStart,
                     modifier = Modifier.zenMinTouchTarget().testTag("sequence_start_${card.id.value}"),

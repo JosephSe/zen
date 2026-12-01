@@ -43,7 +43,17 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = REPO_ROOT / "core" / "audio" / "src" / "main" / "res" / "raw"
 
 # Must match dev.zen.core.audio.BellCatalog IDs.
-BELL_IDS = ("bowl_soft", "bowl_bright", "gong_temple", "chime_wood", "bell_tingsha")
+BELL_IDS = (
+    "bowl_soft",
+    "bowl_bright",
+    "gong_temple",
+    "chime_wood",
+    "bell_tingsha",
+    "bowl_c3",
+    "bowl_eb3",
+    "bowl_g3",
+    "bowl_bb3",
+)
 TOTEM_IDS = ("totem_theta_shimmer", "totem_crystal_drop", "totem_distant_bowl")
 
 
@@ -74,6 +84,27 @@ class BellSpec:
 
 
 GLIDE_TAU_S = 1.2
+
+
+def ladder_bowl(sound_id: str, f0: float, seed: int, label: str) -> BellSpec:
+    """A warm suede-mallet bowl (the ``bowl_soft`` voice) retuned to ``f0`` for the stage ladder."""
+    return BellSpec(
+        sound_id=sound_id,
+        f0=f0,
+        duration_s=14.0,
+        modes=(
+            Mode(1.000, 1.00, 13.0, beat_hz=0.50),
+            Mode(2.770, 0.38, 9.5, beat_hz=1.00),
+            Mode(5.150, 0.14, 5.5, beat_hz=1.60),
+            Mode(8.080, 0.05, 3.2, beat_hz=2.20),
+            Mode(11.70, 0.02, 1.8, beat_hz=2.80),
+        ),
+        noise_band=(300.0, 1_400.0),
+        noise_level=0.010,
+        noise_decay_s=0.025,
+        seed=seed,
+        notes=f"Ladder bowl {label}, {f0} Hz fundamental, warm suede mallet, slow 0.5 Hz beating.",
+    )
 
 SPECS: tuple[BellSpec, ...] = (
     BellSpec(
@@ -164,6 +195,17 @@ SPECS: tuple[BellSpec, ...] = (
         noise_decay_s=0.006,
         seed=53,
         notes="Tibetan tingsha pair, 2.35 kHz with fast 7.5 Hz beating between the two cymbals.",
+    ),
+    # Harmonic stage ladder (plan 0003 §2.2): one warm bowl voice at four pitches of a calm
+    # C minor pentatonic (C3 · Eb3 · G3 · Bb3), so each stage opening is recognizable by pitch alone.
+    *(
+        ladder_bowl(sound_id, f0, seed, label)
+        for sound_id, f0, seed, label in (
+            ("bowl_c3", 130.8, 61, "C3"),
+            ("bowl_eb3", 155.6, 67, "Eb3"),
+            ("bowl_g3", 196.0, 71, "G3"),
+            ("bowl_bb3", 233.1, 73, "Bb3"),
+        )
     ),
 )
 
@@ -349,6 +391,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output directory (default: core/audio res/raw)")
     parser.add_argument("--wav", action="store_true", help="force 16-bit .wav output even if ffmpeg is available")
+    parser.add_argument("--only", nargs="+", metavar="ID", help="render only these sound IDs")
     args = parser.parse_args()
 
     assert tuple(s.sound_id for s in SPECS) == BELL_IDS, "SPECS must cover BellCatalog IDs in order"
@@ -358,6 +401,10 @@ def main() -> None:
 
     jobs = [(spec, lambda spec=spec: render(spec)) for spec in SPECS]
     jobs += [(spec, lambda spec=spec: render_totem(spec)) for spec in TOTEMS]
+    if args.only:
+        unknown = set(args.only) - {spec.sound_id for spec, _ in jobs}
+        assert not unknown, f"unknown sound IDs: {sorted(unknown)}"
+        jobs = [(spec, make) for spec, make in jobs if spec.sound_id in args.only]
     with tempfile.TemporaryDirectory() as tmp:
         for spec, make in jobs:
             signal = make()

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.common.Clock
 import dev.zen.feature.sequences.data.SessionHistoryRepository
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SessionRecord
 import dev.zen.feature.sequences.domain.toRecord
 import dev.zen.feature.sequences.session.SessionController
@@ -18,6 +19,8 @@ data class SessionSummaryUiState(
     val loading: Boolean = true,
     /** `null` once loaded means there is nothing to summarize (the screen just offers Done). */
     val record: SessionRecord? = null,
+    /** Repeat starts at the depth of the sit just finished; `DAILY` after process death. */
+    val depth: SadhanaDepth = SadhanaDepth.DAILY,
 )
 
 /**
@@ -38,7 +41,7 @@ constructor(
     init {
         val finished = controller.session.value?.runtime?.takeIf { it.isFinished }
         if (finished != null) {
-            _uiState.value = SessionSummaryUiState(loading = false, record = finished.toRecord(clock.currentTimeMillis()))
+            _uiState.value = SessionSummaryUiState(loading = false, record = finished.toRecord(clock.currentTimeMillis()), depth = finished.plan.depth)
         } else {
             viewModelScope.launch {
                 _uiState.value = SessionSummaryUiState(loading = false, record = history.latest())

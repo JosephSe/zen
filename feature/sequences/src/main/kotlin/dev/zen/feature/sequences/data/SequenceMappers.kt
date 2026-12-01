@@ -68,6 +68,8 @@ internal fun StageEntity.toDomain(): Stage {
                     minIntervalMs = minIntervalMs,
                     wave = waveConfig,
                     autoCountFromWave = waveConfig != null && wave.autoCountFromWave,
+                    shortCount = shortCount,
+                    deepCount = deepCount,
                 )
             }
 
@@ -102,6 +104,8 @@ internal fun Stage.toEntity(sequenceId: Long, position: Int): StageEntity {
                 targetCount = s.targetCount,
                 milestoneEvery = s.milestoneEvery,
                 minIntervalMs = s.minIntervalMs,
+                shortCount = s.shortCount,
+                deepCount = s.deepCount,
             )
 
         is StageSpec.OpenHorizon ->
@@ -122,6 +126,7 @@ internal fun SequenceWithStages.toDomain(): MeditationSequence = MeditationSeque
     sortOrder = sequence.sortOrder,
     createdAt = Instant.ofEpochMilli(sequence.createdAt),
     updatedAt = Instant.ofEpochMilli(sequence.updatedAt),
+    harmonicProgression = sequence.harmonicProgression,
 )
 
 internal fun MeditationSequence.toEntityWithStages(): SequenceWithStages = SequenceWithStages(
@@ -135,6 +140,7 @@ internal fun MeditationSequence.toEntityWithStages(): SequenceWithStages = Seque
         sortOrder = sortOrder,
         createdAt = createdAt.toEpochMilli(),
         updatedAt = updatedAt.toEpochMilli(),
+        harmonicProgression = harmonicProgression,
     ),
     stages = stages.mapIndexed { index, stage -> stage.toEntity(sequenceId = id.value, position = index) },
 )

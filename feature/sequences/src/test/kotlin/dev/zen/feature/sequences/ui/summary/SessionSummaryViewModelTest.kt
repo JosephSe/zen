@@ -3,6 +3,7 @@ package dev.zen.feature.sequences.ui.summary
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.MainDispatcherRule
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionTimeline
@@ -48,10 +49,19 @@ class SessionSummaryViewModelTest {
     }
 
     @Test
+    fun repeat_keepsTheDepthOfTheFinishedSit() = runTest {
+        controller.begin(plan(timed(1.minutes)).copy(depth = SadhanaDepth.DEEP))
+        controller.end()
+
+        assertThat(SessionSummaryViewModel(controller, history, clock).uiState.value.depth).isEqualTo(SadhanaDepth.DEEP)
+    }
+
+    @Test
     fun withoutAFinishedSession_fallsBackToTheNewestLogRow() = runTest {
         val state = SessionSummaryViewModel(controller, history, clock).uiState.value
         assertThat(state.loading).isFalse()
         assertThat(state.record?.id).isEqualTo(42L)
+        assertThat(state.depth).isEqualTo(SadhanaDepth.DAILY)
     }
 
     @Test

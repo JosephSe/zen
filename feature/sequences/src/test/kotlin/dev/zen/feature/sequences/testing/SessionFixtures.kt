@@ -3,6 +3,7 @@ package dev.zen.feature.sequences.testing
 import dev.zen.core.testing.FakeClock
 import dev.zen.feature.sequences.data.SessionHistoryRepository
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionPlan
@@ -79,7 +80,7 @@ class FakeSessionController(
         state.value = active.copy(runtime = transform(active.runtime))
     }
 
-    override suspend fun start(sequenceId: SequenceId): StartResult {
+    override suspend fun start(sequenceId: SequenceId, depth: SadhanaDepth): StartResult {
         calls += "start"
         return StartResult.NOT_FOUND
     }

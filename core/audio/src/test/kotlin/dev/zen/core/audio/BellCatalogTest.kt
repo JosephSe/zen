@@ -7,9 +7,26 @@ class BellCatalogTest {
     @Test
     fun idsAreStableAndUnique() {
         assertThat(BellCatalog.sounds.map { it.id })
-            .containsExactly("bowl_soft", "bowl_bright", "gong_temple", "chime_wood", "bell_tingsha")
-            .inOrder()
+            .containsExactly(
+                "bowl_soft",
+                "bowl_bright",
+                "gong_temple",
+                "chime_wood",
+                "bell_tingsha",
+                "bowl_c3",
+                "bowl_eb3",
+                "bowl_g3",
+                "bowl_bb3",
+            ).inOrder()
         assertThat(BellCatalog.sounds.map { it.rawResId }.toSet()).hasSize(BellCatalog.sounds.size)
+    }
+
+    @Test
+    fun harmonicLadder_isFourPickableBowlsLowestFirst() {
+        assertThat(BellCatalog.harmonicLadder).containsExactly("bowl_c3", "bowl_eb3", "bowl_g3", "bowl_bb3").inOrder()
+        assertThat(BellCatalog.sounds.map { it.id }).containsAtLeastElementsIn(BellCatalog.harmonicLadder)
+        assertThat(BellCatalog.resolve("bowl_g3").rawResId).isEqualTo(R.raw.bowl_g3)
+        assertThat(BellCatalog.displayName("bowl_eb3")).isEqualTo("Ladder bowl E\u266D")
     }
 
     @Test

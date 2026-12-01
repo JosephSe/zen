@@ -47,4 +47,10 @@ data class StageEntity(
     /** v3: Organic Pranic Wave pacer (plan 0003 §1.2). */
     @Embedded(prefix = "wave_")
     val wave: PranicWaveColumns = PranicWaveColumns(),
+    /** v4: Sadhana Depth `SHORT` bead target for Count stages; `NULL` = default (plan 0003 §2.1). */
+    @ColumnInfo(name = "short_count")
+    val shortCount: Int? = null,
+    /** v4: Sadhana Depth `DEEP` bead target for Count stages; `NULL` = default. */
+    @ColumnInfo(name = "deep_count")
+    val deepCount: Int? = null,
 )

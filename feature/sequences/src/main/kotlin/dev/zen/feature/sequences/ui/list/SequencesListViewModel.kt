@@ -12,6 +12,8 @@ import dev.zen.feature.sequences.domain.SequenceSummary
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.estimatedDuration
 import dev.zen.feature.sequences.domain.summary
+import dev.zen.feature.sequences.ui.start.DepthPreview
+import dev.zen.feature.sequences.ui.start.depthPreviews
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +28,8 @@ data class SequenceCardUi(
     val name: String,
     val summary: SequenceSummary,
     val segments: List<StageStripSegment>,
+    /** Short · Daily · Deep previews for the Start sheet. */
+    val depthPreviews: List<DepthPreview> = emptyList(),
 )
 
 data class SequencesListUiState(
@@ -102,4 +106,5 @@ internal fun MeditationSequence.toCard(): SequenceCardUi = SequenceCardUi(
             label = stage.name,
         )
     },
+    depthPreviews = depthPreviews(),
 )

@@ -18,6 +18,7 @@ import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.MeditationSequence
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.RuntimeCursor
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.Stage
@@ -122,9 +123,11 @@ class SessionControllerImplTest {
         updatedAt = Instant.EPOCH,
     )
 
-    private fun TestScope.controller(vararg sequences: MeditationSequence) = SessionControllerImpl(
+    private fun TestScope.controller(vararg sequences: MeditationSequence) = controller(FakeSequenceRepository(sequences.toList()))
+
+    private fun TestScope.controller(repository: FakeSequenceRepository) = SessionControllerImpl(
         clock = clock,
-        repository = FakeSequenceRepository(sequences.toList()),
+        repository = repository,
         sessionLogDao = logDao,
         activeSessionDataStore = snapshots,
         alarms = alarms,
@@ -158,6 +161,46 @@ class SessionControllerImplTest {
         assertThat(serviceStarts).isEqualTo(1)
         assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.SEQUENCE)
         assertThat(bellPlayer.played.map { it.first }).containsExactly(BellCue("bell_tingsha"))
+    }
+
+    @Test
+    fun start_atShortDepth_playsAScaledPlan_withoutChangingTheStoredSequence() = runTest {
+        val stored = sequence(StageSpec.Timed(10.minutes), StageSpec.Count(24, 12, 500L))
+        val repository = FakeSequenceRepository(listOf(stored))
+        val controller = controller(repository)
+
+        assertThat(controller.start(SequenceId(1L), SadhanaDepth.SHORT)).isEqualTo(StartResult.STARTED)
+        runCurrent()
+
+        val plan = controller.session.value?.runtime?.plan
+        assertThat(plan?.depth).isEqualTo(SadhanaDepth.SHORT)
+        assertThat((plan?.stages?.get(0)?.spec as StageSpec.Timed).duration).isEqualTo(6.5.minutes)
+        assertThat((plan.stages[1].spec as StageSpec.Count).targetCount).isEqualTo(12)
+        assertThat(alarms.armed?.atElapsed).isEqualTo(1_000_000L + 390_000L)
+        assertThat(repository.getSequence(SequenceId(1L))).isEqualTo(stored)
+        assertThat(repository.saved).isEmpty()
+
+        // The depth survives process death with the snapshot.
+        val restored = controller(repository)
+        restored.restoreIfNeeded()
+        assertThat(restored.session.value?.runtime?.plan).isEqualTo(plan)
+    }
+
+    @Test
+    fun start_withHarmonicProgression_ringsTheLadderAtEachStageOpening() = runTest {
+        val controller = controller(sequence(StageSpec.Timed(1.minutes), StageSpec.Timed(1.minutes), StageSpec.Timed(1.minutes)).copy(harmonicProgression = true))
+
+        controller.start(SequenceId(1L), SadhanaDepth.DEEP)
+        runCurrent()
+        repeat(3) { seq ->
+            clock.advanceByMillis(60_000L)
+            controller.onAlarm(token, seq)
+            runCurrent()
+        }
+
+        assertThat(bellPlayer.played.map { it.first.soundId })
+            .containsExactly("bowl_c3", "bowl_eb3", "bowl_g3", "gong_temple")
+            .inOrder()
     }
 
     @Test

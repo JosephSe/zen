@@ -5,6 +5,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.ui.editor.SequenceEditorRouteScreen
 import dev.zen.feature.sequences.ui.history.HistoryRouteScreen
@@ -38,12 +39,12 @@ fun NavController.navigateToSession() {
 /**
  * Registers the Sequences screens.
  *
- * @param onStartSession asks the host to start a sit (it owns the notification-permission prompt)
- *   and then to open [SessionRoute] via [navigateToSession].
+ * @param onStartSession asks the host to start a sit at a Sadhana Depth (it owns the
+ *   notification-permission prompt) and then to open [SessionRoute] via [navigateToSession].
  */
 fun NavGraphBuilder.sequencesGraph(
     navController: NavHostController,
-    onStartSession: (SequenceId) -> Unit,
+    onStartSession: (SequenceId, SadhanaDepth) -> Unit,
 ) {
     composable<SequencesListRoute> {
         SequencesListRouteScreen(
@@ -78,9 +79,9 @@ fun NavGraphBuilder.sequencesGraph(
         SessionSummaryRouteScreen(
             viewModel = hiltViewModel(),
             onDone = { navController.popBackStack() },
-            onRepeat = { id ->
+            onRepeat = { id, depth ->
                 navController.popBackStack()
-                onStartSession(id)
+                onStartSession(id, depth)
             },
         )
     }

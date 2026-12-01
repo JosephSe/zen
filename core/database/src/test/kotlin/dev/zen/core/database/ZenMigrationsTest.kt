@@ -110,6 +110,57 @@ class ZenMigrationsTest {
         }
     }
 
+    @Test
+    fun migrate3To4_addsDepthOverridesAndHarmonicSwitch_keepingStagesAndWaves() {
+        helper.createDatabase(DB_NAME, 3).use { db ->
+            insertSequenceWithCountStage(db)
+            db.execSQL("UPDATE stages SET wave_enabled = 1, wave_inhale_ms = 6000 WHERE id = 11")
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 4, true, ZenMigrations.MIGRATION_3_4).use { db ->
+            assertDepthDefaults(db)
+            db.query("SELECT wave_enabled, wave_inhale_ms FROM stages WHERE id = 11").use { c ->
+                c.moveToFirst()
+                assertThat(c.getInt(0)).isEqualTo(1)
+                assertThat(c.getLong(1)).isEqualTo(6_000L)
+            }
+            db.execSQL("UPDATE stages SET short_count = 14, deep_count = 72 WHERE id = 11")
+            db.execSQL("UPDATE sequences SET harmonic_progression = 1 WHERE id = 7")
+            db.query("SELECT s.short_count, s.deep_count, q.harmonic_progression FROM stages s JOIN sequences q ON q.id = s.sequence_id WHERE s.id = 11").use { c ->
+                c.moveToFirst()
+                assertThat(c.getInt(0)).isEqualTo(14)
+                assertThat(c.getInt(1)).isEqualTo(72)
+                assertThat(c.getInt(2)).isEqualTo(1)
+            }
+        }
+    }
+
+    @Test
+    fun migrate1To4_chainsAllMigrations() {
+        helper.createDatabase(DB_NAME, 1).use { db ->
+            insertSequenceWithCountStage(db)
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 4, true, *ZenMigrations.ALL).use { db ->
+            assertWaveDefaults(db)
+            assertDepthDefaults(db)
+            db.query("SELECT name FROM liminal_profiles").use { c ->
+                assertThat(c.count).isEqualTo(1)
+            }
+        }
+    }
+
+    private fun assertDepthDefaults(db: SupportSQLiteDatabase) {
+        db.query("SELECT s.name, s.target_count, s.short_count, s.deep_count, q.harmonic_progression FROM stages s JOIN sequences q ON q.id = s.sequence_id WHERE s.id = 11").use { c ->
+            assertThat(c.moveToFirst()).isTrue()
+            assertThat(c.getString(0)).isEqualTo("Kriya Pranayama")
+            assertThat(c.getInt(1)).isEqualTo(24)
+            assertThat(c.isNull(2)).isTrue()
+            assertThat(c.isNull(3)).isTrue()
+            assertThat(c.getInt(4)).isEqualTo(0)
+        }
+    }
+
     private fun insertSequenceWithCountStage(db: SupportSQLiteDatabase) {
         db.execSQL(
             "INSERT INTO sequences (id, name, prep_seconds, start_bell_sound, start_bell_strikes, " +

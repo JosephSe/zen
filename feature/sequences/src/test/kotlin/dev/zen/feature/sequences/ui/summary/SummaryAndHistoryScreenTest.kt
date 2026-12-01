@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.designsystem.theme.ZenTheme
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.testing.SessionFixtures.record
@@ -26,15 +27,15 @@ class SummaryAndHistoryScreenTest {
 
     @Test
     fun summary_showsOutcomeTimeBreathsAndRepeat() {
-        val repeated = mutableListOf<SequenceId>()
+        val repeated = mutableListOf<Pair<SequenceId, SadhanaDepth>>()
         var done = 0
         val completed = record(1L, meditatedMs = 1_234_000L).copy(totalBreathsCounted = 24, stagesPlanned = 3, stagesCompleted = 3)
         composeTestRule.setContent {
             ZenTheme {
                 SessionSummaryScreen(
-                    state = SessionSummaryUiState(loading = false, record = completed),
+                    state = SessionSummaryUiState(loading = false, record = completed, depth = SadhanaDepth.SHORT),
                     onDone = { done++ },
-                    onRepeat = { repeated += it },
+                    onRepeat = { id, depth -> repeated += id to depth },
                 )
             }
         }
@@ -46,7 +47,7 @@ class SummaryAndHistoryScreenTest {
 
         composeTestRule.onNodeWithTag("summary_repeat").performClick()
         composeTestRule.onNodeWithTag("summary_done").performClick()
-        assertThat(repeated).containsExactly(SequenceId(7L))
+        assertThat(repeated).containsExactly(SequenceId(7L) to SadhanaDepth.SHORT)
         assertThat(done).isEqualTo(1)
     }
 
@@ -58,7 +59,7 @@ class SummaryAndHistoryScreenTest {
                 SessionSummaryScreen(
                     state = SessionSummaryUiState(loading = false, record = ended),
                     onDone = {},
-                    onRepeat = {},
+                    onRepeat = { _, _ -> },
                 )
             }
         }

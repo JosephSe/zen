@@ -80,6 +80,28 @@ class SequenceRepositoryImplTest {
     }
 
     @Test
+    fun save_roundTripsDepthCountsAndHarmonicProgression_clampingOverridesToTheirSide() = runTest {
+        val sequence =
+            SequenceTemplates.classicSit().copy(
+                harmonicProgression = true,
+                stages =
+                listOf(
+                    Stage(StageId.NEW, "Kriya", StageSpec.Count(24, shortCount = 14, deepCount = 72), Bell("bowl_soft")),
+                    Stage(StageId.NEW, "Auto", StageSpec.Count(36), Bell("bowl_soft")),
+                    Stage(StageId.NEW, "Odd", StageSpec.Count(24, shortCount = 30, deepCount = 10), Bell("bowl_soft")),
+                ),
+            )
+
+        val saved = repository.save(sequence)
+        val loaded = repository.getSequence(saved.id)
+
+        assertThat(loaded).isEqualTo(saved)
+        assertThat(loaded?.harmonicProgression).isTrue()
+        val counts = loaded?.stages.orEmpty().map { it.spec as StageSpec.Count }
+        assertThat(counts.map { it.shortCount to it.deepCount }).containsExactly(14 to 72, null to null, 24 to 24).inOrder()
+    }
+
+    @Test
     fun save_update_keepsStageIdsStableAcrossReorderAndEdits() = runTest {
         val first = repository.save(SequenceTemplates.classicSit())
         val originalIds = first.stages.map { it.id }

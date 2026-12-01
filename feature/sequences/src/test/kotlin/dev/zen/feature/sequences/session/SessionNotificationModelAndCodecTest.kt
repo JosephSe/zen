@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.RuntimeCursor
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionPlan
 import dev.zen.feature.sequences.domain.SessionTimeline
@@ -124,7 +125,7 @@ class SessionNotificationModelAndCodecTest {
     }
 
     @Test
-    fun codec_decodesSnapshotsWrittenBeforeThePranicWave() {
+    fun codec_decodesSnapshotsWrittenBeforeThePranicWaveAndTheDepthDial() {
         val rt = SessionTimeline.advanceDueTransitions(SessionTimeline.start(plan, t0, wall).runtime, t0 + 310_000).runtime
         val legacy =
             SessionRuntimeCodec
@@ -132,8 +133,31 @@ class SessionNotificationModelAndCodecTest {
                 .replace(""","wave":null""", "")
                 .replace(""","autoCountFromWave":false""", "")
                 .replace(""","waveCyclesCounted":0""", "")
+                .replace(""","shortCount":null""", "")
+                .replace(""","deepCount":null""", "")
+                .replace(""","depth":"DAILY"""", "")
         assertThat(legacy).doesNotContain("wave")
+        assertThat(legacy).doesNotContain("Count\":null")
+        assertThat(legacy).doesNotContain("depth")
         assertThat(SessionRuntimeCodec.decode(legacy)).isEqualTo(rt)
+    }
+
+    @Test
+    fun codec_roundTripsTheDepthAndCountOverrides() {
+        val deepPlan =
+            plan.copy(
+                stages = listOf(Stage(StageId(2L), "Kriya", StageSpec.Count(48, 12, 4_000L, shortCount = 14, deepCount = 48), Bell("bowl_eb3"))),
+                startBell = Bell("bowl_c3", strikes = 2),
+                depth = SadhanaDepth.DEEP,
+            )
+        val rt = SessionTimeline.start(deepPlan, t0, wall).runtime
+
+        val decoded = SessionRuntimeCodec.decode(SessionRuntimeCodec.encode(rt))
+        assertThat(decoded).isEqualTo(rt)
+        assertThat(decoded?.plan?.depth).isEqualTo(SadhanaDepth.DEEP)
+        // An unknown depth from a future build degrades to Daily instead of dropping the sit.
+        val future = SessionRuntimeCodec.encode(rt).replace(""""depth":"DEEP"""", """"depth":"ULTRA"""")
+        assertThat(SessionRuntimeCodec.decode(future)?.plan?.depth).isEqualTo(SadhanaDepth.DAILY)
     }
 
     @Test

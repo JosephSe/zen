@@ -30,6 +30,7 @@ import dev.zen.core.common.DurationFormatter
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionRecord
@@ -39,7 +40,7 @@ import kotlin.time.Duration.Companion.milliseconds
 fun SessionSummaryRouteScreen(
     viewModel: SessionSummaryViewModel,
     onDone: () -> Unit,
-    onRepeat: (SequenceId) -> Unit,
+    onRepeat: (SequenceId, SadhanaDepth) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val done = {
@@ -50,9 +51,9 @@ fun SessionSummaryRouteScreen(
     SessionSummaryScreen(
         state = state,
         onDone = done,
-        onRepeat = { id ->
+        onRepeat = { id, depth ->
             viewModel.dismiss()
-            onRepeat(id)
+            onRepeat(id, depth)
         },
     )
 }
@@ -61,7 +62,7 @@ fun SessionSummaryRouteScreen(
 fun SessionSummaryScreen(
     state: SessionSummaryUiState,
     onDone: () -> Unit,
-    onRepeat: (SequenceId) -> Unit,
+    onRepeat: (SequenceId, SadhanaDepth) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -118,7 +119,7 @@ fun SessionSummaryScreen(
                 val repeatId = record?.sequenceId
                 if (repeatId != null) {
                     OutlinedButton(
-                        onClick = { onRepeat(repeatId) },
+                        onClick = { onRepeat(repeatId, state.depth) },
                         modifier = Modifier.zenMinTouchTarget().testTag("summary_repeat"),
                     ) { Text(stringResource(R.string.summary_repeat)) }
                 }

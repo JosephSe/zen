@@ -3,6 +3,7 @@ package dev.zen.feature.sequences.ui.editor
 import dev.zen.core.common.AudioOutput
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.MeditationSequence
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.SequenceSummary
@@ -27,12 +28,14 @@ data class SequenceEditorUiState(
     val prepDuration: Duration = Duration.ZERO,
     val startBell: Bell? = null,
     val finalBell: Bell = Bell(soundId = "gong_temple", strikes = 3),
+    /** Stage openings step up the pitched bowl ladder (plan 0003 §2.2). */
+    val harmonicProgression: Boolean = false,
     /** Sound used for new stages and for turning the start bell on. */
     val defaultStageBell: Bell = Bell(soundId = "bowl_soft"),
     /** Incremented on every user edit; autosave persists when it is ahead of the saved revision. */
     val revision: Long = 0L,
     /** Set after Start persisted the sequence; the screen navigates and calls `onStartHandled()`. */
-    val pendingStart: SequenceId? = null,
+    val pendingStart: PendingStart? = null,
     /** Transient audio status; never part of the saved buffer. */
     val isBellPreviewPlaying: Boolean = false,
     /** The selected system stream is at volume 0 (muted-stream warning). */
@@ -59,8 +62,15 @@ data class SequenceEditorUiState(
         sortOrder = meta.sortOrder,
         createdAt = meta.createdAt,
         updatedAt = meta.createdAt,
+        harmonicProgression = harmonicProgression,
     )
 }
+
+/** A Start the editor persisted and now hands to the host, at the depth chosen on the Start sheet. */
+data class PendingStart(
+    val sequenceId: SequenceId,
+    val depth: SadhanaDepth,
+)
 
 /** Fields the repository owns; carried through saves but never edited in the UI. */
 internal data class PersistedMeta(

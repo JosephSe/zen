@@ -52,6 +52,8 @@ import dev.zen.feature.sequences.R
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.PranicWaveRules
+import dev.zen.feature.sequences.domain.SadhanaDepth
+import dev.zen.feature.sequences.domain.SadhanaScaler
 import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
@@ -215,6 +217,83 @@ private fun CountSpecEditor(
             stringResource(R.string.spec_count_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (SadhanaScaler.isScalableCount(spec.targetCount)) DepthCountsEditor(spec = spec, onSpecChange = onSpecChange)
+    }
+}
+
+/** Per-stage Short / Deep bead targets for the Sadhana Depth Dial (plan 0003 §2.1); `null` = auto. */
+@Composable
+private fun DepthCountsEditor(
+    spec: StageSpec.Count,
+    onSpecChange: (StageSpec) -> Unit,
+) {
+    Column(modifier = Modifier.testTag("depth_counts_editor"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel(stringResource(R.string.spec_depth_title))
+        Text(
+            stringResource(R.string.spec_depth_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val shortValue = SadhanaScaler.targetFor(spec, SadhanaDepth.SHORT)
+        DepthCountRow(
+            label = stringResource(R.string.spec_depth_short),
+            value = shortValue,
+            isAuto = spec.shortCount == null,
+            autoLabel = stringResource(R.string.spec_depth_auto_short),
+            canDecrement = shortValue > SequenceRules.COUNT_MIN,
+            canIncrement = shortValue < spec.targetCount,
+            onValue = { onSpecChange(spec.copy(shortCount = it.coerceIn(SequenceRules.COUNT_MIN, spec.targetCount))) },
+            onAuto = { onSpecChange(spec.copy(shortCount = null)) },
+            tag = "depth_short",
+        )
+        val deepValue = SadhanaScaler.targetFor(spec, SadhanaDepth.DEEP)
+        DepthCountRow(
+            label = stringResource(R.string.spec_depth_deep),
+            value = deepValue,
+            isAuto = spec.deepCount == null,
+            autoLabel = stringResource(R.string.spec_depth_auto_deep),
+            canDecrement = deepValue > spec.targetCount,
+            canIncrement = deepValue < SequenceRules.COUNT_MAX,
+            onValue = { onSpecChange(spec.copy(deepCount = it.coerceIn(spec.targetCount, SequenceRules.COUNT_MAX))) },
+            onAuto = { onSpecChange(spec.copy(deepCount = null)) },
+            tag = "depth_deep",
+        )
+    }
+}
+
+@Composable
+private fun DepthCountRow(
+    label: String,
+    value: Int,
+    isAuto: Boolean,
+    autoLabel: String,
+    canDecrement: Boolean,
+    canIncrement: Boolean,
+    onValue: (Int) -> Unit,
+    onAuto: () -> Unit,
+    tag: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Stepper(
+            value = value.toString(),
+            label = label,
+            canDecrement = canDecrement,
+            canIncrement = canIncrement,
+            onDecrement = { onValue(value - 1) },
+            onIncrement = { onValue(value + 1) },
+        )
+        FilterChip(
+            selected = isAuto,
+            onClick = onAuto,
+            label = { Text(stringResource(R.string.spec_depth_auto)) },
+            modifier = Modifier.zenMinTouchTarget().semantics { contentDescription = autoLabel }.testTag("${tag}_auto"),
         )
     }
 }
@@ -620,7 +699,13 @@ private fun Stepper(
 
 private fun StageSpec.Count.withTarget(target: Int): StageSpec.Count {
     val clamped = target.coerceIn(SequenceRules.COUNT_MIN, SequenceRules.COUNT_MAX)
-    return copy(targetCount = clamped, milestoneEvery = milestoneEvery.coerceAtMost(clamped))
+    return copy(
+        targetCount = clamped,
+        milestoneEvery = milestoneEvery.coerceAtMost(clamped),
+        // Custom depth targets stay on their side of the saved target.
+        shortCount = shortCount?.coerceAtMost(clamped),
+        deepCount = deepCount?.coerceAtLeast(clamped),
+    )
 }
 
 private const val REFRACTORY_STEP_MS = 500L

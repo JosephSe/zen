@@ -20,6 +20,11 @@ object BellCatalog {
     const val CHIME_WOOD = "chime_wood"
     const val BELL_TINGSHA = "bell_tingsha"
 
+    const val BOWL_C3 = "bowl_c3"
+    const val BOWL_EB3 = "bowl_eb3"
+    const val BOWL_G3 = "bowl_g3"
+    const val BOWL_BB3 = "bowl_bb3"
+
     const val TOTEM_THETA_SHIMMER = "totem_theta_shimmer"
     const val TOTEM_CRYSTAL_DROP = "totem_crystal_drop"
     const val TOTEM_DISTANT_BOWL = "totem_distant_bowl"
@@ -31,7 +36,17 @@ object BellCatalog {
             BellSound(GONG_TEMPLE, "Temple gong", R.raw.gong_temple),
             BellSound(CHIME_WOOD, "Wood chime", R.raw.chime_wood),
             BellSound(BELL_TINGSHA, "Tingsha", R.raw.bell_tingsha),
+            BellSound(BOWL_C3, "Ladder bowl C", R.raw.bowl_c3),
+            BellSound(BOWL_EB3, "Ladder bowl E\u266D", R.raw.bowl_eb3),
+            BellSound(BOWL_G3, "Ladder bowl G", R.raw.bowl_g3),
+            BellSound(BOWL_BB3, "Ladder bowl B\u266D", R.raw.bowl_bb3),
         )
+
+    /**
+     * Ascending harmonic stage ladder (plan 0003 §2.2), lowest first: one bowl voice tuned to
+     * C3 · E♭3 · G3 · B♭3, so each stage opening is recognizable by pitch alone. Also in [sounds].
+     */
+    val harmonicLadder: List<String> = listOf(BOWL_C3, BOWL_EB3, BOWL_G3, BOWL_BB3)
 
     /**
      * Liminal Ghost Chime totems (plan 0002 §3.1): strike-free, self-fading, 4–5.5 s. Kept apart

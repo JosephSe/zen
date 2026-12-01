@@ -61,9 +61,12 @@ import dev.zen.core.designsystem.component.StageStrip
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.ui.list.toCard
+import dev.zen.feature.sequences.ui.start.StartDepthSheet
+import dev.zen.feature.sequences.ui.start.depthPreviews
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.time.Instant
@@ -72,13 +75,13 @@ import java.time.Instant
 fun SequenceEditorRouteScreen(
     viewModel: SequenceEditorViewModel,
     onBack: () -> Unit,
-    onStart: (SequenceId) -> Unit,
+    onStart: (SequenceId, SadhanaDepth) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(uiState.pendingStart) {
-        val id = uiState.pendingStart ?: return@LaunchedEffect
+        val pending = uiState.pendingStart ?: return@LaunchedEffect
         viewModel.onStartHandled()
-        onStart(id)
+        onStart(pending.sequenceId, pending.depth)
     }
     SequenceEditorScreen(uiState = uiState, actions = viewModel, onBack = onBack)
 }
@@ -102,6 +105,7 @@ fun SequenceEditorScreen(
 ) {
     var specSheetKey by rememberSaveable { mutableStateOf<String?>(null) }
     var bellTarget by remember { mutableStateOf<BellTarget?>(null) }
+    var startSheetOpen by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -117,7 +121,7 @@ fun SequenceEditorScreen(
                 },
                 actions = {
                     FilledTonalButton(
-                        onClick = actions::start,
+                        onClick = { startSheetOpen = true },
                         enabled = uiState.isEditable,
                         modifier = Modifier.padding(end = 8.dp).zenMinTouchTarget().testTag("editor_start"),
                     ) {
@@ -207,6 +211,19 @@ fun SequenceEditorScreen(
                 )
             }
         }
+    }
+
+    if (startSheetOpen && uiState.isEditable) {
+        val previews = remember(uiState.stages, uiState.harmonicProgression) { uiState.toSequence(PersistedMeta()).depthPreviews() }
+        StartDepthSheet(
+            sequenceName = uiState.name,
+            previews = previews,
+            onStart = { depth ->
+                startSheetOpen = false
+                actions.start(depth)
+            },
+            onDismiss = { startSheetOpen = false },
+        )
     }
 }
 
@@ -481,6 +498,13 @@ private fun SequenceSettingsSection(
                 uiState.startBell?.let { bell ->
                     AssistChip(onClick = { onOpenBell(BellTarget.Start) }, label = { Text(bellChipLabel(bell)) })
                 }
+                SwitchRow(
+                    title = stringResource(R.string.editor_harmonic_title),
+                    subtitle = stringResource(R.string.editor_harmonic_hint),
+                    checked = uiState.harmonicProgression,
+                    onCheckedChange = actions::setHarmonicProgression,
+                    modifier = Modifier.testTag("editor_harmonic_switch"),
+                )
                 SectionLabel(stringResource(R.string.editor_final_bell))
                 AssistChip(
                     onClick = { onOpenBell(BellTarget.Final) },

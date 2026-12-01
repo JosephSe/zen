@@ -10,6 +10,7 @@ third-party material are used. They are dedicated to the public domain under
 ```sh
 python3 -m venv .venv && .venv/bin/pip install numpy
 .venv/bin/python tools/bellsynth/bellsynth.py
+.venv/bin/python tools/bellsynth/bellsynth.py --only bowl_c3 bowl_g3   # just these IDs
 ```
 
 The script is deterministic (fixed RNG seeds, bit-exact encoder flags): re-running it reproduces
@@ -35,6 +36,7 @@ with an exponential decay reaching −60 dB at `T60`. Band-limited noise adds th
 | `gong_temple` | 98 Hz | 16 s | 9 inharmonic modes 1–6.9×, T60 15→4 s, 1–1.4 % falling pitch glide on the low modes, upper modes "bloom" in over 0.35–1.3 s, 55 Hz mallet thump | Temple gong |
 | `chime_wood` | 523.25 Hz (C5) | 4 s | free-bar ratios 1, 2.756, 5.404, 8.933; T60 2.2/0.9/0.4/0.2 | Hollow wooden chime with a woody knock |
 | `bell_tingsha` | 2.35 kHz | 10 s | 1·1.0·9·7.5, 1.53·0.3·6·5, 2.38·0.22·4.5·9, 4.1·0.08·2.5·11 | Tibetan tingsha pair, fast beating |
+| `bowl_c3` · `bowl_eb3` · `bowl_g3` · `bowl_bb3` | 130.8 · 155.6 · 196.0 · 233.1 Hz | 14 s | `bowl_soft` ratios, amps 1.0/0.38/0.14/0.05/0.02, T60 13/9.5/5.5/3.2/1.8, beat 0.5/1.0/1.6/2.2/2.8 | Harmonic stage ladder (plan 0003 §2.2): one warm bowl voice on a C minor pentatonic, lowest first |
 
 ### Liminal totems (plan 0002 §3.1)
 

@@ -27,6 +27,7 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.liminal.navigation.liminalGraph
 import dev.zen.feature.liminal.navigation.navigateToNight
 import dev.zen.feature.liminal.session.EXTRA_OPEN_NIGHT
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.navigation.navigateToSession
 import dev.zen.feature.sequences.navigation.sequencesGraph
@@ -59,11 +60,11 @@ class MainActivity : ComponentActivity() {
     private val mainViewModel: MainViewModel by viewModels()
 
     /** Sequence waiting on the notification-permission answer; the sit starts either way. */
-    private var pendingStart: SequenceId? = null
+    private var pendingStart: Pair<SequenceId, SadhanaDepth>? = null
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
-            pendingStart?.let(::startSession)
+            pendingStart?.let { (id, depth) -> startSession(id, depth) }
             pendingStart = null
         }
 
@@ -119,19 +120,19 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Asks for POST_NOTIFICATIONS once (the session's pause/end controls live there), then starts. */
-    private fun requestSessionStart(id: SequenceId) {
+    private fun requestSessionStart(id: SequenceId, depth: SadhanaDepth) {
         val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (granted) {
-            startSession(id)
+            startSession(id, depth)
         } else {
-            pendingStart = id
+            pendingStart = id to depth
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
-    private fun startSession(id: SequenceId) {
+    private fun startSession(id: SequenceId, depth: SadhanaDepth) {
         lifecycleScope.launch {
-            when (sessionController.start(id)) {
+            when (sessionController.start(id, depth)) {
                 StartResult.STARTED -> openSessionRequests.trySend(Unit)
 
                 StartResult.BUSY -> {

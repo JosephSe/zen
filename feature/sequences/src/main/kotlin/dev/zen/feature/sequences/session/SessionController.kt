@@ -1,5 +1,6 @@
 package dev.zen.feature.sequences.session
 
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionRuntime
 import dev.zen.feature.sequences.domain.TapFeedback
@@ -28,7 +29,8 @@ interface SessionController {
     /** `null` when idle; a finished session stays until [dismissFinished] or the next [start]. */
     val session: StateFlow<ActiveSession?>
 
-    suspend fun start(sequenceId: SequenceId): StartResult
+    /** Starts a sit of [sequenceId] scaled to [depth] (plan 0003 §2.1); the stored sequence is never changed. */
+    suspend fun start(sequenceId: SequenceId, depth: SadhanaDepth = SadhanaDepth.DAILY): StartResult
 
     suspend fun pause()
 

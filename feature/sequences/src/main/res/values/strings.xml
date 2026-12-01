@@ -90,6 +90,29 @@
     <string name="wave_modality_both">Both</string>
     <string name="spec_wave_auto_count">Count beads from the wave</string>
     <string name="spec_wave_auto_count_hint">One bead at the end of each wave breath, so your hands can rest in mudra. Taps still count.</string>
+    <string name="spec_depth_title">Sadhana depth</string>
+    <string name="spec_depth_hint">Breaths played when you start this sequence at Short or Deep</string>
+    <string name="spec_depth_short">Short</string>
+    <string name="spec_depth_deep">Deep</string>
+    <string name="spec_depth_auto">Auto</string>
+    <string name="spec_depth_auto_short">Auto (half, at least 12)</string>
+    <string name="spec_depth_auto_deep">Auto (double)</string>
+
+    <!-- Start sheet: Sadhana Depth Dial (plan 0003 §2.1) -->
+    <string name="start_sheet_title">Start %1$s</string>
+    <string name="depth_short">Short</string>
+    <string name="depth_daily">Daily</string>
+    <string name="depth_deep">Deep</string>
+    <string name="depth_short_hint">Stages of 3 min or more × 0.65 · breath counts of 12 or more shortened</string>
+    <string name="depth_daily_hint">Exactly as saved</string>
+    <string name="depth_deep_hint">Stages of 3 min or more × 1.5 · breath counts of 12 or more deepened</string>
+    <string name="depth_no_changes">Every stage is under 3 min or 12 breaths, so this depth plays as saved</string>
+    <string name="depth_change_value">%1$s → %2$s</string>
+    <string name="cd_choose_depth">Choose depth and start %1$s</string>
+
+    <!-- Harmonic stage ladder (plan 0003 §2.2) -->
+    <string name="editor_harmonic_title">Ascending stage bowls</string>
+    <string name="editor_harmonic_hint">Each stage opens one bowl higher: C · E♭ · G · B♭. Replaces the sound of the start and stage bells; strikes and vibration stay.</string>
     <string name="cd_decrease">Decrease %1$s</string>
     <string name="cd_increase">Increase %1$s</string>
     <string name="sheet_done">Done</string>

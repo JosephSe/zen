@@ -3,6 +3,7 @@ package dev.zen.feature.sequences.ui.list
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.sequences.data.SequenceTemplates
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.testing.FakeSequenceRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -29,6 +30,10 @@ class SequencesListViewModelTest {
         assertThat(card.summary.label()).isEqualTo("~46 min + Open")
         assertThat(card.segments).hasSize(6)
         assertThat(card.segments.all { it.weight >= 30f }).isTrue()
+        // Start sheet previews: 2 + 1.5 + 6.5 + 6 + 3.5 + 10 min at Short, the saved sit at Daily.
+        assertThat(card.depthPreviews.map { it.depth }).containsExactly(SadhanaDepth.SHORT, SadhanaDepth.DAILY, SadhanaDepth.DEEP).inOrder()
+        assertThat(card.depthPreviews.map { it.summary.label() }).containsExactly("~30 min + Open", "~46 min + Open", "~1 h 13 min + Open").inOrder()
+        assertThat(card.depthPreviews[1].changes).isEmpty()
     }
 
     @Test

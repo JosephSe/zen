@@ -12,6 +12,7 @@ import dev.zen.feature.sequences.data.SequenceRepository
 import dev.zen.feature.sequences.data.toCue
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
+import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.Stage
@@ -183,6 +184,8 @@ constructor(
 
     override fun setFinalBell(bell: Bell) = edit { it.copy(finalBell = bell) }
 
+    override fun setHarmonicProgression(enabled: Boolean) = edit { it.copy(harmonicProgression = enabled) }
+
     override fun previewBell(bell: Bell) {
         viewModelScope.launch {
             val playback = settingsRepository.settings.first().toBellPlayback()
@@ -201,10 +204,10 @@ constructor(
     }
 
     /** Persists immediately (even an untouched draft) and then requests navigation to the session. */
-    override fun start() {
+    override fun start(depth: SadhanaDepth) {
         viewModelScope.launch {
             val id = persist(force = true) ?: return@launch
-            _uiState.update { it.copy(pendingStart = id) }
+            _uiState.update { it.copy(pendingStart = PendingStart(id, depth)) }
         }
     }
 
@@ -264,6 +267,7 @@ constructor(
                 prepDuration = sequence.prepDuration,
                 startBell = sequence.startBell,
                 finalBell = sequence.finalBell,
+                harmonicProgression = sequence.harmonicProgression,
                 defaultStageBell = defaultStageBell,
             )
     }

@@ -56,7 +56,20 @@ object ZenMigrations {
             }
         }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+    /**
+     * v4 adds the Sadhana Depth bead overrides to `stages` (`NULL` = default) and the harmonic
+     * stage ladder switch to `sequences` (plan 0003 §2); existing sequences keep their bells.
+     */
+    val MIGRATION_3_4: Migration =
+        object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `stages` ADD COLUMN `short_count` INTEGER")
+                db.execSQL("ALTER TABLE `stages` ADD COLUMN `deep_count` INTEGER")
+                db.execSQL("ALTER TABLE `sequences` ADD COLUMN `harmonic_progression` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
     const val DEFAULT_PROFILE_NAME = "Next to Pillow (Quiet)"
     const val DEFAULT_TOTEM_SOUND_ID = "totem_theta_shimmer"
