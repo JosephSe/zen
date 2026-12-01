@@ -233,6 +233,7 @@
 
 ### 25. `StartDepthSheet` has no vertical scroll, pushing `Start` off-screen
 - **Impact / Area:** High — Usability / Flow Blocker (`:feature:sequences`)
+- **Status:** ✅ Done in `78e5552`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/start/StartDepthSheet.kt:80-135`
 - **Problem:** `StartDepthSheet` lays out options in a non-scrolling `Column`. On compact screens, multi-stage Sadhana plans, or 200% font scale, the **Start** button is pushed below the viewport and becomes unreachable.
