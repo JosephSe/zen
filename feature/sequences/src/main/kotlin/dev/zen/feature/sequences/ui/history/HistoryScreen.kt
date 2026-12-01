@@ -71,8 +71,8 @@ fun HistoryScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onDelete: (Long) -> Unit = {},
-    onUndoDelete: () -> Unit = {},
-    onCommitDelete: () -> Unit = {},
+    onUndoDelete: (Long) -> Unit = {},
+    onCommitDelete: (Long) -> Unit = {},
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val formatter = remember(zone) { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(zone) }
@@ -133,7 +133,11 @@ fun HistoryScreen(
                 }
             }
             items(items = state.records, key = { it.id }) { record ->
-                DeletableRow(onDelete = { onDelete(record.id) }, modifier = Modifier.animateItem()) {
+                DeletableRow(
+                    onDelete = { onDelete(record.id) },
+                    modifier = Modifier.animateItem(),
+                    contentModifier = Modifier.testTag("history_row_${record.id}"),
+                ) {
                     HistoryRow(record = record, startedText = formatter.format(Instant.ofEpochMilli(record.startedWall)))
                 }
             }
@@ -144,7 +148,7 @@ fun HistoryScreen(
 @Composable
 private fun HistoryRow(record: SessionRecord, startedText: String) {
     Card(
-        modifier = Modifier.fillMaxWidth().testTag("history_row_${record.id}"),
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Row(

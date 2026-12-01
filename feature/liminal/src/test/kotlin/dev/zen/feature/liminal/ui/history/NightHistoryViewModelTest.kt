@@ -50,7 +50,7 @@ class NightHistoryViewModelTest {
         val vm = started()
         vm.delete(3L)
 
-        vm.undoDelete()
+        vm.undoDelete(3L)
         runCurrent()
 
         assertThat(vm.uiState.value.nights.map { it.id }).containsExactly(3L, 2L).inOrder()
@@ -67,6 +67,24 @@ class NightHistoryViewModelTest {
 
         assertThat(repo.deletedNights).containsExactly(3L)
         assertThat(vm.uiState.value.nights.map { it.id }).containsExactly(2L)
+    }
+
+    @Test
+    fun aSecondDelete_commitsTheFirst_whoseSnackbarCanNoLongerTouchTheSecond() = runTest {
+        val vm = started()
+        vm.delete(3L)
+        vm.delete(2L)
+        runCurrent()
+        assertThat(repo.deletedNights).containsExactly(3L)
+
+        // Late results from the first night's snackbar.
+        vm.undoDelete(3L)
+        vm.commitDelete(3L)
+        runCurrent()
+
+        assertThat(repo.deletedNights).containsExactly(3L)
+        assertThat(vm.uiState.value.pendingDelete?.id).isEqualTo(2L)
+        assertThat(vm.uiState.value.nights).isEmpty()
     }
 
     @Test

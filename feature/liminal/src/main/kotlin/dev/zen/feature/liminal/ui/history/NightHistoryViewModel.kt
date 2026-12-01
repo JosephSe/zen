@@ -51,8 +51,11 @@ constructor(
 
     fun delete(id: Long) = deletion.request(id)
 
-    fun undoDelete() = deletion.undo()
+    fun undoDelete(id: Long) = deletion.undo(id)
 
-    /** The Undo snackbar went away without Undo. */
+    /** The Undo snackbar for night [id] went away without Undo. */
+    fun commitDelete(id: Long) = deletion.commitPending(id)
+
+    /** The user is leaving the list, so a pending delete can no longer be undone. */
     fun commitDelete() = deletion.commitPending()
 }

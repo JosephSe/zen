@@ -56,7 +56,11 @@ fun NightHistoryRouteScreen(
     NightHistoryScreen(
         state = state,
         onBack = onBack,
-        onOpenNight = onOpenNight,
+        onOpenNight = { id ->
+            // The snackbar leaves with the list, so a delete still on offer is final now.
+            viewModel.commitDelete()
+            onOpenNight(id)
+        },
         onDelete = viewModel::delete,
         onUndoDelete = viewModel::undoDelete,
         onCommitDelete = viewModel::commitDelete,
@@ -71,8 +75,8 @@ fun NightHistoryScreen(
     onOpenNight: (Long) -> Unit,
     modifier: Modifier = Modifier,
     onDelete: (Long) -> Unit = {},
-    onUndoDelete: () -> Unit = {},
-    onCommitDelete: () -> Unit = {},
+    onUndoDelete: (Long) -> Unit = {},
+    onCommitDelete: (Long) -> Unit = {},
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val formatter = remember(zone) { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(zone) }

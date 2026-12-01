@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
  *
  * [request] hides a row at once but holds back the real delete, so [undo] brings it back untouched
  * (same id, same attached files). The delete runs on [scope] when [commitPending] is called (the
- * Undo snackbar went away, or the screen closed) or when another row is deleted. Committed ids stay
+ * Undo snackbar went away, or the screen was left) or when another row is deleted. Committed ids stay
  * in [hiddenIds], so a row never flashes back before the database re-emits without it; row ids are
  * never reused, so this is safe.
  */
@@ -36,11 +36,17 @@ class PendingDeletion(
         if (previous != null && previous != id) launchCommit(previous)
     }
 
-    fun undo() {
-        val id = pending.getAndUpdate { null } ?: return
-        hidden.update { it - id }
+    /** Brings [id] back, if it is still the row Undo is offered for; a stale snackbar does nothing. */
+    fun undo(id: Long) {
+        if (pending.compareAndSet(id, null)) hidden.update { it - id }
     }
 
+    /** Deletes [id] now, if its Undo is still on offer; a stale snackbar does nothing. */
+    fun commitPending(id: Long) {
+        if (pending.compareAndSet(id, null)) launchCommit(id)
+    }
+
+    /** Deletes whatever is pending, because the screen is going away. */
     fun commitPending() {
         pending.getAndUpdate { null }?.let(::launchCommit)
     }

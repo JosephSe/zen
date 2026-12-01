@@ -30,11 +30,14 @@ import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightTag
 import dev.zen.feature.liminal.domain.SweetSpots
 import dev.zen.feature.liminal.domain.WristCueMode
+import dev.zen.feature.liminal.testing.FakeNightHistoryRepository
 import dev.zen.feature.liminal.testing.NightFixtures.bookmark
 import dev.zen.feature.liminal.testing.NightFixtures.chime
 import dev.zen.feature.liminal.testing.NightFixtures.record
+import dev.zen.feature.liminal.ui.history.NightHistoryRouteScreen
 import dev.zen.feature.liminal.ui.history.NightHistoryScreen
 import dev.zen.feature.liminal.ui.history.NightHistoryUiState
+import dev.zen.feature.liminal.ui.history.NightHistoryViewModel
 import dev.zen.feature.liminal.ui.night.NightScreen
 import dev.zen.feature.liminal.ui.night.NightScreenModel
 import dev.zen.feature.liminal.ui.setup.NightChoices
@@ -44,6 +47,8 @@ import dev.zen.feature.liminal.ui.summary.MemoPlayback
 import dev.zen.feature.liminal.ui.summary.NightSummaryScreen
 import dev.zen.feature.liminal.ui.summary.NightSummaryUiState
 import dev.zen.feature.liminal.ui.summary.VoiceMemoItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -341,7 +346,7 @@ class NightScreensTest {
     @Test
     fun history_swipingANightLeftDeletesIt_andAPendingDeleteOffersUndo() {
         val deleted = mutableListOf<Long>()
-        var undone = 0
+        val undone = mutableListOf<Long>()
         composeTestRule.setContent {
             ZenTheme {
                 NightHistoryScreen(
@@ -349,7 +354,7 @@ class NightScreensTest {
                     onBack = {},
                     onOpenNight = {},
                     onDelete = { deleted += it },
-                    onUndoDelete = { undone++ },
+                    onUndoDelete = { undone += it },
                 )
             }
         }
@@ -359,6 +364,70 @@ class NightScreensTest {
         composeTestRule.waitForIdle()
 
         assertThat(deleted).containsExactly(5L)
-        assertThat(undone).isEqualTo(1)
+        assertThat(undone).containsExactly(6L)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun history_talkBackFindsDeleteOnTheFocusedNightRow() {
+        val deleted = mutableListOf<Long>()
+        composeTestRule.setContent {
+            ZenTheme {
+                NightHistoryScreen(
+                    state = NightHistoryUiState(loading = false, nights = listOf(record(id = 5L))),
+                    onBack = {},
+                    onOpenNight = {},
+                    onDelete = { deleted += it },
+                )
+            }
+        }
+
+        val row = composeTestRule.onNodeWithTag("night_history_row_5")
+        row.assertTextContains("Night complete", substring = true)
+        row.performCustomAccessibilityActionWithLabel("Delete")
+
+        assertThat(deleted).containsExactly(5L)
+    }
+
+    private fun historyRoute(repo: FakeNightHistoryRepository, opened: MutableList<Long>) {
+        val viewModel = NightHistoryViewModel(repo, CoroutineScope(Dispatchers.Unconfined))
+        composeTestRule.setContent {
+            ZenTheme {
+                NightHistoryRouteScreen(viewModel = viewModel, onBack = {}, onOpenNight = { opened += it })
+            }
+        }
+    }
+
+    @Test
+    fun history_swipeThenUndo_theNightComesBackAndStays() {
+        val repo = FakeNightHistoryRepository(listOf(record(id = 5L), record(id = 4L)))
+        historyRoute(repo, mutableListOf())
+
+        composeTestRule.onNodeWithTag("night_history_row_5").performTouchInput { swipeLeft() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("night_history_row_5").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Undo").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("night_history_row_5").assertIsDisplayed()
+        assertThat(repo.deletedNights).isEmpty()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun history_openingAnotherNight_commitsThePendingDeleteFirst() {
+        val repo = FakeNightHistoryRepository(listOf(record(id = 5L), record(id = 4L)))
+        val opened = mutableListOf<Long>()
+        historyRoute(repo, opened)
+        composeTestRule.onNodeWithTag("night_history_row_5").performCustomAccessibilityActionWithLabel("Delete")
+        composeTestRule.waitForIdle()
+        assertThat(repo.deletedNights).isEmpty()
+
+        composeTestRule.onNodeWithTag("night_history_row_4").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(opened).containsExactly(4L)
+        assertThat(repo.deletedNights).containsExactly(5L)
+        composeTestRule.onNodeWithText("Undo").assertDoesNotExist()
     }
 }

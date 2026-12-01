@@ -72,7 +72,7 @@ class HistoryViewModelTest {
         val vm = started(repo)
         vm.delete(3L)
 
-        vm.undoDelete()
+        vm.undoDelete(3L)
         runCurrent()
 
         assertThat(vm.uiState.value.records.map { it.id }).containsExactly(3L, 2L).inOrder()
@@ -86,12 +86,31 @@ class HistoryViewModelTest {
         val vm = started(repo)
         vm.delete(3L)
 
-        vm.commitDelete()
+        vm.commitDelete(3L)
         runCurrent()
 
         assertThat(repo.deleted).containsExactly(3L)
         assertThat(vm.uiState.value.records.map { it.id }).containsExactly(2L)
         assertThat(vm.uiState.value.pendingDelete).isNull()
+    }
+
+    @Test
+    fun aSecondDelete_commitsTheFirst_whoseSnackbarCanNoLongerTouchTheSecond() = runTest {
+        val repo = FakeSessionHistoryRepository(listOf(record(3L), record(2L), record(1L)))
+        val vm = started(repo)
+        vm.delete(3L)
+        vm.delete(2L)
+        runCurrent()
+        assertThat(repo.deleted).containsExactly(3L)
+
+        // Late results from the first sit's snackbar.
+        vm.undoDelete(3L)
+        vm.commitDelete(3L)
+        runCurrent()
+
+        assertThat(repo.deleted).containsExactly(3L)
+        assertThat(vm.uiState.value.pendingDelete?.id).isEqualTo(2L)
+        assertThat(vm.uiState.value.records.map { it.id }).containsExactly(1L)
     }
 
     @Test

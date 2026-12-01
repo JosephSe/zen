@@ -16,6 +16,8 @@
     <string name="duration_unit_sec_spoken">seconds</string>
     <!-- DeletableRow: long-press menu item, swipe and TalkBack action -->
     <string name="deletable_row_delete">Delete</string>
+    <!-- TalkBack label of the long press on a row that also opens: it shows the row's menu -->
+    <string name="deletable_row_options">Row options</string>
     <!-- Snackbar after deleting a history record: %1$s is the record's name -->
     <string name="deleted_record">Deleted · %1$s</string>
     <string name="deleted_record_undo">Undo</string>

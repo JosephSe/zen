@@ -50,8 +50,8 @@ constructor(
 
     fun delete(id: Long) = deletion.request(id)
 
-    fun undoDelete() = deletion.undo()
+    fun undoDelete(id: Long) = deletion.undo(id)
 
-    /** The Undo snackbar went away without Undo. */
-    fun commitDelete() = deletion.commitPending()
+    /** The Undo snackbar for sit [id] went away without Undo. */
+    fun commitDelete(id: Long) = deletion.commitPending(id)
 }

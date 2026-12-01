@@ -18,8 +18,10 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxDefaults
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,7 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -42,8 +46,8 @@ import dev.zen.core.designsystem.R
 
 /**
  * A list row that can be deleted by swiping it left, from a long-press menu, or with a TalkBack
- * custom action. [onClick], when given, opens the row; [contentModifier] goes on the clickable row
- * itself (for a test tag). Pair it with [DeletedRecordSnackbar] so the
+ * custom action. [onClick], when given, opens the row; [contentModifier] goes on the row's own
+ * node, the one TalkBack focuses (for a test tag). Pair it with [DeletedRecordSnackbar] so the
  * delete can be undone.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -57,45 +61,63 @@ fun DeletableRow(
     content: @Composable () -> Unit,
 ) {
     val deleteLabel = stringResource(R.string.deletable_row_delete)
+    val optionsLabel = stringResource(R.string.deletable_row_options)
     val currentOnDelete by rememberUpdatedState(onDelete)
     var menuOpen by remember { mutableStateOf(false) }
-    val swipe = rememberSwipeToDismissBoxState()
+    val haptics = LocalHapticFeedback.current
+    val positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
+    // Deliberately not saveable: a lazy list saves state per item key, so a row that comes back
+    // after Undo would be restored as swiped away and delete itself again.
+    val swipe = remember(positionalThreshold) { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, positionalThreshold) }
     SwipeToDismissBox(
         state = swipe,
         enableDismissFromStartToEnd = false,
         onDismiss = { currentOnDelete() },
         backgroundContent = {
-            Box(
-                modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.errorContainer)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+            if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                Box(
+                    modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.errorContainer)
+                        .padding(horizontal = 20.dp)
+                        .testTag("deletable_row_background"),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                }
             }
         },
-        modifier =
-        modifier.semantics {
-            customActions =
-                listOf(
-                    CustomAccessibilityAction(deleteLabel) {
-                        currentOnDelete()
-                        true
-                    },
-                )
-        },
+        modifier = modifier,
     ) {
         val gestures =
             if (onClick != null) {
-                Modifier.combinedClickable(onClick = onClick, onLongClick = { menuOpen = true }, onLongClickLabel = deleteLabel)
+                Modifier.combinedClickable(onClick = onClick, onLongClick = { menuOpen = true }, onLongClickLabel = optionsLabel)
             } else {
                 // Not clickable for TalkBack, which deletes through the custom action instead.
-                Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { menuOpen = true }) }
+                Modifier
+                    .semantics(mergeDescendants = true) {}
+                    .pointerInput(haptics) {
+                        detectTapGestures(
+                            onLongPress = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menuOpen = true
+                            },
+                        )
+                    }
             }
-        Box(contentModifier.clip(shape).then(gestures)) {
+        val actions =
+            Modifier.semantics {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction(deleteLabel) {
+                            currentOnDelete()
+                            true
+                        },
+                    )
+            }
+        Box(contentModifier.clip(shape).then(gestures).then(actions)) {
             content()
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
@@ -113,16 +135,17 @@ fun DeletableRow(
 }
 
 /**
- * Shows "Deleted · [name]" with Undo while [key] is non-null. A new [key] replaces the snackbar.
- * [onUndo] runs on Undo; [onTimeout] when the snackbar is dismissed or times out.
+ * Shows "Deleted · [name]" with Undo while [key], the deleted record's id, is non-null. A new [key]
+ * replaces the snackbar. [onUndo] runs on Undo and [onTimeout] when the snackbar is dismissed or
+ * times out; both get the id this snackbar was shown for.
  */
 @Composable
 fun DeletedRecordSnackbar(
     key: Long?,
     name: String,
     hostState: SnackbarHostState,
-    onUndo: () -> Unit,
-    onTimeout: () -> Unit,
+    onUndo: (Long) -> Unit,
+    onTimeout: (Long) -> Unit,
 ) {
     val message = stringResource(R.string.deleted_record, name)
     val undo = stringResource(R.string.deleted_record_undo)
@@ -131,6 +154,6 @@ fun DeletedRecordSnackbar(
     LaunchedEffect(key) {
         if (key == null) return@LaunchedEffect
         val result = hostState.showSnackbar(message = message, actionLabel = undo, duration = SnackbarDuration.Long)
-        if (result == SnackbarResult.ActionPerformed) currentOnUndo() else currentOnTimeout()
+        if (result == SnackbarResult.ActionPerformed) currentOnUndo(key) else currentOnTimeout(key)
     }
 }

@@ -292,7 +292,8 @@ The same run found that the Pixel's vibrator HAL plays the 6 ms Count tick (plan
 Added at the user's request (design: `docs/superpowers/specs/2026-12-01-history-delete-design.md`).
 
 - **Deleting:** a sit in **History** or a night in **Night history** is deleted by swiping it left, from a long-press menu, or with a TalkBack *Delete* custom action (`DeletableRow` in `core/designsystem`).
-- **Undo:** the row disappears at once, and the totals and bookmark count drop with it. A snackbar offers *Undo*. The row is deleted for real only when the snackbar goes away, when another row is deleted, or when the screen closes. `PendingDeletion` (`core/common`) runs that delete on `@ApplicationScope`. So *Undo* restores the row exactly, with the same id and, for a night, the same voice memos.
+- **Undo:** the row disappears at once, and the totals and bookmark count drop with it. A snackbar offers *Undo*. The row is deleted for real only when the snackbar goes away, when another row is deleted, when another night is opened, or when the screen closes. `PendingDeletion` (`core/common`) runs that delete on `@ApplicationScope`. So *Undo* restores the row exactly, with the same id and, for a night, the same voice memos. `undo` and `commitPending` take the row's id, so a snackbar that has been replaced cannot act on the newer pending row.
+- **Swipe state:** `DeletableRow` deliberately does not save its `SwipeToDismissBoxState`. A lazy list saves item state by key, so a saved *swiped away* value would delete the row again as soon as *Undo* brought it back.
 - **Effects of deleting:** a deleted sit also leaves the Insights correlations, which read the same `session_log`. Deleting a night removes its events and memo files (`NightHistoryRepository.deleteNight`, which no screen called before).
 - **Not included:** bulk delete and "clear all".
 

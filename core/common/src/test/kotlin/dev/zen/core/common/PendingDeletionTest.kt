@@ -30,7 +30,7 @@ class PendingDeletionTest {
         val deletion = deletion()
         deletion.request(7L)
 
-        deletion.undo()
+        deletion.undo(7L)
         deletion.commitPending()
         runCurrent()
 
@@ -46,7 +46,7 @@ class PendingDeletionTest {
 
         deletion.commitPending()
         deletion.commitPending()
-        deletion.undo()
+        deletion.undo(7L)
         runCurrent()
 
         assertThat(committed).containsExactly(7L)
@@ -67,8 +67,36 @@ class PendingDeletionTest {
         assertThat(deletion.hiddenIds.value).containsExactly(7L, 9L)
         assertThat(deletion.pendingId.value).isEqualTo(9L)
 
-        deletion.undo()
+        deletion.undo(9L)
         assertThat(deletion.hiddenIds.value).containsExactly(7L)
+    }
+
+    @Test
+    fun undoAndCommit_forARowThatIsNoLongerPending_doNothing() = runTest {
+        val deletion = deletion()
+        deletion.request(7L)
+        deletion.request(9L)
+
+        // Late results from the first row's snackbar.
+        deletion.undo(7L)
+        deletion.commitPending(7L)
+        runCurrent()
+
+        assertThat(committed).containsExactly(7L)
+        assertThat(deletion.pendingId.value).isEqualTo(9L)
+        assertThat(deletion.hiddenIds.value).containsExactly(7L, 9L)
+    }
+
+    @Test
+    fun commitPending_forThePendingRow_commitsIt() = runTest {
+        val deletion = deletion()
+        deletion.request(7L)
+
+        deletion.commitPending(7L)
+        runCurrent()
+
+        assertThat(committed).containsExactly(7L)
+        assertThat(deletion.pendingId.value).isNull()
     }
 
     @Test

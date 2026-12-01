@@ -1,16 +1,16 @@
 package dev.zen.feature.sequences.ui.summary
 
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -105,6 +105,7 @@ class SummaryAndHistoryScreenTest {
         composeTestRule.onNodeWithTag("history_empty").assertIsDisplayed()
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun history_swipeLongPressAndTalkBack_allDeleteTheSit() {
         val deleted = mutableListOf<Long>()
@@ -122,23 +123,23 @@ class SummaryAndHistoryScreenTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("history_row_8").performTouchInput { longClick() }
         composeTestRule.onNodeWithTag("deletable_row_menu_delete").performClick()
-        val row8 = composeTestRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions) and hasAnyDescendant(hasText("Sit 8")))
-        composeTestRule.runOnIdle {
-            row8.fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == "Delete" }.action()
-        }
+        // TalkBack focuses the row's own node, so that node must carry both the text and Delete.
+        val row8 = composeTestRule.onNodeWithTag("history_row_8")
+        row8.assert(hasText("Sit 8"))
+        row8.performCustomAccessibilityActionWithLabel("Delete")
 
         assertThat(deleted).containsExactly(9L, 8L, 8L).inOrder()
     }
 
     @Test
     fun history_pendingDelete_offersUndo() {
-        var undone = 0
+        val undone = mutableListOf<Long>()
         composeTestRule.setContent {
             ZenTheme {
                 HistoryScreen(
                     state = HistoryUiState(loading = false, records = listOf(record(8L)), pendingDelete = record(9L)),
                     onBack = {},
-                    onUndoDelete = { undone++ },
+                    onUndoDelete = { undone += it },
                 )
             }
         }
@@ -147,6 +148,6 @@ class SummaryAndHistoryScreenTest {
         composeTestRule.onNodeWithText("Undo").performClick()
         composeTestRule.waitForIdle()
 
-        assertThat(undone).isEqualTo(1)
+        assertThat(undone).containsExactly(9L)
     }
 }
