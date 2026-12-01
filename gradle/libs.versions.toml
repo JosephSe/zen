@@ -22,6 +22,7 @@ reorderable = "3.1.0"
 playServicesWearable = "20.0.1"
 healthServicesClient = "1.1.0"
 wear = "1.3.0"
+wearOngoing = "1.0.0"
 
 junit = "4.13.2"
 androidxTestCore = "1.7.0"
@@ -84,6 +85,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "playServicesWearable" }
 androidx-health-services-client = { group = "androidx.health", name = "health-services-client", version.ref = "healthServicesClient" }
 androidx-wear = { group = "androidx.wear", name = "wear", version.ref = "wear" }
+androidx-wear-ongoing = { group = "androidx.wear", name = "wear-ongoing", version.ref = "wearOngoing" }
 androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
 
 # UI utilities

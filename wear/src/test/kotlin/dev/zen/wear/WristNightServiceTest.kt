@@ -1,14 +1,18 @@
 package dev.zen.wear
 
+import android.Manifest
 import android.app.Application
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.BatteryManager
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.wear.ongoing.OngoingActivity
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.wrist.WristLink
 import dev.zen.core.wrist.WristProtocol
@@ -234,5 +238,31 @@ class WristNightServiceTest {
         WristNightService.restoreIfArmed(app)
 
         assertThat(shadowOf(app).nextStartedService?.action).isEqualTo(WristNightService.ACTION_RESTORE)
+    }
+
+    // Without a way back to the screen, the watch drops to the watch face long before 4 AM.
+
+    @Test
+    fun theArmedNotification_isAnOngoingActivity_thatOpensTheWatchApp() {
+        allowHeartRate()
+        val service = start(WristNightService.ACTION_ARM)
+
+        val notification = shadowOf(service).lastForegroundNotification
+        app.getSystemService(NotificationManager::class.java).notify(WristNightService.NOTIFICATION_ID, notification)
+        val ongoing = OngoingActivity.recoverOngoingActivity(app)
+
+        assertThat(ongoing).isNotNull()
+        assertThat(shadowOf(ongoing?.touchIntent).savedIntent.component?.className).isEqualTo(WristActivity::class.java.name)
+        service.onDestroy()
+    }
+
+    @Test
+    fun notificationPermission_isOnlyAskedForWhereAndroidAsks() {
+        val requested = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        assertThat(requested.toList()).contains(Manifest.permission.POST_NOTIFICATIONS)
+
+        assertThat(WristNightService.notificationsAllowed(app)).isFalse()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertThat(WristNightService.notificationsAllowed(app)).isTrue()
     }
 }

@@ -1,5 +1,6 @@
 package dev.zen.wear
 
+import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -78,6 +79,9 @@ class WristActivity : ComponentActivity() {
                 onPauseOrDispose {}
             }
             val askHeartRate = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { heartRate = it }
+            // Asked once, when arming: the gate itself runs without it, only the way back from the watch face needs it.
+            val askNotifications =
+                rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { WristNightService.arm(this, on = true) }
             val unreachableText = stringResource(R.string.phone_unreachable)
             val status =
                 rememberExpiringStatus(
@@ -94,7 +98,13 @@ class WristActivity : ComponentActivity() {
                     lifecycleScope.launch { unreachable = if (link.send(WristProtocol.TAP)) null else Any() }
                 },
                 onAllowHeartRate = { askHeartRate.launch(WristNightService.heartRatePermission) },
-                onArm = { WristNightService.arm(this, on = true) },
+                onArm = {
+                    if (WristNightService.notificationsAllowed(this)) {
+                        WristNightService.arm(this, on = true)
+                    } else {
+                        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
                 onDisarm = { WristNightService.arm(this, on = false) },
             )
         }

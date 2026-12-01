@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -26,6 +27,8 @@ import androidx.health.services.client.data.Availability
 import androidx.health.services.client.data.DataPointContainer
 import androidx.health.services.client.data.DataType
 import androidx.health.services.client.data.DeltaDataType
+import androidx.wear.ongoing.OngoingActivity
+import androidx.wear.ongoing.Status
 import dev.zen.core.wrist.AccelSample
 import dev.zen.core.wrist.HrSample
 import dev.zen.core.wrist.WristLink
@@ -166,7 +169,7 @@ class WristNightService : Service() {
     private fun enterForeground(): Boolean {
         getSystemService(NotificationManager::class.java)
             ?.createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW))
-        val notification: Notification =
+        val builder =
             NotificationCompat
                 .Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
@@ -174,7 +177,22 @@ class WristNightService : Service() {
                 .setContentText(getString(R.string.notification_armed))
                 .setOngoing(true)
                 .setSilent(true)
-                .build()
+        // An Ongoing Activity keeps a way back to the screen on the watch face, so the night screen is a tap away at 4 AM.
+        val open =
+            PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, WristActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        OngoingActivity
+            .Builder(applicationContext, NOTIFICATION_ID, builder)
+            .setStaticIcon(android.R.drawable.ic_menu_compass)
+            .setTouchIntent(open)
+            .setStatus(Status.Builder().addTemplate(getString(R.string.notification_armed)).build())
+            .build()
+            .apply(applicationContext)
+        val notification: Notification = builder.build()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH else 0
         return try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
@@ -247,7 +265,7 @@ class WristNightService : Service() {
     companion object {
         private const val TAG = "ZenWristGate"
         private const val CHANNEL_ID = "wrist_gate"
-        private const val NOTIFICATION_ID = 0x2157
+        internal const val NOTIFICATION_ID = 0x2157
         private const val WAKE_LOCK_TAG = "zen:wrist-gate"
         private const val NANOS_PER_MS = 1_000_000L
 
@@ -269,6 +287,10 @@ class WristNightService : Service() {
             get() = if (Build.VERSION.SDK_INT >= BAKLAVA) HEALTH_READ_HEART_RATE else Manifest.permission.BODY_SENSORS
 
         fun heartRateAllowed(context: Context): Boolean = context.checkSelfPermission(heartRatePermission) == PackageManager.PERMISSION_GRANTED
+
+        /** Wear OS 4+ (Android 13) hides the notification, and so the Ongoing Activity, until the user allows it. */
+        fun notificationsAllowed(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
         /** Android 14+ refuses the `health` foreground type without the heart-rate permission. */
         private fun mayRunInForeground(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || heartRateAllowed(context)
