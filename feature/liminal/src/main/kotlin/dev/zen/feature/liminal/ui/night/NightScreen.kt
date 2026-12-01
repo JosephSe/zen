@@ -6,11 +6,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,6 +40,7 @@ import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.ImmersiveModeEffect
 import dev.zen.core.designsystem.component.KeepScreenOnEffect
 import dev.zen.core.designsystem.component.ScreenBrightnessEffect
+import dev.zen.core.designsystem.component.immersiveSafe
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
@@ -120,7 +122,7 @@ private fun NightContent(
             ).testTag("night_tap_area"),
     )
     Column(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.immersiveSafe).padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -174,7 +176,7 @@ private fun DriftingStatus(model: NightScreenModel) {
 private fun NightComplete(onOpenSummary: () -> Unit) {
     val dim = ZenTheme.colors.veilContent
     Column(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.immersiveSafe).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
