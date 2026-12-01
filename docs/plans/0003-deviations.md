@@ -297,3 +297,7 @@ Added at the user's request (design: `docs/superpowers/specs/2026-12-01-history-
 - **Effects of deleting:** a deleted sit also leaves the Insights correlations, which read the same `session_log`. Deleting a night removes its events and memo files (`NightHistoryRepository.deleteNight`, which no screen called before).
 - **Not included:** bulk delete and "clear all".
 
+## Fix — A Finishing Service Stopped the Next Practice
+
+`SessionService` and `LiminalService` ignored every state change once a practice had finished, then stopped the service. A sit repeated during the closing bell (up to 25 s) therefore lost its foreground service. *End night* tapped after a process death did nothing, because the command ran before the night was restored. Both services now delegate to `PracticeServiceLifecycle` (`core/common`): a new practice cancels the wind-down (and the old completion notification), and the saved practice is restored before an empty state is believed or a notification action is applied. There is no Hilt test harness, so the lifecycle is unit-tested and the few lines of Android wiring are not.
+
