@@ -340,6 +340,7 @@
 
 ### 37. Health Connect `refreshHealth()` no-ops when `StateFlow` is already `GRANTED`
 - **Impact / Area:** Medium — Health Connect Sync (`:feature:liminal`)
+- **Status:** ✅ Done in `48ec177`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/summary/NightSummaryViewModel.kt:258-260`
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/insights/InsightsViewModel.kt:102-104`
