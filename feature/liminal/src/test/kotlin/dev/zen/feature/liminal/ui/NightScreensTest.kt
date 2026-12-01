@@ -30,10 +30,12 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.designsystem.theme.ZenTheme
+import dev.zen.core.testing.FakeClock
 import dev.zen.feature.liminal.data.PowerState
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalConfig
@@ -41,7 +43,11 @@ import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightTag
 import dev.zen.feature.liminal.domain.SweetSpots
 import dev.zen.feature.liminal.domain.WristCueMode
+import dev.zen.feature.liminal.testing.FakeAcousticProfileRepository
+import dev.zen.feature.liminal.testing.FakeLiminalController
 import dev.zen.feature.liminal.testing.FakeNightHistoryRepository
+import dev.zen.feature.liminal.testing.FakeSleepStageSource
+import dev.zen.feature.liminal.testing.FakeVoiceMemoPlayer
 import dev.zen.feature.liminal.testing.NightFixtures.bookmark
 import dev.zen.feature.liminal.testing.NightFixtures.chime
 import dev.zen.feature.liminal.testing.NightFixtures.record
@@ -55,8 +61,10 @@ import dev.zen.feature.liminal.ui.setup.NightChoices
 import dev.zen.feature.liminal.ui.setup.NightSetupScreen
 import dev.zen.feature.liminal.ui.setup.NightSetupUiState
 import dev.zen.feature.liminal.ui.summary.MemoPlayback
+import dev.zen.feature.liminal.ui.summary.NightSummaryRouteScreen
 import dev.zen.feature.liminal.ui.summary.NightSummaryScreen
 import dev.zen.feature.liminal.ui.summary.NightSummaryUiState
+import dev.zen.feature.liminal.ui.summary.NightSummaryViewModel
 import dev.zen.feature.liminal.ui.summary.VoiceMemoItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -434,9 +442,45 @@ class NightScreensTest {
         composeTestRule.onNodeWithText("00:05 / 00:42", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("summary_memo_play_$tag").performClick()
         composeTestRule.onNodeWithTag("summary_memo_scrub_$tag").performTouchInput { click(center) }
+        // Swiping, even across the scrubber, never deletes a recording.
+        composeTestRule.onNodeWithTag("summary_memo_$tag").performTouchInput { swipeLeft() }
+        composeTestRule.waitForIdle()
+        assertThat(events.filter { it.startsWith("delete") }).isEmpty()
         composeTestRule.onNodeWithTag("summary_memo_delete_$tag").performClick()
 
-        assertThat(events).containsExactly("toggle:night_1_2.m4a", "seek:night_1_2.m4a", "delete:night_1_2.m4a").inOrder()
+        assertThat(events.distinct()).containsExactly("toggle:night_1_2.m4a", "seek:night_1_2.m4a", "delete:night_1_2.m4a").inOrder()
+    }
+
+    @Test
+    fun summary_deletingAMemoThenUndo_keepsTheRecording() {
+        val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a")
+        val history = FakeNightHistoryRepository(listOf(record(id = 3L, events = listOf(memo))))
+        val viewModel =
+            NightSummaryViewModel(
+                savedStateHandle = SavedStateHandle(mapOf(NightSummaryViewModel.ARG_SESSION_ID to 3L)),
+                controller = FakeLiminalController(FakeClock()),
+                history = history,
+                profiles = FakeAcousticProfileRepository(listOf(profile)),
+                appScope = CoroutineScope(Dispatchers.Unconfined),
+                player = FakeVoiceMemoPlayer(mapOf("night_1_2.m4a" to 42_000L)),
+                io = Dispatchers.Unconfined,
+                sleep = FakeSleepStageSource(),
+            )
+        composeTestRule.setContent {
+            ZenTheme {
+                NightSummaryRouteScreen(viewModel = viewModel, onDone = {})
+            }
+        }
+        val row = "summary_memo_${memo.atWall}"
+
+        composeTestRule.onNodeWithTag("summary_memo_delete_${memo.atWall}").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(row).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Undo").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(row).performScrollTo().assertIsDisplayed()
+        assertThat(history.deletedMemos).isEmpty()
     }
 
     @Test

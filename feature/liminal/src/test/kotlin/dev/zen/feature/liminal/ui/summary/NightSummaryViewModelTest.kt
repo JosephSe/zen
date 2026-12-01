@@ -1,6 +1,7 @@
 package dev.zen.feature.liminal.ui.summary
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.MainDispatcherRule
@@ -214,21 +215,66 @@ class NightSummaryViewModelTest {
         vm.toggleMemo(memoB)
     }
 
+    /** Deletes [memoA] and returns the key its Undo is offered under. */
+    private fun TestScope.deleteFirstMemo(vm: NightSummaryViewModel): Long {
+        vm.deleteMemo(memoA)
+        runCurrent()
+        return requireNotNull(vm.uiState.value.pendingMemoDelete).atWall
+    }
+
     @Test
-    fun deleteMemo_stopsItAndDeletesIt_keepingTheBookmark() = runTest(mainDispatcherRule.testDispatcher) {
+    fun deleteMemo_stopsAndHidesIt_butKeepsTheFileWhileUndoIsOffered() = runTest(mainDispatcherRule.testDispatcher) {
         val vm = viewModel(3L)
         vm.toggleMemo(memoA)
         runCurrent()
 
-        vm.deleteMemo(memoA)
-        runCurrent()
+        deleteFirstMemo(vm)
 
-        assertThat(history.deletedMemos).containsExactly(memoA)
+        assertThat(history.deletedMemos).isEmpty()
         assertThat(player.releases).isEqualTo(1)
         val state = vm.uiState.value
         assertThat(state.playback).isNull()
         assertThat(state.memos.map { it.name }).containsExactly(memoB)
-        assertThat(state.record?.bookmarks).hasSize(3)
+        assertThat(state.pendingMemoDelete?.name).isEqualTo(memoA)
+    }
+
+    @Test
+    fun undoDeleteMemo_bringsItBack_andDeletesNothing() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel(3L)
+        val key = deleteFirstMemo(vm)
+
+        vm.undoDeleteMemo(key)
+        vm.commitDeleteMemo(key)
+        runCurrent()
+
+        assertThat(history.deletedMemos).isEmpty()
+        assertThat(vm.uiState.value.memos.map { it.name }).containsExactly(memoA, memoB).inOrder()
+        assertThat(vm.uiState.value.pendingMemoDelete).isNull()
+    }
+
+    @Test
+    fun theMemoIsDeletedOnceUndoGoesAway_keepingTheBookmark() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel(3L)
+        val key = deleteFirstMemo(vm)
+
+        vm.commitDeleteMemo(key)
+        runCurrent()
+
+        assertThat(history.deletedMemos).containsExactly(memoA)
+        assertThat(vm.uiState.value.memos.map { it.name }).containsExactly(memoB)
+        assertThat(vm.uiState.value.record?.bookmarks).hasSize(3)
+    }
+
+    @Test
+    fun leavingTheSummary_deletesAMemoStillPending() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel(3L)
+        val store = ViewModelStore().apply { put("summary", vm) }
+        deleteFirstMemo(vm)
+
+        store.clear()
+        runCurrent()
+
+        assertThat(history.deletedMemos).containsExactly(memoA)
     }
 
     @Test

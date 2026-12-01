@@ -161,7 +161,7 @@ This document records adjustments made relative to `docs/plans/0003-kriya-pacer-
    - The backup rules already include only the database and settings, so memo files are never backed up.
 
 8. **Morning Summary:**
-   - A *Voice memos* section lists each memo with its time, position / length, a play/pause button, a `Slider` scrubber and a delete button. Swiping a row left (Material3 `SwipeToDismissBox`) also deletes it, and TalkBack gets a delete custom action. There is no undo.
+   - A *Voice memos* section lists each memo with its time, position / length, a play/pause button, a `Slider` scrubber and a delete button. Swiping a row left (Material3 `SwipeToDismissBox`) also deletes it, and TalkBack gets a delete custom action. There is no undo. (Superseded: see *Fix — Scrubbing a Voice Memo Could Delete It*.)
    - Only one memo plays at a time, on the media stream (`USAGE_MEDIA`, speech). Lengths are read with `MediaMetadataRetriever` off the main thread.
    - On the timeline strip, a bookmark with a memo has a dot on top. In the event list it reads *Bookmark · voice memo*.
    - Night events are now observed live (`observeEventsFor`), so deleting a memo refreshes the open summary.
@@ -348,4 +348,8 @@ In a Count stage the Zero-Photon veil falls 2 s after the last touch, and a 1.5 
 ## Fix — An Edge Swipe Left the Dark Screen
 
 Neither the session screen nor the night screen handled system Back, so an accidental edge swipe popped to a lit screen while the practice kept running. Both now swallow Back while a practice is under way, with no confirmation step: the way out stays the 1.5 s hold on *End* (TalkBack: its long-press action). So the app's Home screen can no longer be reached with Back during a practice; the device's Home gesture still leaves the app, and returning shows the practice again. Back works as before once a night has finished.
+
+## Fix — Scrubbing a Voice Memo Could Delete It
+
+Each memo row was swipe-to-delete around a horizontal scrubber, and a dismissed row unlinked its `.m4a` at once. The swipe is gone, and with it the row's TalkBack custom action, which duplicated the labelled delete button. Deleting now goes through `PendingDeletion` and the same *Undo* snackbar as the histories: the memo leaves the list, and the file is removed when the snackbar goes away or the summary is closed. If the process dies first, the recording is kept.
 

@@ -141,12 +141,13 @@
     <string name="summary_event_bookmark">Bookmark</string>
     <string name="summary_event_bookmark_memo">Bookmark · voice memo</string>
     <string name="summary_memos_heading">Voice memos</string>
-    <string name="summary_memos_hint">Swipe a memo left to delete it. Recordings never leave this phone.</string>
+    <string name="summary_memos_hint">Recordings never leave this phone.</string>
     <string name="summary_memo_title">%1$s · %2$s / %3$s</string>
     <string name="summary_memo_title_plain">%1$s</string>
     <string name="summary_memo_play">Play the %1$s memo</string>
     <string name="summary_memo_pause">Pause the %1$s memo</string>
     <string name="summary_memo_delete">Delete the %1$s memo</string>
+    <string name="summary_memo_name">%1$s memo</string>
     <string name="summary_journal_heading">How was it?</string>
     <string name="summary_note_label">Journal</string>
     <string name="tag_vibrations">Vibrations</string>

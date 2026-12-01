@@ -3,7 +3,6 @@ package dev.zen.feature.liminal.ui.summary
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,10 +32,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,15 +49,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.DurationFormatter
+import dev.zen.core.designsystem.component.DeletedRecordSnackbar
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.data.HealthAccess
@@ -103,6 +101,8 @@ fun NightSummaryRouteScreen(
         onToggleMemo = viewModel::toggleMemo,
         onSeekMemo = viewModel::seekMemo,
         onDeleteMemo = viewModel::deleteMemo,
+        onUndoMemoDelete = viewModel::undoDeleteMemo,
+        onMemoDeleteTimeout = viewModel::commitDeleteMemo,
         onSyncWearable = requestHealth,
         onOpenHealthConnect = { openHealthConnectSettings(context) },
     )
@@ -119,6 +119,8 @@ fun NightSummaryScreen(
     onToggleMemo: (String) -> Unit = {},
     onSeekMemo: (String, Long) -> Unit = { _, _ -> },
     onDeleteMemo: (String) -> Unit = {},
+    onUndoMemoDelete: (Long) -> Unit = {},
+    onMemoDeleteTimeout: (Long) -> Unit = {},
     onSyncWearable: () -> Unit = {},
     onOpenHealthConnect: () -> Unit = {},
 ) {
@@ -126,51 +128,62 @@ fun NightSummaryScreen(
     val time = remember(context) { DateFormat.getTimeFormat(context) }
     val date = remember { JavaDateFormat.getDateInstance(JavaDateFormat.MEDIUM) }
     val clock: (Long) -> String = { time.format(Date(it)) }
+    val snackbar = remember { SnackbarHostState() }
+    DeletedRecordSnackbar(
+        key = state.pendingMemoDelete?.atWall,
+        name = state.pendingMemoDelete?.let { stringResource(R.string.summary_memo_name, clock(it.atWall)) }.orEmpty(),
+        hostState = snackbar,
+        onUndo = onUndoMemoDelete,
+        onTimeout = onMemoDeleteTimeout,
+    )
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            modifier =
-            Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            val record = state.record
-            if (record != null) {
-                Text(
-                    text = stringResource(outcomeTitle(record.outcome)),
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.testTag("summary_title"),
-                )
-                Text(
-                    text =
-                    stringResource(
-                        R.string.summary_subtitle,
-                        date.format(Date(record.startedWall)),
-                        stringResource(modeName(record.mode)),
-                        record.profileName,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Stats(record, clock)
-                TimelineStrip(record, state.sweetSpots, state.sleepStages.orEmpty())
-                WearableSection(state, onSyncWearable, onOpenHealthConnect)
-                SweetSpotSection(state, clock, onAdopt)
-                VoiceMemoSection(state, clock, onToggleMemo, onSeekMemo, onDeleteMemo)
-                EventList(record, state.sweetSpots, clock)
-                Journal(record.tags, state.noteInput, onTagToggled, onNoteChange)
-            } else if (!state.loading) {
-                Text(
-                    text = stringResource(R.string.summary_unavailable),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                modifier =
+                Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                val record = state.record
+                if (record != null) {
+                    Text(
+                        text = stringResource(outcomeTitle(record.outcome)),
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.testTag("summary_title"),
+                    )
+                    Text(
+                        text =
+                        stringResource(
+                            R.string.summary_subtitle,
+                            date.format(Date(record.startedWall)),
+                            stringResource(modeName(record.mode)),
+                            record.profileName,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Stats(record, clock)
+                    TimelineStrip(record, state.sweetSpots, state.sleepStages.orEmpty())
+                    WearableSection(state, onSyncWearable, onOpenHealthConnect)
+                    SweetSpotSection(state, clock, onAdopt)
+                    VoiceMemoSection(state, clock, onToggleMemo, onSeekMemo, onDeleteMemo)
+                    EventList(record, state.sweetSpots, clock)
+                    Journal(record.tags, state.noteInput, onTagToggled, onNoteChange)
+                } else if (!state.loading) {
+                    Text(
+                        text = stringResource(R.string.summary_unavailable),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Button(onClick = onDone, modifier = Modifier.align(Alignment.CenterHorizontally).zenMinTouchTarget().testTag("summary_done")) {
+                    Text(stringResource(R.string.summary_done))
+                }
             }
-            Button(onClick = onDone, modifier = Modifier.align(Alignment.CenterHorizontally).zenMinTouchTarget().testTag("summary_done")) {
-                Text(stringResource(R.string.summary_done))
-            }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).systemBarsPadding())
         }
     }
 }
@@ -410,69 +423,45 @@ private fun VoiceMemoRow(
 ) {
     val time = clock(memo.atWall)
     val deleteLabel = stringResource(R.string.summary_memo_delete, time)
-    val swipe = rememberSwipeToDismissBoxState()
-    SwipeToDismissBox(
-        state = swipe,
-        enableDismissFromStartToEnd = false,
-        onDismiss = { onDelete(memo.name) },
-        backgroundContent = {
-            Box(
-                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
-            }
-        },
-        modifier =
-        Modifier.testTag("summary_memo_${memo.atWall}").semantics {
-            customActions =
-                listOf(
-                    CustomAccessibilityAction(deleteLabel) {
-                        onDelete(memo.name)
-                        true
-                    },
-                )
-        },
+    // No swipe-to-delete: it would take over the scrubber's horizontal drag.
+    Card(
+        modifier = Modifier.fillMaxWidth().testTag("summary_memo_${memo.atWall}"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val playing = playback?.playing == true
-                IconButton(onClick = { onToggle(memo.name) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_memo_play_${memo.atWall}")) {
-                    Icon(
-                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(if (playing) R.string.summary_memo_pause else R.string.summary_memo_play, time),
+            val playing = playback?.playing == true
+            IconButton(onClick = { onToggle(memo.name) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_memo_play_${memo.atWall}")) {
+                Icon(
+                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(if (playing) R.string.summary_memo_pause else R.string.summary_memo_play, time),
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                val length = memo.durationMs
+                val position = playback?.positionMs ?: 0L
+                Text(
+                    text =
+                    if (length != null) {
+                        stringResource(R.string.summary_memo_title, time, DurationFormatter.formatCountUp(position), DurationFormatter.formatCountUp(length))
+                    } else {
+                        stringResource(R.string.summary_memo_title_plain, time)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (length != null && length > 0L) {
+                    Slider(
+                        value = position.coerceIn(0L, length).toFloat(),
+                        onValueChange = { onSeek(memo.name, it.toLong()) },
+                        valueRange = 0f..length.toFloat(),
+                        modifier = Modifier.fillMaxWidth().testTag("summary_memo_scrub_${memo.atWall}"),
                     )
                 }
-                Column(Modifier.weight(1f)) {
-                    val length = memo.durationMs
-                    val position = playback?.positionMs ?: 0L
-                    Text(
-                        text =
-                        if (length != null) {
-                            stringResource(R.string.summary_memo_title, time, DurationFormatter.formatCountUp(position), DurationFormatter.formatCountUp(length))
-                        } else {
-                            stringResource(R.string.summary_memo_title_plain, time)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    if (length != null && length > 0L) {
-                        Slider(
-                            value = position.coerceIn(0L, length).toFloat(),
-                            onValueChange = { onSeek(memo.name, it.toLong()) },
-                            valueRange = 0f..length.toFloat(),
-                            modifier = Modifier.fillMaxWidth().testTag("summary_memo_scrub_${memo.atWall}"),
-                        )
-                    }
-                }
-                IconButton(onClick = { onDelete(memo.name) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_memo_delete_${memo.atWall}")) {
-                    Icon(Icons.Rounded.Delete, contentDescription = deleteLabel)
-                }
+            }
+            IconButton(onClick = { onDelete(memo.name) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_memo_delete_${memo.atWall}")) {
+                Icon(Icons.Rounded.Delete, contentDescription = deleteLabel)
             }
         }
     }

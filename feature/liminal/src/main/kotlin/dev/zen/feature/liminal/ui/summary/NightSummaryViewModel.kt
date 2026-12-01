@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.IoDispatcher
+import dev.zen.core.common.PendingDeletion
 import dev.zen.feature.liminal.data.AcousticProfileRepository
 import dev.zen.feature.liminal.data.HealthAccess
 import dev.zen.feature.liminal.data.NightHistoryRepository
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 /** One voice memo row; [durationMs] is `null` until read (or when the file is unreadable). */
@@ -69,6 +71,8 @@ data class NightSummaryUiState(
     /** Dark-screen voice memos (plan 0003 §3), oldest first. */
     val memos: List<VoiceMemoItem> = emptyList(),
     val playback: MemoPlayback? = null,
+    /** The memo just deleted; non-null while the Undo snackbar should show. */
+    val pendingMemoDelete: VoiceMemoItem? = null,
     /** Wearable sleep via Health Connect (plan 0003 §4.2); strictly opt-in. */
     val health: HealthAccess = HealthAccess.UNAVAILABLE,
     /** The sleep read was just refused. */
@@ -114,17 +118,24 @@ constructor(
     private val healthDenied = MutableStateFlow(false)
     private val stages = MutableStateFlow<List<SleepStageInterval>?>(null)
 
+    /** File names of deleted memos, by their Undo key: the bookmark's wall time. */
+    private val deletedNames = ConcurrentHashMap<Long, String>()
+
+    // The recording is only unlinked once Undo is no longer offered, on the app scope so the
+    // delete still lands after the screen closes.
+    private val deletion = PendingDeletion(appScope) { atWall -> deletedNames[atWall]?.let { history.deleteMemo(it) } }
+
     private val record: StateFlow<Loaded?> =
         source()
             .flatMapLatest { it }
             .map { Loaded(it) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val memoState = combine(durations, playback) { known, playing -> known to playing }
+    private val memoState = combine(durations, playback, deletion.hiddenIds, deletion.pendingId, ::MemoState)
 
     private val extras =
         combine(memoState, health, healthDenied, stages) { memo, access, denied, read ->
-            Extras(memo.first, memo.second, access, denied && access != HealthAccess.GRANTED, read)
+            Extras(memo, access, denied && access != HealthAccess.GRANTED, read)
         }
 
     val uiState: StateFlow<NightSummaryUiState> =
@@ -133,6 +144,10 @@ constructor(
             if (loaded == null) {
                 NightSummaryUiState()
             } else {
+                val memos =
+                    night?.voiceMemos.orEmpty().mapNotNull { event ->
+                        event.audioMemo?.let { VoiceMemoItem(it, event.atWall, extra.memo.durations[it]) }
+                    }
                 NightSummaryUiState(
                     loading = false,
                     record = night,
@@ -140,8 +155,9 @@ constructor(
                     profile = night?.let { n -> list.firstOrNull { it.name == n.profileName } },
                     noteInput = draft ?: night?.notes.orEmpty(),
                     adoptedCues = adoptedCues,
-                    memos = night?.voiceMemos.orEmpty().mapNotNull { event -> event.audioMemo?.let { VoiceMemoItem(it, event.atWall, extra.durations[it]) } },
-                    playback = extra.playback,
+                    memos = memos.filterNot { it.atWall in extra.memo.hidden },
+                    playback = extra.memo.playback,
+                    pendingMemoDelete = memos.firstOrNull { it.atWall == extra.memo.pending },
                     health = extra.health,
                     healthDenied = extra.healthDenied,
                     sleepStages = extra.stages,
@@ -150,6 +166,7 @@ constructor(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), NightSummaryUiState())
 
     init {
+        addCloseable { deletion.commitPending() }
         // Wearable stages are read once per night and whenever the sleep read is allowed.
         viewModelScope.launch {
             combine(record.map { it?.record }.distinctUntilChangedBy { it?.id }, health) { night, access -> night to access }
@@ -219,15 +236,22 @@ constructor(
         }
     }
 
-    /** Swipe-to-delete: removes the memo file; its bookmark stays on the night. */
+    /** Hides the memo and offers Undo; the file goes only when that offer does. Its bookmark stays. */
     fun deleteMemo(name: String) {
+        val atWall = record.value?.record?.voiceMemos?.firstOrNull { it.audioMemo == name }?.atWall ?: return
         if (playback.value?.name == name) {
             stopProgress()
             player.release()
             playback.value = null
         }
-        appScope.launch { history.deleteMemo(name) }
+        deletedNames[atWall] = name
+        deletion.request(atWall)
     }
+
+    fun undoDeleteMemo(atWall: Long) = deletion.undo(atWall)
+
+    /** The Undo snackbar for the memo recorded at [atWall] went away without Undo. */
+    fun commitDeleteMemo(atWall: Long) = deletion.commitPending(atWall)
 
     fun onTagToggled(tag: NightTag) {
         val night = record.value?.record ?: return
@@ -303,9 +327,15 @@ constructor(
 
     private data class Loaded(val record: NightRecord?)
 
-    private data class Extras(
+    private data class MemoState(
         val durations: Map<String, Long?>,
         val playback: MemoPlayback?,
+        val hidden: Set<Long>,
+        val pending: Long?,
+    )
+
+    private data class Extras(
+        val memo: MemoState,
         val health: HealthAccess,
         val healthDenied: Boolean,
         val stages: List<SleepStageInterval>?,
