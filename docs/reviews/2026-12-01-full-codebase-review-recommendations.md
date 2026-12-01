@@ -324,6 +324,7 @@
 
 ### 35. Process death while editing a new sequence creates duplicates (`saved.id` not persisted to `SavedStateHandle`)
 - **Impact / Area:** Medium — State Restoration (`:feature:sequences`)
+- **Status:** ✅ Done in `5488f02`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/editor/SequenceEditorViewModel.kt:305-324`
 - **Problem:** After inserting a newly created sequence into Room, `saved.id` is never written back into `savedStateHandle[ARG_SEQUENCE_ID]`, so process death/recreation treats the editor as a brand-new blank sequence or inserts duplicates on subsequent saves.
