@@ -349,6 +349,7 @@
 
 ### 38. Sweet-spot adopt silently clamps `cueBoostDb` (`-1..+6 dB`) while claiming unclamped dB was saved
 - **Impact / Area:** Medium — UI Truthfulness (`:feature:liminal`)
+- **Status:** ✅ Done in `b93237b`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/summary/NightSummaryScreen.kt:361-367`
 - **Problem:** Adopting a recommended sweet-spot boost silently clamps `cueBoostDb` to `[-1, +6] dB` while the confirmation copy reports the unclamped dB value as saved.
