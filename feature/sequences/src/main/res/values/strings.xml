@@ -7,6 +7,7 @@
     <string name="sequences_list_title">Sequences</string>
     <string name="sequences_new">New sequence</string>
     <string name="sequences_start">Start</string>
+    <string name="sequences_return_to_sit">A sit is running — return to it</string>
     <string name="sequences_untitled">Untitled sequence</string>
     <string name="sequences_open_suffix">Open</string>
     <string name="sequences_duplicate">Duplicate</string>

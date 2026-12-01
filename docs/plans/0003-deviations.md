@@ -492,3 +492,7 @@ At 200 % font on a small phone, four Sequences layouts clipped or wrapped. `Sing
 ## Fix — What Each Setting Reaches (#51, part 1)
 
 Settings did not say that *Keep Screen On* and the *Zero-Photon Veil* are for sits (a Liminal night always keeps its black screen on), or that the bell volume, output and *Vibrate with Bell* do not touch a night (it plays on its acoustic profile's own stream and level). Their subtitles now say so, and a note under *Audio & Haptics* scopes the section to Sequences. *Dim After* is the veil's delay, so its chips are disabled while the veil is off. Not changed: `defaultStageBell` and `defaultFinalBell` stay in `ZenSettings` without a Settings control. The editor reads them for a new stage's bell and a new sequence's final bell, and each sequence's bells are chosen in the editor.
+
+## Fix — The Sequence List Did Not Lead Back to a Running Sit (#51, part 2)
+
+Only Home had a banner back to a running practice, so from the sequence list, where a sit is started, a second *Start* was simply refused. The list now shows *A sit is running — return to it* above the cards while `SessionController` holds an unfinished sit, and a tap opens the session screen. A running night is not offered here: the Sequences feature has no route into Liminal, and Home's banner already leads back to it.

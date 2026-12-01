@@ -102,6 +102,31 @@ class SequencesListScreenTest {
         assertThat(undone).containsExactly(2L)
     }
 
+    // Only Home led back to a running sit; the list, where it was started, did not.
+    @Test
+    fun aRunningSit_showsABannerThatLeadsBackToIt() {
+        var returned = 0
+        composeTestRule.setContent {
+            ZenTheme {
+                SequencesListScreen(
+                    uiState = SequencesListUiState(isLoading = false, sitRunning = true),
+                    onBack = {},
+                    onOpenSequence = {},
+                    onNewSequence = {},
+                    onStartSequence = { _, _ -> },
+                    onDuplicate = {},
+                    onRename = { _, _ -> },
+                    onDelete = {},
+                    onUndoDelete = { _ -> },
+                    onUndoDismissed = { _ -> },
+                    onReturnToSession = { returned++ },
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("sequences_return_banner").performClick()
+        assertThat(returned).isEqualTo(1)
+    }
+
     @Test
     fun playButton_isTheOneTapDailyBypass() {
         showKriya()

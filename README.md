@@ -35,7 +35,7 @@ Everything works offline. The app has no `INTERNET` permission.
   - **Count:** the *Zero-Look Mala*. It advances on the Nth breath, counted by a tap anywhere on the black screen or a Volume Down press. A refractory guard blocks double taps, and an optional milestone tick sounds every N breaths.
   - **OpenHorizon:** *Paravastha*. A whisper bell sounds after a minimum time, then the stage counts up until you bow out.
   - **Repeat (`R1`):** a block of short timed steps played for 1–108 rounds, with an optional break between rounds (none after the last). For example: *Vishuddhi* 10 s, *Nabhi* 30 s, 5 s break, × 3. Each step has its own name and length (1 s to 1 h, up to 8 steps). A chosen *bell at each change* marks every step and break; the stage's own bell rings once after the last round. The session shows *Vishuddhi 2/3*, *Nabhi 2/3* and *Break*. Repeat blocks play as saved at every Sadhana Depth.
-- **Templates:** *Kriya Sadhana*, *Quick Calm*, *Classic Sit* and *Body Scan*. Sequences can be duplicated, renamed and deleted (with Undo).
+- **Templates:** *Kriya Sadhana*, *Quick Calm*, *Classic Sit* and *Body Scan*. Sequences can be duplicated, renamed and deleted (with Undo). While a sit runs, the list shows a banner that leads back to it.
 - **Editor:**
   - Drag-to-reorder stages, with the duration shown as a stage strip.
   - Per-stage bells: sound, 1–3 strikes, vibration and the *Jyoti-safe* haptic swell (felt with the ears sealed).

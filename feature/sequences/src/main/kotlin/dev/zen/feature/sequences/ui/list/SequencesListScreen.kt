@@ -71,6 +71,7 @@ fun SequencesListRouteScreen(
     onNewSequence: () -> Unit,
     onStartSequence: (SequenceId, SadhanaDepth) -> Unit,
     onOpenHistory: () -> Unit,
+    onReturnToSession: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val copySuffix = stringResource(R.string.sequences_copy_suffix)
@@ -103,6 +104,10 @@ fun SequencesListRouteScreen(
             viewModel.onLeave()
             onOpenHistory()
         },
+        onReturnToSession = {
+            viewModel.onLeave()
+            onReturnToSession()
+        },
     )
 }
 
@@ -121,6 +126,7 @@ fun SequencesListScreen(
     onUndoDismissed: (Long) -> Unit,
     modifier: Modifier = Modifier,
     onOpenHistory: () -> Unit = {},
+    onReturnToSession: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var renameTarget by remember { mutableStateOf<SequenceCardUi?>(null) }
@@ -168,7 +174,7 @@ fun SequencesListScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        if (!uiState.isLoading && uiState.cards.isEmpty()) {
+        if (!uiState.isLoading && uiState.cards.isEmpty() && !uiState.sitRunning) {
             EmptyState(modifier = Modifier.padding(innerPadding))
         } else {
             LazyColumn(
@@ -176,6 +182,9 @@ fun SequencesListScreen(
                 contentPadding = PaddingValues(start = ZenDimens.ScreenPadding, end = ZenDimens.ScreenPadding, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(ZenDimens.CardSpacing),
             ) {
+                if (uiState.sitRunning) {
+                    item(key = "return_banner") { ReturnToSitBanner(onClick = onReturnToSession) }
+                }
                 uiState.mutedOutput?.let { muted ->
                     item(key = "muted_output") { MutedOutputWarning(muted, Modifier.testTag("sequences_muted_output")) }
                 }
@@ -357,4 +366,27 @@ private fun RenameDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.sequences_cancel)) }
         },
     )
+}
+
+/** The sit started from here is still running: one tap goes back to it (a second sit would be refused). */
+@Composable
+private fun ReturnToSitBanner(onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("sequences_return_banner"),
+        colors =
+        CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+            Text(stringResource(R.string.sequences_return_to_sit), style = MaterialTheme.typography.titleMedium)
+        }
+    }
 }

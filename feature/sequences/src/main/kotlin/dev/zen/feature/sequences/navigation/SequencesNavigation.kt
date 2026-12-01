@@ -54,6 +54,7 @@ fun NavGraphBuilder.sequencesGraph(
             onNewSequence = { navController.navigate(SequenceEditorRoute()) },
             onStartSequence = onStartSession,
             onOpenHistory = { navController.navigate(HistoryRoute) },
+            onReturnToSession = { navController.navigateToSession() },
         )
     }
     composable<SequenceEditorRoute> {

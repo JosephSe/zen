@@ -15,6 +15,7 @@ import dev.zen.feature.sequences.domain.SequenceSummary
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.estimatedDuration
 import dev.zen.feature.sequences.domain.summary
+import dev.zen.feature.sequences.session.SessionController
 import dev.zen.feature.sequences.ui.mutedBellOutput
 import dev.zen.feature.sequences.ui.start.DepthPreview
 import dev.zen.feature.sequences.ui.start.depthPreviews
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -44,6 +46,8 @@ data class SequencesListUiState(
     val recentlyDeleted: DeletedSequence? = null,
     /** The bells' stream is at volume 0, so a sit started now would be silent. */
     val mutedOutput: AudioOutput? = null,
+    /** A sit is under way (a new one would be refused); the list offers the way back to it. */
+    val sitRunning: Boolean = false,
 )
 
 /** Keyed by [id], so a second sequence of the same name gets a snackbar of its own. */
@@ -59,16 +63,23 @@ constructor(
     private val repository: SequenceRepository,
     settingsRepository: SettingsRepository,
     bellPlayer: BellPlayer,
+    sessions: SessionController,
 ) : ViewModel() {
     private val recentlyDeleted = MutableStateFlow<MeditationSequence?>(null)
 
     val uiState: StateFlow<SequencesListUiState> =
-        combine(repository.observeSequences(), recentlyDeleted, mutedBellOutput(settingsRepository, bellPlayer).onStart { emit(null) }) { sequences, deleted, muted ->
+        combine(
+            repository.observeSequences(),
+            recentlyDeleted,
+            mutedBellOutput(settingsRepository, bellPlayer).onStart { emit(null) },
+            sessions.session.map { it?.runtime?.isFinished == false },
+        ) { sequences, deleted, muted, running ->
             SequencesListUiState(
                 isLoading = false,
                 cards = sequences.map { it.toCard() },
                 recentlyDeleted = deleted?.let { DeletedSequence(it.id.value, it.name) },
                 mutedOutput = muted,
+                sitRunning = running,
             )
         }.stateIn(
             scope = viewModelScope,

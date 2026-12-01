@@ -4,17 +4,21 @@ import com.google.common.truth.Truth.assertThat
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.datastore.ZenSettings
 import dev.zen.core.testing.FakeBellPlayer
+import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.sequences.data.SequenceTemplates
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.testing.FakeSequenceRepository
+import dev.zen.feature.sequences.testing.FakeSessionController
+import dev.zen.feature.sequences.testing.SessionFixtures
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SequencesListViewModelTest {
@@ -24,11 +28,12 @@ class SequencesListViewModelTest {
     private val repository = FakeSequenceRepository()
     private val settings = FakeSettingsRepository(ZenSettings(audioOutput = AudioOutput.ALARM))
     private val bells = FakeBellPlayer()
+    private val sessions = FakeSessionController(FakeClock())
 
     @Test
     fun cards_showSummaryAndOneSegmentPerStage() = runTest {
         repository.save(SequenceTemplates.kriyaSadhana())
-        val viewModel = SequencesListViewModel(repository, settings, bells)
+        val viewModel = SequencesListViewModel(repository, settings, bells, sessions)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         val card = viewModel.uiState.value.cards.single()
@@ -45,7 +50,7 @@ class SequencesListViewModelTest {
     @Test
     fun deleteThenUndo_restoresSequence() = runTest {
         val saved = repository.save(SequenceTemplates.quickCalm())
-        val viewModel = SequencesListViewModel(repository, settings, bells)
+        val viewModel = SequencesListViewModel(repository, settings, bells, sessions)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.delete(saved.id)
@@ -60,7 +65,7 @@ class SequencesListViewModelTest {
     @Test
     fun duplicateAndRename() = runTest {
         val saved = repository.save(SequenceTemplates.classicSit())
-        val viewModel = SequencesListViewModel(repository, settings, bells)
+        val viewModel = SequencesListViewModel(repository, settings, bells, sessions)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.duplicate(saved.id, " (copy)")
@@ -74,7 +79,7 @@ class SequencesListViewModelTest {
     @Test
     fun aMutedBellStream_isShownBeforeASitStarts_andClearsWhenTurnedUp() = runTest {
         bells.mutedOutputs.value = setOf(AudioOutput.ALARM)
-        val viewModel = SequencesListViewModel(repository, settings, bells)
+        val viewModel = SequencesListViewModel(repository, settings, bells, sessions)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         assertThat(viewModel.uiState.value.mutedOutput).isEqualTo(AudioOutput.ALARM)
 
@@ -90,7 +95,7 @@ class SequencesListViewModelTest {
     fun twoSameNamedDeletes_eachGetTheirOwnKey_andALateTimeoutLeavesTheNewerUndo() = runTest {
         val first = repository.save(SequenceTemplates.quickCalm())
         val second = repository.save(SequenceTemplates.quickCalm())
-        val viewModel = SequencesListViewModel(repository, settings, bells)
+        val viewModel = SequencesListViewModel(repository, settings, bells, sessions)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.delete(first.id)
@@ -110,7 +115,7 @@ class SequencesListViewModelTest {
     @Test
     fun leavingTheList_forgetsThePendingUndo() = runTest {
         val saved = repository.save(SequenceTemplates.quickCalm())
-        val viewModel = SequencesListViewModel(repository, settings, bells)
+        val viewModel = SequencesListViewModel(repository, settings, bells, sessions)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.delete(saved.id)
@@ -118,5 +123,18 @@ class SequencesListViewModelTest {
 
         assertThat(viewModel.uiState.value.recentlyDeleted).isNull()
         assertThat(viewModel.uiState.value.cards).isEmpty()
+    }
+
+    @Test
+    fun aRunningSit_isOfferedToReturnTo_untilItEnds() = runTest {
+        val viewModel = SequencesListViewModel(repository, settings, bells, sessions)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        assertThat(viewModel.uiState.value.sitRunning).isFalse()
+
+        sessions.begin(SessionFixtures.plan(SessionFixtures.timed(10.minutes)))
+        assertThat(viewModel.uiState.value.sitRunning).isTrue()
+
+        sessions.end()
+        assertThat(viewModel.uiState.value.sitRunning).isFalse()
     }
 }
