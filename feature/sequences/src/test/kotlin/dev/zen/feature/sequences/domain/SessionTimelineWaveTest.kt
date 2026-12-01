@@ -107,6 +107,58 @@ class SessionTimelineWaveTest {
         assertThat(SessionTimeline.recordTap(rt, t0 + 11_000L).feedback).isEqualTo(TapFeedback.Bead)
     }
 
+    // A tap a moment before the wave finished its breath, and then the wave, counted that breath twice.
+    @Test
+    fun aTapJustBeforeACycleEnds_isThatCyclesBead_notAnExtraOne() {
+        var rt = begin(waveCount(24, minIntervalMs = 500L))
+        val tap = SessionTimeline.recordTap(rt, t0 + 7_400L)
+        assertThat(tap.feedback).isEqualTo(TapFeedback.Bead)
+        rt = tap.runtime
+
+        val cycle = SessionTimeline.advanceDueTransitions(rt, t0 + 8_000L)
+        val cursor = cycle.runtime.cursor as RuntimeCursor.InStage
+        assertThat(cursor.currentCount).isEqualTo(1)
+        assertThat(cursor.waveCyclesCounted).isEqualTo(1)
+        assertThat(cycle.runtime.totalBreathsCounted).isEqualTo(1)
+        assertThat(cycle.feedback).isNull()
+        assertThat(SessionTimeline.nextBoundary(cycle.runtime)?.atElapsed).isEqualTo(t0 + 16_000L)
+
+        // The next breath is the wave's again.
+        val next = SessionTimeline.advanceDueTransitions(cycle.runtime, t0 + 16_000L)
+        assertThat((next.runtime.cursor as RuntimeCursor.InStage).currentCount).isEqualTo(2)
+        assertThat(next.feedback).isEqualTo(TapFeedback.Bead)
+    }
+
+    @Test
+    fun aTapWhileTheCycleAlarmIsOverdue_isThatCyclesBead() {
+        var rt = begin(waveCount(24, minIntervalMs = 500L))
+        // The cycle ended at 8 s, but Doze held its alarm; the hand counts the breath first.
+        rt = SessionTimeline.recordTap(rt, t0 + 8_600L).runtime
+        val late = SessionTimeline.advanceDueTransitions(rt, t0 + 8_900L)
+        assertThat((late.runtime.cursor as RuntimeCursor.InStage).currentCount).isEqualTo(1)
+        assertThat(late.feedback).isNull()
+    }
+
+    @Test
+    fun aTapJustAfterAWaveBead_isIgnored_evenWithAShortRefractory() {
+        var rt = begin(waveCount(24, minIntervalMs = 300L))
+        rt = SessionTimeline.advanceDueTransitions(rt, t0 + 8_000L).runtime
+        assertThat(SessionTimeline.recordTap(rt, t0 + 8_700L).feedback).isNull()
+        assertThat(SessionTimeline.recordTap(rt, t0 + 10_000L).feedback).isEqualTo(TapFeedback.Bead)
+    }
+
+    @Test
+    fun aCycleCreditedToATap_doesNotRingTheEndBellOfAStageItDidNotFinish() {
+        var rt = begin(waveCount(3, minIntervalMs = 500L), waveCount(3))
+        rt = SessionTimeline.advanceDueTransitions(rt, t0 + 8_000L).runtime
+        rt = SessionTimeline.recordTap(rt, t0 + 15_500L).runtime
+        // Count is 2 of 3; the 16 s cycle would have been the third, but the tap already took that breath.
+        val cycle = SessionTimeline.advanceDueTransitions(rt, t0 + 16_000L)
+        assertThat(cycle.bell).isNull()
+        assertThat((cycle.runtime.cursor as RuntimeCursor.InStage).index).isEqualTo(0)
+        assertThat((cycle.runtime.cursor as RuntimeCursor.InStage).currentCount).isEqualTo(2)
+    }
+
     @Test
     fun pause_disarmsTheWave_andResumeShiftsItByThePause() {
         var rt = begin(waveCount(24))

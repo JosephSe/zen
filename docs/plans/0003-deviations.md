@@ -444,3 +444,7 @@ The morning summary and Insights read Health Connect when the night or the permi
 ## Fix — Adopting a Sweet Spot Reported a Level It Did Not Save
 
 *Use −20 dB as the default* saved a cue boost clamped to −1..+6 dB above the profile's floor, so the default chime could end up well below the level the button and the confirmation (*now chimes at −20 dB*) named. `SweetSpots.adoptedLevel` gives the level actually saved (floor plus the clamped boost); the button offers it, and when it is capped says so and names the chime's own level, and the confirmation names it too.
+
+## Fix — A Tap and the Wave Counted One Breath Twice
+
+In a Count stage that counts beads from the Pranic Wave, a wave bead already sets the tap refractory anchor, but a habitual tap a moment *before* the wave finished its breath, or while that cycle's alarm was overdue (Doze), counted the breath and then the wave counted it again. A tap within `WAVE_TAP_WINDOW_MS` (1.5 s, at most half a cycle) of a cycle's end is now that cycle's bead: the cycle moves on (the next wave boundary is unchanged) without a second bead, tick or, if it would have ended the stage, its bell; `advanceDueTransitions` now takes a wave cycle's bell from the bead it actually counted. A tap inside that window after a wave bead is ignored even when the stage's refractory is shorter. Taps further from a cycle's end still count on their own, as before.

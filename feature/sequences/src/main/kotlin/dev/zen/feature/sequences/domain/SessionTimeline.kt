@@ -1,6 +1,7 @@
 package dev.zen.feature.sequences.domain
 
 import dev.zen.core.common.PranicWaveMath
+import kotlin.math.abs
 import kotlin.time.Duration
 
 /** Immutable snapshot of what a session plays (plan §5.3). Embedded in the runtime so restore never needs Room. */
@@ -143,6 +144,9 @@ data class EndResult(
  * takes `nowElapsed` (`SystemClock.elapsedRealtime()`).
  */
 object SessionTimeline {
+    /** A tap within this of a wave cycle's end is the breath that cycle counts (plan 0003 §1.2). */
+    const val WAVE_TAP_WINDOW_MS = 1_500L
+
     fun start(plan: SessionPlan, nowElapsed: Long, nowWall: Long): Transition {
         val base =
             SessionRuntime(
@@ -214,6 +218,8 @@ object SessionTimeline {
         while (true) {
             val boundary = nextBoundary(current) ?: break
             if (nowElapsed < boundary.atElapsed) break
+            // A wave cycle rings only if its bead really ends the stage (a tap may have taken that breath).
+            var stepBell = boundary.bell
             current =
                 when (boundary.kind) {
                     BoundaryKind.PREP_END -> current.enterStage(0, boundary.atElapsed, paused = false).bump()
@@ -231,11 +237,12 @@ object SessionTimeline {
 
                     BoundaryKind.WAVE_CYCLE -> {
                         val bead = current.countWaveCycle(boundary.atElapsed)
-                        feedback = bead.feedback
+                        bead.feedback?.let { feedback = it }
+                        stepBell = bead.bell
                         bead.runtime
                     }
                 }
-            if (boundary.bell != null) bell = boundary.bell
+            if (stepBell != null) bell = stepBell
         }
         return Transition(current, bell, feedback)
     }
@@ -247,6 +254,9 @@ object SessionTimeline {
         if (rt.isPaused) return ignored
         val lastTap = cursor.lastCountTapElapsed
         if (lastTap != null && nowElapsed - lastTap < spec.minIntervalMs) return ignored
+        // The breath the wave has just counted, tapped a moment late: already a bead.
+        val cycleEnd = rt.lastWaveCycleEnd(cursor, spec)
+        if (cycleEnd != null && lastTap == cycleEnd && nowElapsed - cycleEnd <= waveTapWindow(spec, cursor.waveCyclesCounted - 1)) return ignored
 
         return rt.countBead(cursor, spec, nowElapsed, activeElapsedInCursor(rt, nowElapsed), fromWave = false)
     }
@@ -332,7 +342,29 @@ object SessionTimeline {
         val cursor = this.cursor as RuntimeCursor.InStage
         val spec = plan.stages[cursor.index].spec as StageSpec.Count
         val activeMs = atElapsed - cursorStartedElapsed - cursorPausedMs
-        return countBead(cursor.copy(waveCyclesCounted = cursor.waveCyclesCounted + 1), spec, atElapsed, activeMs, fromWave = true)
+        val cycled = cursor.copy(waveCyclesCounted = cursor.waveCyclesCounted + 1)
+        // A hand tap (not the previous cycle's own bead) just before this cycle ended, or while its
+        // alarm was overdue, already counted this breath: the cycle moves on without a second bead.
+        val lastTap = cursor.lastCountTapElapsed
+        val tappedThisBreath =
+            lastTap != null &&
+                lastTap != lastWaveCycleEnd(cursor, spec) &&
+                abs(atElapsed - lastTap) <= waveTapWindow(spec, cursor.waveCyclesCounted)
+        if (tappedThisBreath) return TapResult(copy(cursor = cycled.copy(lastCountTapElapsed = atElapsed)).bump(), feedback = null, bell = null)
+        return countBead(cycled, spec, atElapsed, activeMs, fromWave = true)
+    }
+
+    /** When the last wave cycle counted in this stage ended; `null` before the first. */
+    private fun SessionRuntime.lastWaveCycleEnd(cursor: RuntimeCursor.InStage, spec: StageSpec.Count): Long? {
+        val timing = spec.wave?.toTiming() ?: return null
+        if (!spec.countsFromWave || cursor.waveCyclesCounted == 0) return null
+        return cursorStartedElapsed + cursorPausedMs + PranicWaveMath.cycleEndMs(timing, cursor.waveCyclesCounted - 1)
+    }
+
+    /** How near a cycle's end a tap still counts as that breath: [WAVE_TAP_WINDOW_MS], at most half the cycle. */
+    private fun waveTapWindow(spec: StageSpec.Count, cycle: Int): Long {
+        val timing = spec.wave?.toTiming() ?: return 0L
+        return minOf(WAVE_TAP_WINDOW_MS, PranicWaveMath.cycleDurationMs(timing, cycle.coerceAtLeast(0)) / 2)
     }
 
     /**
