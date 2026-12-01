@@ -12,6 +12,8 @@ constructor(
     private val controller: LiminalController,
 ) : WristTapHandler {
     override suspend fun onWristTap(): WristTapResult? {
+        // The tap may be what started this process; the night it belongs to is still on disk.
+        controller.restoreIfNeeded()
         if (controller.night.value?.runtime?.isFinished != false) return null
         return when (controller.tap()) {
             NightTapKind.BOOKMARKED -> WristTapResult.BOOKMARKED

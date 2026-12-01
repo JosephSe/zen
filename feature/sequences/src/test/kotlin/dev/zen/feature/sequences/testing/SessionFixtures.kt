@@ -114,8 +114,13 @@ class FakeSessionController(
 
     override suspend fun onAlarm(token: String, sequenceNumber: Int) = Unit
 
+    /** A sit saved on disk by a process that has since died; [restoreIfNeeded] brings it back. */
+    var savedSit: SessionPlan? = null
+
     override suspend fun restoreIfNeeded() {
         calls += "restore"
+        val saved = savedSit ?: return
+        if (state.value == null) begin(saved)
     }
 
     override fun dismissFinished() {

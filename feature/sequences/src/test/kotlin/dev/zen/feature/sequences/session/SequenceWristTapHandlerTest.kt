@@ -17,7 +17,16 @@ class SequenceWristTapHandlerTest {
     @Test
     fun withNoSit_theTapIsLeftForOtherPractices() = runTest {
         assertThat(handler.onWristTap()).isNull()
-        assertThat(controller.calls).isEmpty()
+        assertThat(controller.calls).doesNotContain("tap")
+    }
+
+    // A tap can be what wakes a phone whose process was killed: the sit is still on disk.
+    @Test
+    fun afterAColdStart_aWristTapRestoresTheSitFirst_andCountsTheBead() = runTest {
+        controller.savedSit = SessionFixtures.plan(SessionFixtures.count(target = 108, milestone = 2, minIntervalMs = 0L))
+
+        assertThat(handler.onWristTap()).isEqualTo(WristTapResult.BEAD)
+        assertThat(controller.calls).containsExactly("restore", "tap").inOrder()
     }
 
     @Test

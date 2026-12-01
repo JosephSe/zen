@@ -21,6 +21,16 @@ class LiminalWristTapHandlerTest {
         assertThat(controller.taps).isEqualTo(0)
     }
 
+    // A tap can be what wakes a phone whose process was killed: the night is still on disk.
+    @Test
+    fun afterAColdStart_aWristTapRestoresTheNightFirst_andIsNotDropped() = runTest {
+        controller.savedNight = LiminalConfig(profile = AcousticProfile(id = 1L, name = "Pillow"), runBedtimeConditioning = false)
+
+        assertThat(handler.onWristTap()).isEqualTo(WristTapResult.BOOKMARKED)
+        assertThat(controller.restores).isEqualTo(1)
+        assertThat(controller.taps).isEqualTo(1)
+    }
+
     @Test
     fun duringTheNight_aWristTapBookmarksLikeThePhoneScreen() = runTest {
         controller.start(LiminalConfig(profile = AcousticProfile(id = 1L, name = "Pillow"), runBedtimeConditioning = false))

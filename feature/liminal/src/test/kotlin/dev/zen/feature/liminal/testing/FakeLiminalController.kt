@@ -71,8 +71,13 @@ class FakeLiminalController(
         state.value = active.copy(runtime = LiminalTimeline.advanceDue(active.runtime, clock.elapsedRealtime()).runtime)
     }
 
+    /** A night saved on disk by a process that has since died; [restoreIfNeeded] brings it back. */
+    var savedNight: LiminalConfig? = null
+
     override suspend fun restoreIfNeeded() {
         restores++
+        val saved = savedNight ?: return
+        if (state.value == null) start(saved)
     }
 
     override fun dismissFinished() {

@@ -1,5 +1,6 @@
 package dev.zen.app.wrist
 
+import android.os.PowerManager
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import dagger.hilt.android.AndroidEntryPoint
@@ -11,7 +12,6 @@ import dev.zen.core.wrist.WristProtocol
 import dev.zen.core.wrist.WristTapHandler
 import dev.zen.core.wrist.WristVerdicts
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -40,16 +40,28 @@ class ZenWristListenerService : WearableListenerService() {
 
             WristProtocol.GHOST_TAP_DECLINED -> {
                 val pulse = WristProtocol.decodePulse(event.data)
-                declineHandlers.forEach { it.onGhostTapDeclined(pulse) }
+                appScope.launchHoldingWakeLock(power(), WAKE_LOCK_TAG, HANDLING_MAX_MS) {
+                    declineHandlers.forEach { it.onGhostTapDeclined(pulse) }
+                }
             }
 
+            // Handled off this callback (restoring a night takes a database read), so the phone is kept awake until done.
             WristProtocol.TAP -> {
                 val node = event.sourceNodeId
-                appScope.launch {
+                appScope.launchHoldingWakeLock(power(), WAKE_LOCK_TAG, HANDLING_MAX_MS) {
                     val result = WristTapHandler.route(tapHandlers)
                     link.reply(node, WristProtocol.TAP_RESULT, WristProtocol.encode(result))
                 }
             }
         }
+    }
+
+    private fun power(): PowerManager? = getSystemService(PowerManager::class.java)
+
+    private companion object {
+        const val WAKE_LOCK_TAG = "zen:wrist-message"
+
+        /** Restoring a practice and answering the watch; a stuck handler never holds the phone longer. */
+        const val HANDLING_MAX_MS = 15_000L
     }
 }

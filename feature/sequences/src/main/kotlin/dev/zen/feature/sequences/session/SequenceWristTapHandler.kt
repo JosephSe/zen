@@ -15,6 +15,8 @@ constructor(
     private val controller: SessionController,
 ) : WristTapHandler {
     override suspend fun onWristTap(): WristTapResult? {
+        // The tap may be what started this process; the sit it belongs to is still on disk.
+        controller.restoreIfNeeded()
         if (controller.session.value?.runtime?.isFinished != false) return null
         return when (controller.recordCountTap()) {
             TapFeedback.Bead -> WristTapResult.BEAD
