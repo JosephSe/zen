@@ -112,8 +112,9 @@ class ActiveSessionDataStoreTest {
             assertThat(coordinator2.activePractice.value).isEqualTo(ActivePracticeType.SEQUENCE)
             assertThat(coordinator2.tryAcquire(ActivePracticeType.LIMINAL)).isFalse()
 
+            // As the controller does when the sit ends.
             store2.clear()
-            runCurrent()
+            coordinator2.release(ActivePracticeType.SEQUENCE)
             assertThat(coordinator2.activePractice.value).isEqualTo(ActivePracticeType.NONE)
             assertThat(coordinator2.tryAcquire(ActivePracticeType.LIMINAL)).isTrue()
             assertThat(coordinator2.activePractice.value).isEqualTo(ActivePracticeType.LIMINAL)

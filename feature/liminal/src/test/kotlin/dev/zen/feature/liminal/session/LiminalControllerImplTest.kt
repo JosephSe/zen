@@ -316,6 +316,24 @@ class LiminalControllerImplTest {
     }
 
     @Test
+    fun restoreWhileASitHoldsTheClaim_startsNothingAndKeepsTheSnapshot() = runTest {
+        controller().start(config())
+        val saved = snapshots.state.value
+        coordinator.setActive(ActivePracticeType.SEQUENCE)
+        alarms.armed = null
+        val startsBefore = serviceStarts
+
+        val revived = controller()
+        revived.restoreIfNeeded()
+
+        assertThat(revived.night.value).isNull()
+        assertThat(alarms.armed).isNull()
+        assertThat(serviceStarts).isEqualTo(startsBefore)
+        assertThat(snapshots.state.value).isEqualTo(saved)
+        assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.SEQUENCE)
+    }
+
+    @Test
     fun restoreAfterReboot_logsTheNightAsInterruptedAndReleases() = runTest {
         controller().start(config())
         coordinator.setActive(ActivePracticeType.LIMINAL)

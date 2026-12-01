@@ -225,7 +225,8 @@ constructor(
                     coordinator.release(ActivePracticeType.LIMINAL)
                     return@withLock false
                 }
-                coordinator.tryAcquire(ActivePracticeType.LIMINAL)
+                // A sit holds the claim: nothing runs beside it, and the night stays on disk.
+                if (!coordinator.tryAcquire(ActivePracticeType.LIMINAL)) return@withLock false
                 // Do not advance here: an overdue boundary re-arms in the past and fires at once,
                 // so onAlarm (not restore) rings its cue exactly once.
                 commit(snapshot.token, runtime)

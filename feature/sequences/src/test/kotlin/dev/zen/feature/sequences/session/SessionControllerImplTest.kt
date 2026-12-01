@@ -380,6 +380,25 @@ class SessionControllerImplTest {
     }
 
     @Test
+    fun restore_whileANightHoldsTheClaim_startsNothingAndKeepsTheSnapshot() = runTest {
+        controller(sequence(StageSpec.Timed(1.minutes))).start(SequenceId(1L))
+        runCurrent()
+        val saved = snapshots.state.value
+        coordinator.setActive(ActivePracticeType.LIMINAL)
+        alarms.armed = null
+        val startsBefore = serviceStarts
+
+        val restored = controller(sequence(StageSpec.Timed(1.minutes)))
+        restored.restoreIfNeeded()
+
+        assertThat(restored.session.value).isNull()
+        assertThat(alarms.armed).isNull()
+        assertThat(serviceStarts).isEqualTo(startsBefore)
+        assertThat(snapshots.state.value).isEqualTo(saved)
+        assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.LIMINAL)
+    }
+
+    @Test
     fun restore_afterReboot_logsInterruptedAndClears() = runTest {
         controller(sequence(StageSpec.Timed(1.minutes))).start(SequenceId(1L))
         bootCount = 43

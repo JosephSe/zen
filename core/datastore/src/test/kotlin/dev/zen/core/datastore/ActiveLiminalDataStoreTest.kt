@@ -52,7 +52,7 @@ class ActiveLiminalDataStoreTest {
     }
 
     @Test
-    fun coordinator_treatsAPersistedNightAsActiveUntilItIsCleared() {
+    fun coordinator_treatsAPersistedNightAsActiveUntilItIsReleased() {
         val file = tempFolder.newFile("active_liminal_coord.preferences_pb")
         runTest {
             val store = ActiveLiminalDataStoreImpl(PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file }))
@@ -67,8 +67,9 @@ class ActiveLiminalDataStoreTest {
             assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.LIMINAL)
             assertThat(coordinator.tryAcquire(ActivePracticeType.SEQUENCE)).isFalse()
 
+            // As the controller does when the night ends.
             store.clear()
-            runCurrent()
+            coordinator.release(ActivePracticeType.LIMINAL)
             assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.NONE)
             assertThat(coordinator.tryAcquire(ActivePracticeType.SEQUENCE)).isTrue()
         }

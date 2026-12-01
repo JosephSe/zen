@@ -321,3 +321,7 @@ Added at the user's request (design: `docs/superpowers/specs/2026-12-01-history-
 
 The sequence and stage name fields keep their own text so the cursor never jumps, and nothing reloaded it after *Undo*: the field showed the undone name, and the next keystroke wrote it back. `SequenceEditorUiState.undoGeneration` now counts Undos, and each name field re-reads the buffer when it changes. The field text is no longer saved with the screen state (`rememberSaveable`); the ViewModel's buffer already survives rotation and is the only truth.
 
+## Fix — A Sit and a Night Could Run Together
+
+Both controllers ignored a refused claim while restoring, the coordinator granted claims before it had read the saved snapshots, and it also released a claim whenever it saw a snapshot cleared. The last meant the previous sit's `clear()`, observed late, freed a repeated sit mid-session. `ActivePracticeCoordinatorImpl` now reads both stores once, makes every acquisition and release wait for that read, and afterwards moves the claim only through `tryAcquire` and `release` (instead of the suggested ownership tokens: both controllers already release explicitly). If both snapshots are on disk, the one saved last owns the claim. A refused restore starts nothing and leaves its snapshot in place, to be restored later or closed as interrupted once it is stale.
+
