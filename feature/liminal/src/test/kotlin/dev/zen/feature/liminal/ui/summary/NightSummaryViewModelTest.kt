@@ -147,6 +147,36 @@ class NightSummaryViewModelTest {
         assertThat(history.journalSaves.last()).isEqualTo(Triple(2L, "Rolled out", emptySet<NightTag>()))
     }
 
+    // A tag toggled inside the note's 500 ms pause was overwritten when the note saved with the old tags.
+    @Test
+    fun aTagToggledWhileTheNoteWaits_survivesTheNoteSave() = runTest(mainDispatcherRule.testDispatcher) {
+        history.saveLatencyMs = 200L
+        val vm = viewModel(2L)
+        vm.onNoteChange("Rolled out")
+        advanceTimeBy(400L)
+        vm.onTagToggled(NightTag.VIBRATIONS)
+        // Saves run on the app scope (backgroundScope here), which advanceUntilIdle does not wait for.
+        advanceTimeBy(2_000L)
+
+        val saved = history.nights.value.single { it.id == 2L }
+        assertThat(saved.tags).containsExactly(NightTag.VIBRATIONS)
+        assertThat(saved.notes).isEqualTo("Rolled out")
+        assertThat(vm.uiState.value.record?.tags).containsExactly(NightTag.VIBRATIONS)
+    }
+
+    @Test
+    fun twoQuickTagToggles_bothStick() = runTest(mainDispatcherRule.testDispatcher) {
+        history.saveLatencyMs = 200L
+        val vm = viewModel(2L)
+        vm.onTagToggled(NightTag.VIBRATIONS)
+        vm.onTagToggled(NightTag.LUCID_DREAM)
+        runCurrent()
+        assertThat(vm.uiState.value.record?.tags).containsExactly(NightTag.VIBRATIONS, NightTag.LUCID_DREAM)
+        advanceTimeBy(2_000L)
+
+        assertThat(history.nights.value.single { it.id == 2L }.tags).containsExactly(NightTag.VIBRATIONS, NightTag.LUCID_DREAM)
+    }
+
     // K3: voice memos.
 
     @Test

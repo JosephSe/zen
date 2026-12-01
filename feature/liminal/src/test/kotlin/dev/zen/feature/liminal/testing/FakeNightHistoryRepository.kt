@@ -3,6 +3,7 @@ package dev.zen.feature.liminal.testing
 import dev.zen.feature.liminal.data.NightHistoryRepository
 import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.NightTag
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -13,6 +14,9 @@ class FakeNightHistoryRepository(
     /** Newest first. */
     val nights = MutableStateFlow(initial)
     val journalSaves = mutableListOf<Triple<Long, String, Set<NightTag>>>()
+
+    /** How long a journal save takes to land and come back, like a Room write and its emission. */
+    var saveLatencyMs = 0L
 
     override fun observeNights(): Flow<List<NightRecord>> = nights
 
@@ -25,6 +29,7 @@ class FakeNightHistoryRepository(
     override suspend fun latestId(): Long? = nights.value.firstOrNull()?.id
 
     override suspend fun saveJournal(id: Long, notes: String, tags: Set<NightTag>) {
+        if (saveLatencyMs > 0) delay(saveLatencyMs)
         journalSaves += Triple(id, notes, tags)
         nights.value = nights.value.map { if (it.id == id) it.copy(notes = notes, tags = tags) else it }
     }

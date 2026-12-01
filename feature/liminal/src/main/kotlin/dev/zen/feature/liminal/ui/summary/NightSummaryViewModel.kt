@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -109,6 +111,12 @@ constructor(
 ) : ViewModel() {
     private val sessionId: Long = savedStateHandle.get<Long>(ARG_SESSION_ID) ?: 0L
     private val noteDraft = MutableStateFlow<String?>(null)
+
+    /** Tags as last chosen here; ahead of Room until the save comes back. */
+    private val tagsDraft = MutableStateFlow<Set<NightTag>?>(null)
+
+    /** Journal saves run one at a time and each writes the latest note and tags, so none undoes another. */
+    private val journalMutex = Mutex()
     private val adopted = MutableStateFlow<Set<Long>>(emptySet())
     private var noteSaveJob: Job? = null
     private val durations = MutableStateFlow<Map<String, Long?>>(emptyMap())
@@ -140,8 +148,8 @@ constructor(
         }
 
     val uiState: StateFlow<NightSummaryUiState> =
-        combine(record, profiles.observeProfiles(), noteDraft, adopted, extras) { loaded, list, draft, adoptedCues, extra ->
-            val night = loaded?.record
+        combine(record, profiles.observeProfiles(), combine(noteDraft, tagsDraft, ::Pair), adopted, extras) { loaded, list, (draft, tags), adoptedCues, extra ->
+            val night = loaded?.record?.let { saved -> tags?.let { saved.copy(tags = it) } ?: saved }
             if (loaded == null) {
                 NightSummaryUiState()
             } else {
@@ -282,9 +290,11 @@ constructor(
 
     fun onTagToggled(tag: NightTag) {
         val night = record.value?.record ?: return
-        val tags = if (tag in night.tags) night.tags - tag else night.tags + tag
-        val notes = noteDraft.value ?: night.notes
-        appScope.launch { history.saveJournal(night.id, notes, tags) }
+        val current = tagsDraft.value ?: night.tags
+        tagsDraft.value = if (tag in current) current - tag else current + tag
+        // The save below carries the note as typed so far, so the pending note save is not needed.
+        noteSaveJob?.cancel()
+        saveJournal()
     }
 
     fun onNoteChange(note: String) {
@@ -293,7 +303,7 @@ constructor(
         noteSaveJob =
             viewModelScope.launch {
                 delay(NOTE_SAVE_DELAY_MS)
-                flushNote()
+                saveJournal()
             }
     }
 
@@ -323,7 +333,7 @@ constructor(
         player.release()
         if (noteSaveJob?.isActive == true) {
             noteSaveJob?.cancel()
-            appScope.launch { flushNote() }
+            saveJournal()
         }
     }
 
@@ -332,10 +342,16 @@ constructor(
         progressJob = null
     }
 
-    private suspend fun flushNote() {
-        val night = record.value?.record ?: return
-        val note = noteDraft.value ?: return
-        if (note != night.notes) history.saveJournal(night.id, note, night.tags)
+    /** Writes the latest note and tags; on the app scope, so a save still lands after the screen closes. */
+    private fun saveJournal() {
+        appScope.launch {
+            journalMutex.withLock {
+                val night = record.value?.record ?: return@withLock
+                val notes = noteDraft.value ?: night.notes
+                val tags = tagsDraft.value ?: night.tags
+                if (notes != night.notes || tags != night.tags) history.saveJournal(night.id, notes, tags)
+            }
+        }
     }
 
     private fun source(): Flow<Flow<NightRecord?>> = flow {

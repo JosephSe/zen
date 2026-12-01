@@ -432,3 +432,7 @@ The list's Undo snackbar ran in a `LaunchedEffect` keyed on the deleted sequence
 ## Fix — A New Sequence Was Saved Twice After Process Death
 
 The editor of a new sequence inserted it on its first autosave but kept `sequenceId = 0` in its `SavedStateHandle`, so after process death it reopened as a blank new sequence and its next save inserted another. `persist()` now writes the new id to the handle (`ARG_SEQUENCE_ID`) after that first insert, so a recreated editor loads the saved sequence instead.
+
+## Fix — An Outcome Chip Could Lose to the Dream Note
+
+On the morning summary a tag toggle saved the note and tags at once, while a typed note saved 500 ms after the last keystroke with the tags Room had last emitted. A chip toggled inside that pause was overwritten when the note saved, and two quick toggles each started from the same old tags, so the first was lost. `NightSummaryViewModel` now keeps the tags as last chosen (`tagsDraft`, shown at once) beside the note draft, and every journal save goes through one `Mutex` on the app scope and writes the latest note and tags when it runs, so no save can undo a later choice. A toggle also drops the pending note save, since its own save carries the note.
