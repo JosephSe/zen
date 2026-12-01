@@ -164,6 +164,7 @@
 
 ### 17. Voice memo playback lacks `ON_STOP` pause, audio focus, off-main `MediaPlayer.prepare()`, and `IllegalStateException` guards
 - **Impact / Area:** High — Audio Lifecycle & Main-Thread Safety (`:feature:liminal`)
+- **Status:** ✅ Done in `e95088a`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/summary/NightSummaryScreen.kt:84-109`
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/data/VoiceMemoPlayer.kt:50-96`
