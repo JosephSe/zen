@@ -1,6 +1,7 @@
 package dev.zen.feature.liminal.testing
 
 import dev.zen.feature.liminal.data.VoiceMemoPlayer
+import kotlinx.coroutines.CompletableDeferred
 
 /** A position the test moves by hand; [finish] simulates the memo playing to its end. */
 class FakeVoiceMemoPlayer(
@@ -11,15 +12,21 @@ class FakeVoiceMemoPlayer(
     var position = 0L
     var releases = 0
     private var onComplete: (() -> Unit)? = null
+    private var onInterrupted: (() -> Unit)? = null
+
+    /** While set, [play] stays in preparation until it completes. */
+    var preparing: CompletableDeferred<Unit>? = null
 
     override fun durationOf(name: String): Long? = durations[name]
 
-    override fun play(name: String, fromMs: Long, onComplete: () -> Unit): Boolean {
+    override suspend fun play(name: String, fromMs: Long, onComplete: () -> Unit, onInterrupted: () -> Unit): Boolean {
+        preparing?.await()
         if (name !in durations) return false
         loaded = name
         position = fromMs
         playing = true
         this.onComplete = onComplete
+        this.onInterrupted = onInterrupted
         return true
     }
 
@@ -38,6 +45,12 @@ class FakeVoiceMemoPlayer(
         loaded = null
         playing = false
         position = 0L
+    }
+
+    /** A call or another app takes audio focus: the player pauses itself and says so. */
+    fun interrupt() {
+        playing = false
+        onInterrupted?.invoke()
     }
 
     fun finish() {

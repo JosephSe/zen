@@ -23,6 +23,7 @@ import dev.zen.feature.liminal.testing.NightFixtures.WALL0
 import dev.zen.feature.liminal.testing.NightFixtures.bookmark
 import dev.zen.feature.liminal.testing.NightFixtures.chime
 import dev.zen.feature.liminal.testing.NightFixtures.record
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -163,6 +164,7 @@ class NightSummaryViewModelTest {
         val vm = viewModel(3L)
 
         vm.toggleMemo(memoA)
+        runCurrent()
         player.position = 5_000L
         advanceTimeBy(250L)
         assertThat(vm.uiState.value.playback).isEqualTo(MemoPlayback(memoA, 5_000L, playing = true))
@@ -275,6 +277,87 @@ class NightSummaryViewModelTest {
         runCurrent()
 
         assertThat(history.deletedMemos).containsExactly(memoA)
+    }
+
+    /** Clears the ViewModel afterwards, so a failed assertion cannot leave its progress loop running. */
+    private inline fun NightSummaryViewModel.closing(block: () -> Unit) {
+        val store = ViewModelStore().apply { put("summary", this@closing) }
+        try {
+            block()
+        } finally {
+            store.clear()
+        }
+    }
+
+    @Test
+    fun anInterruption_showsTheMemoPausedWhereItStopped() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel(3L)
+        vm.closing {
+            vm.toggleMemo(memoA)
+            runCurrent()
+            player.position = 7_000L
+
+            player.interrupt()
+            runCurrent()
+
+            assertThat(vm.uiState.value.playback).isEqualTo(MemoPlayback(memoA, 7_000L, playing = false))
+        }
+    }
+
+    @Test
+    fun pauseMemo_pausesWhatIsPlaying() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel(3L)
+        vm.closing {
+            vm.toggleMemo(memoA)
+            runCurrent()
+            player.position = 3_000L
+
+            vm.pauseMemo()
+            runCurrent()
+
+            assertThat(player.playing).isFalse()
+            assertThat(vm.uiState.value.playback).isEqualTo(MemoPlayback(memoA, 3_000L, playing = false))
+        }
+    }
+
+    @Test
+    fun pausingWhileAMemoIsStillPreparing_neverStartsIt() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel(3L)
+        vm.closing {
+            val preparing = CompletableDeferred<Unit>()
+            player.preparing = preparing
+            vm.toggleMemo(memoA)
+            runCurrent()
+            assertThat(vm.uiState.value.playback).isEqualTo(MemoPlayback(memoA, 0L, playing = true))
+
+            vm.toggleMemo(memoA)
+            preparing.complete(Unit)
+            runCurrent()
+
+            assertThat(player.playing).isFalse()
+            assertThat(vm.uiState.value.playback).isEqualTo(MemoPlayback(memoA, 0L, playing = false))
+        }
+    }
+
+    @Test
+    fun choosingAnotherMemoWhileOnePrepares_playsOnlyTheSecond() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel(3L)
+        vm.closing {
+            val preparing = CompletableDeferred<Unit>()
+            player.preparing = preparing
+            vm.toggleMemo(memoA)
+            runCurrent()
+
+            vm.toggleMemo(memoB)
+            // A scrub before it is ready is kept.
+            vm.seekMemo(memoB, 2_000L)
+            preparing.complete(Unit)
+            runCurrent()
+
+            assertThat(player.loaded).isEqualTo(memoB)
+            assertThat(player.position).isEqualTo(2_000L)
+            assertThat(vm.uiState.value.playback).isEqualTo(MemoPlayback(memoB, 2_000L, playing = true))
+        }
     }
 
     @Test

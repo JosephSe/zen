@@ -91,6 +91,8 @@ fun NightSummaryRouteScreen(
     }
     BackHandler(onBack = done)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshHealth() }
+    // A dream memo never plays on after Home or the lock button.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.pauseMemo() }
     val requestHealth = rememberHealthPermissionRequest(viewModel::onHealthPermissionResult)
     NightSummaryScreen(
         state = state,

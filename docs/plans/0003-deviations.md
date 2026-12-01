@@ -357,3 +357,6 @@ Each memo row was swipe-to-delete around a horizontal scrubber, and a dismissed 
 
 `NightViewModel` rebuilt the screen every 500 ms for the whole night, while *keep screen on* held the phone awake, although only the 3-minute conditioning countdown changes with time. The ticker now runs only in the conditioning phase; afterwards the screen updates when the night or the recorder changes. The once-a-minute pixel drift of the status line is unchanged. The battery effect has not been measured.
 
+## Fix — Voice Memo Playback Kept Going and Blocked the Screen
+
+Playing a memo ran `MediaPlayer.prepare()` on the main thread, took no audio focus, kept playing after Home or the lock button, and a player in the wrong state threw `IllegalStateException` into the UI. `MediaVoiceMemoPlayer.play` is now a suspend function: the file is prepared on the IO dispatcher, a preparation that is cancelled, released or overtaken by another memo is thrown away, and every player call is guarded so that a failed player is discarded and the next play starts a new one. Playing asks for transient audio focus (speech); if it is refused the memo does not start, and losing it (a call, another app) pauses the memo and the row shows it paused where it stopped. `NightSummaryRouteScreen` pauses on `ON_STOP`. A scrub made while a memo is still preparing is applied when it starts.

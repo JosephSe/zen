@@ -113,6 +113,7 @@ constructor(
     private var noteSaveJob: Job? = null
     private val durations = MutableStateFlow<Map<String, Long?>>(emptyMap())
     private val playback = MutableStateFlow<MemoPlayback?>(null)
+    private var playJob: Job? = null
     private var progressJob: Job? = null
     private val health = MutableStateFlow(sleep.access())
     private val healthDenied = MutableStateFlow(false)
@@ -196,31 +197,41 @@ constructor(
     fun toggleMemo(name: String) {
         val current = playback.value
         if (current?.name == name && current.playing) {
-            player.pause()
-            stopProgress()
-            playback.value = current.copy(positionMs = player.positionMs(), playing = false)
+            pauseMemo()
             return
         }
         val length = durations.value[name]
         val from = current?.takeIf { it.name == name }?.positionMs?.takeIf { length == null || it < length } ?: 0L
-        val started =
-            player.play(name, from) {
-                stopProgress()
-                playback.value = MemoPlayback(name, positionMs = 0L, playing = false)
-            }
-        if (!started) {
-            playback.value = null
-            return
-        }
+        haltPlayback()
         playback.value = MemoPlayback(name, from, playing = true)
-        progressJob?.cancel()
-        progressJob =
+        playJob =
             viewModelScope.launch {
-                while (playback.value?.playing == true) {
-                    delay(PROGRESS_MS)
-                    playback.value = playback.value?.takeIf { it.playing }?.copy(positionMs = player.positionMs())
+                val started =
+                    player.play(
+                        name,
+                        from,
+                        onComplete = {
+                            stopProgress()
+                            playback.value = MemoPlayback(name, positionMs = 0L, playing = false)
+                        },
+                        onInterrupted = ::pauseMemo,
+                    )
+                if (!started) {
+                    playback.value = null
+                    return@launch
                 }
+                // A scrub made while the file was still being prepared.
+                playback.value?.positionMs?.takeIf { it != from }?.let(player::seekTo)
+                followProgress()
             }
+    }
+
+    /** Pauses whatever is playing or about to play: a tap, leaving the app, or lost audio focus. */
+    fun pauseMemo() {
+        val current = playback.value?.takeIf { it.playing } ?: return
+        val preparing = playJob?.isActive == true
+        haltPlayback()
+        playback.value = current.copy(positionMs = if (preparing) current.positionMs else player.positionMs(), playing = false)
     }
 
     /** Scrubber: moves [name] to [positionMs]; a memo not yet loaded starts there when played. */
@@ -230,17 +241,33 @@ constructor(
             player.seekTo(positionMs)
             playback.value = current.copy(positionMs = positionMs)
         } else {
-            if (current?.playing == true) player.pause()
-            stopProgress()
+            haltPlayback()
             playback.value = MemoPlayback(name, positionMs, playing = false)
         }
+    }
+
+    private fun haltPlayback() {
+        playJob?.cancel()
+        playJob = null
+        stopProgress()
+        if (playback.value?.playing == true) player.pause()
+    }
+
+    private fun followProgress() {
+        progressJob =
+            viewModelScope.launch {
+                while (playback.value?.playing == true) {
+                    delay(PROGRESS_MS)
+                    playback.value = playback.value?.takeIf { it.playing }?.copy(positionMs = player.positionMs())
+                }
+            }
     }
 
     /** Hides the memo and offers Undo; the file goes only when that offer does. Its bookmark stays. */
     fun deleteMemo(name: String) {
         val atWall = record.value?.record?.voiceMemos?.firstOrNull { it.audioMemo == name }?.atWall ?: return
         if (playback.value?.name == name) {
-            stopProgress()
+            haltPlayback()
             player.release()
             playback.value = null
         }

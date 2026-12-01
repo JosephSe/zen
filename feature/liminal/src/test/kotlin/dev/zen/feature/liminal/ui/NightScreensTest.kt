@@ -452,6 +452,43 @@ class NightScreensTest {
     }
 
     @Test
+    fun summary_leavingTheApp_pausesTheMemo() {
+        val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a")
+        val player = FakeVoiceMemoPlayer(mapOf("night_1_2.m4a" to 42_000L))
+        val viewModel =
+            NightSummaryViewModel(
+                savedStateHandle = SavedStateHandle(mapOf(NightSummaryViewModel.ARG_SESSION_ID to 3L)),
+                controller = FakeLiminalController(FakeClock()),
+                history = FakeNightHistoryRepository(listOf(record(id = 3L, events = listOf(memo)))),
+                profiles = FakeAcousticProfileRepository(listOf(profile)),
+                appScope = CoroutineScope(Dispatchers.Unconfined),
+                player = player,
+                io = Dispatchers.Unconfined,
+                sleep = FakeSleepStageSource(),
+            )
+        val owner =
+            object : LifecycleOwner {
+                override val lifecycle = LifecycleRegistry(this)
+            }
+        composeTestRule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                ZenTheme {
+                    NightSummaryRouteScreen(viewModel = viewModel, onDone = {})
+                }
+            }
+        }
+        composeTestRule.onNodeWithTag("summary_memo_play_${memo.atWall}").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertThat(player.playing).isTrue()
+
+        composeTestRule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        composeTestRule.waitForIdle()
+
+        assertThat(player.playing).isFalse()
+    }
+
+    @Test
     fun summary_deletingAMemoThenUndo_keepsTheRecording() {
         val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a")
         val history = FakeNightHistoryRepository(listOf(record(id = 3L, events = listOf(memo))))
