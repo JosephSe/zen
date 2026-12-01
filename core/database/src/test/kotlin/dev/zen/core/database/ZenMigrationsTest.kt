@@ -218,6 +218,32 @@ class ZenMigrationsTest {
         }
     }
 
+    /** Regression: existing stages must read back with no step bell, not a half-filled one (crash on Sequences). */
+    @Test
+    fun migrate5To6_existingStagesLoadThroughRoomWithoutAStepBell() = runTest {
+        helper.createDatabase(DB_NAME, 5).use { db ->
+            insertSequenceWithCountStage(db)
+        }
+        helper.runMigrationsAndValidate(DB_NAME, 6, true, ZenMigrations.MIGRATION_5_6).use { db ->
+            db.query("SELECT step_bell_vibrate, step_bell_ears_sealed FROM stages WHERE id = 11").use { c ->
+                assertThat(c.moveToFirst()).isTrue()
+                assertThat(c.isNull(0)).isTrue()
+                assertThat(c.isNull(1)).isTrue()
+            }
+        }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val room =
+            Room.databaseBuilder(context, ZenDatabase::class.java, DB_NAME)
+                .addMigrations(*ZenMigrations.ALL)
+                .allowMainThreadQueries()
+                .build()
+        helper.closeWhenFinished(room)
+
+        val stages = room.sequenceDao().observeSequencesWithStages().first().single().stages
+        assertThat(stages.single().name).isEqualTo("Kriya Pranayama")
+        assertThat(stages.single().stepBell).isNull()
+    }
+
     @Test
     fun migrate1To6_chainsAllMigrations() {
         helper.createDatabase(DB_NAME, 1).use { db ->
@@ -259,8 +285,10 @@ class ZenMigrationsTest {
         )
         db.execSQL(
             "INSERT INTO stages (id, sequence_id, position, name, spec_type, duration_seconds, target_count, " +
-                "milestone_every, min_interval_ms, bell_sound, bell_strikes, bell_vibrate, bell_ears_sealed) " +
-                "VALUES (11, 7, 0, 'Kriya Pranayama', 'COUNT', 0, 24, 12, 3000, 'bowl_soft', 1, 0, 0)",
+                "milestone_every, min_interval_ms, bell_sound, bell_strikes, bell_vibrate, bell_ears_sealed, " +
+                "horizon_bell_vibrate, horizon_bell_ears_sealed) " +
+                // Room writes a null @Embedded bell as explicit NULLs, overriding the column defaults.
+                "VALUES (11, 7, 0, 'Kriya Pranayama', 'COUNT', 0, 24, 12, 3000, 'bowl_soft', 1, 0, 0, NULL, NULL)",
         )
     }
 

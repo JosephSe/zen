@@ -90,6 +90,12 @@ object ZenMigrations {
                     "`step_bell_vibrate` INTEGER DEFAULT 0",
                     "`step_bell_ears_sealed` INTEGER DEFAULT 0",
                 ).forEach { column -> db.execSQL("ALTER TABLE `stages` ADD COLUMN $column") }
+                // ADD COLUMN fills the DEFAULT 0 into every existing row, but Room reads a nullable
+                // @Embedded bell as absent only when *all* its columns are NULL: clear them again.
+                db.execSQL(
+                    "UPDATE `stages` SET `step_bell_vibrate` = NULL, `step_bell_ears_sealed` = NULL " +
+                        "WHERE `step_bell_sound` IS NULL",
+                )
             }
         }
 
