@@ -18,6 +18,16 @@ fun interface Releasable {
     fun release()
 }
 
+/** A change to granted audio focus. Ducking for a short sound is left to the platform and not reported. */
+enum class FocusChange {
+    /** Taken for a while (a call, a voice assistant): go silent until [REGAINED]. */
+    LOST_FOR_NOW,
+    REGAINED,
+
+    /** Taken for good (another app started playing): stop. */
+    LOST,
+}
+
 /** One strike: a single prepared player that is never reused once its decay starts. */
 interface BellVoice {
     /** Starts playback; [onDone] fires once on completion **or** error. */
@@ -36,8 +46,8 @@ interface AudioBackend {
 
     fun streamVolume(output: AudioOutput): Int
 
-    /** Requests `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`; the returned handle abandons it. */
-    fun requestTransientFocus(output: AudioOutput): Releasable
+    /** Requests `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`; the returned handle abandons it. [onChange] hears later losses and gains. */
+    fun requestTransientFocus(output: AudioOutput, onChange: (FocusChange) -> Unit = {}): Releasable
 
     fun acquireWakeLock(timeoutMs: Long): Releasable
 
@@ -60,6 +70,14 @@ internal fun AudioOutput.audioAttributes(): AudioAttributes = AudioAttributes
     ).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
     .build()
 
+/** `null` for changes that need no reaction: the platform ducks, and the app's own bells mix with the wave. */
+internal fun focusChangeOf(change: Int): FocusChange? = when (change) {
+    AudioManager.AUDIOFOCUS_GAIN -> FocusChange.REGAINED
+    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> FocusChange.LOST_FOR_NOW
+    AudioManager.AUDIOFOCUS_LOSS -> FocusChange.LOST
+    else -> null
+}
+
 @Singleton
 class AndroidAudioBackend
 @Inject
@@ -76,11 +94,12 @@ constructor(
 
     override fun streamVolume(output: AudioOutput): Int = audioManager.getStreamVolume(output.streamType())
 
-    override fun requestTransientFocus(output: AudioOutput): Releasable {
+    override fun requestTransientFocus(output: AudioOutput, onChange: (FocusChange) -> Unit): Releasable {
         val request =
             AudioFocusRequest
                 .Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(output.audioAttributes())
+                .setOnAudioFocusChangeListener { change -> focusChangeOf(change)?.let(onChange) }
                 .build()
         audioManager.requestAudioFocus(request)
         return Releasable { audioManager.abandonAudioFocusRequest(request) }

@@ -52,7 +52,7 @@ class BellPlayerImplTest {
 
         override fun streamVolume(output: AudioOutput) = volume
 
-        override fun requestTransientFocus(output: AudioOutput): Releasable {
+        override fun requestTransientFocus(output: AudioOutput, onChange: (FocusChange) -> Unit): Releasable {
             focusRequests++
             return Releasable { focusReleases++ }
         }

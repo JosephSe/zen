@@ -55,6 +55,7 @@ Everything works offline. The app has no `INTERNET` permission.
   - The breath lengthens a little every 6 cycles, up to a cap.
   - Presets are *Gentle*, *Kriya* and *Deep*. It can play as tone, vibration or both.
   - On Count stages, *Count beads from the wave* counts one breath per completed wave cycle, so your hands can stay in mudra.
+  - A call or voice assistant silences the tone until it ends. If another app starts playing, the tone stays off until the next stage or *Resume*. Vibration keeps pacing.
 - **Eyes-closed session:**
   - The screen is immersive and `#000000`. *Skip stage* and *End* use a 1.5 s press-and-hold instead of a confirmation dialog.
   - A silent notification has Pause and End.

@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
@@ -29,6 +30,9 @@ class PranicWavePlayerImplTest {
 
         @Volatile var played = false
 
+        /** Set before the first write to make the track report an error. */
+        @Volatile var writeError = false
+
         override fun play() {
             played = true
         }
@@ -39,7 +43,7 @@ class PranicWavePlayerImplTest {
             firstWrite.countDown()
             // Mimics a blocking AudioTrack write.
             Thread.sleep(2)
-            return count
+            return if (writeError) -6 else count
         }
 
         override fun halt() {
@@ -57,13 +61,17 @@ class PranicWavePlayerImplTest {
         var focusReleases = 0
         var wakeLocks = 0
         var wakeLockReleases = 0
+        var failFocus = false
+        var focusListener: (FocusChange) -> Unit = {}
 
         override fun isInCall() = inCall
 
         override fun streamVolume(output: AudioOutput) = 5
 
-        override fun requestTransientFocus(output: AudioOutput): Releasable {
+        override fun requestTransientFocus(output: AudioOutput, onChange: (FocusChange) -> Unit): Releasable {
+            check(!failFocus) { "no audio service" }
             focusRequests++
+            focusListener = onChange
             return Releasable { focusReleases++ }
         }
 
@@ -113,10 +121,14 @@ class PranicWavePlayerImplTest {
     private val settings = BellPlaybackSettings(volumePct = 100f)
     private var player: PranicWavePlayerImpl? = null
 
+    /** What the next opened sinks do. */
+    private var sinksFailWrites = false
+    private var sinksRefuseToOpen = false
+
     private fun player(scope: TestScope = TestScope()) = PranicWavePlayerImpl(
         sinkFactory = { rate, _ ->
             assertThat(rate).isEqualTo(24_000)
-            FakeSink().also { sinks += it }
+            if (sinksRefuseToOpen) null else FakeSink().also { it.writeError = sinksFailWrites }.also { sinks += it }
         },
         backend = backend,
         haptics = haptics,
@@ -131,6 +143,21 @@ class PranicWavePlayerImplTest {
             Thread.sleep(1)
         }
         return sinks[index].also { assertThat(it.firstWrite.await(5, TimeUnit.SECONDS)).isTrue() }
+    }
+
+    private fun awaitTrue(what: String, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "$what never happened" }
+            Thread.sleep(1)
+        }
+    }
+
+    /** Moves the wall clock and the test dispatcher together. */
+    private fun TestScope.passTime(ms: Long) {
+        clock.elapsed += ms
+        advanceTimeBy(ms)
+        runCurrent()
     }
 
     @After
@@ -213,11 +240,9 @@ class PranicWavePlayerImplTest {
         runCurrent()
         assertThat(haptics.calls).containsExactly("up:10000")
 
-        advanceTimeBy(10_000L)
-        runCurrent()
+        passTime(10_000L)
         assertThat(haptics.calls).containsExactly("up:10000")
-        advanceTimeBy(2_000L)
-        runCurrent()
+        passTime(2_000L)
         assertThat(haptics.calls).containsExactly("up:10000", "down:10000").inOrder()
 
         player.pause()
@@ -237,6 +262,144 @@ class PranicWavePlayerImplTest {
         runCurrent()
         assertThat(haptics.calls).containsExactly("down:6000")
         player.stop()
+    }
+
+    @Test
+    fun hapticsThatWakeLate_stayAnchoredToThePlaybackPosition() = runTest {
+        val player = player(this)
+        player.start(PranicWaveCue(timing, tone = false, haptics = true), settings)
+        runCurrent()
+
+        // The crown hold's timer fires 500 ms late, and the exhale's a further 200 ms late.
+        clock.elapsed += 500L
+        passTime(10_000L)
+        clock.elapsed += 700L
+        passTime(1_500L)
+
+        assertThat(haptics.calls).containsExactly("up:10000", "down:9300").inOrder()
+        player.stop()
+    }
+
+    @Test
+    fun hapticsThatWakeAMomentEarly_doNotPulseAgainForTheSameGlide() = runTest {
+        val player = player(this)
+        player.start(PranicWaveCue(timing, tone = false, haptics = true), settings)
+        runCurrent()
+
+        // The dispatcher fires 1 ms before the clock reaches the end of the inhale.
+        clock.elapsed -= 1L
+        passTime(10_000L)
+
+        assertThat(haptics.calls).containsExactly("up:10000")
+        passTime(2_001L)
+        assertThat(haptics.calls).containsExactly("up:10000", "down:10000").inOrder()
+        player.stop()
+    }
+
+    @Test
+    fun aTransientFocusLoss_silencesTheTone_andTheGainResumesItAtTheCurrentPosition() {
+        val player = player()
+        player.start(PranicWaveCue(timing), settings)
+        val first = awaitSink(0)
+
+        backend.focusListener(FocusChange.LOST_FOR_NOW)
+        assertThat(first.halts).isEqualTo(1)
+        assertThat(first.released.await(5, TimeUnit.SECONDS)).isTrue()
+        assertThat(player.isPlaying.value).isTrue()
+
+        clock.elapsed += 5_000L
+        backend.focusListener(FocusChange.REGAINED)
+        // Mid-inhale, so the tone returns at full envelope instead of starting the breath over.
+        assertThat(awaitSink(1).chunks.first().maxOf { abs(it.toInt()) }).isGreaterThan(1_000)
+        assertThat(backend.focusRequests).isEqualTo(1)
+    }
+
+    @Test
+    fun aGainWithoutALoss_leavesTheRunningToneAlone() {
+        val player = player()
+        player.start(PranicWaveCue(timing), settings)
+        val first = awaitSink(0)
+
+        // What the app's own bell causes when it hands focus back.
+        backend.focusListener(FocusChange.REGAINED)
+        Thread.sleep(20)
+
+        assertThat(first.halts).isEqualTo(0)
+        assertThat(sinks).hasSize(1)
+        player.stop()
+    }
+
+    @Test
+    fun aPermanentFocusLoss_endsAToneOnlyWaveAndFreesTheWakeLock() {
+        val player = player()
+        player.start(PranicWaveCue(timing), settings)
+        val sink = awaitSink(0)
+
+        backend.focusListener(FocusChange.LOST)
+
+        assertThat(sink.halts).isEqualTo(1)
+        assertThat(player.isPlaying.value).isFalse()
+        assertThat(backend.focusReleases).isEqualTo(1)
+        assertThat(backend.wakeLockReleases).isEqualTo(1)
+        backend.focusListener(FocusChange.REGAINED)
+        player.stop()
+        assertThat(sinks).hasSize(1)
+        assertThat(backend.wakeLockReleases).isEqualTo(1)
+    }
+
+    @Test
+    fun aPermanentFocusLoss_keepsHapticsPacing() = runTest {
+        val player = player(this)
+        player.start(PranicWaveCue(timing, haptics = true), settings)
+        awaitSink(0)
+        runCurrent()
+
+        backend.focusListener(FocusChange.LOST)
+        passTime(12_000L)
+
+        assertThat(player.isPlaying.value).isTrue()
+        assertThat(backend.wakeLockReleases).isEqualTo(0)
+        assertThat(backend.focusReleases).isEqualTo(1)
+        assertThat(haptics.calls).containsExactly("up:10000", "down:10000").inOrder()
+        player.stop()
+        assertThat(backend.focusReleases).isEqualTo(1)
+        assertThat(backend.wakeLockReleases).isEqualTo(1)
+    }
+
+    @Test
+    fun aTrackWriteError_releasesTheWakeLockAndFocus_andClearsIsPlaying() {
+        sinksFailWrites = true
+        val player = player()
+        player.start(PranicWaveCue(timing), settings)
+
+        awaitTrue("isPlaying = false") { !player.isPlaying.value }
+        assertThat(sinks.single().released.await(5, TimeUnit.SECONDS)).isTrue()
+        assertThat(backend.wakeLockReleases).isEqualTo(1)
+        assertThat(backend.focusReleases).isEqualTo(1)
+        player.stop()
+        assertThat(backend.wakeLockReleases).isEqualTo(1)
+    }
+
+    @Test
+    fun aTrackThatCannotOpen_releasesTheWakeLock() {
+        sinksRefuseToOpen = true
+        val player = player()
+        player.start(PranicWaveCue(timing), settings)
+
+        awaitTrue("isPlaying = false") { !player.isPlaying.value }
+        assertThat(backend.wakeLockReleases).isEqualTo(1)
+        assertThat(backend.focusReleases).isEqualTo(1)
+    }
+
+    @Test
+    fun aFailureWhileStarting_releasesTheWakeLock() {
+        backend.failFocus = true
+        val player = player()
+
+        assertThrows(IllegalStateException::class.java) { player.start(PranicWaveCue(timing), settings) }
+
+        assertThat(player.isPlaying.value).isFalse()
+        assertThat(backend.wakeLockReleases).isEqualTo(1)
     }
 
     @Test

@@ -98,11 +98,24 @@ constructor(
 
     private fun begin(playback: Playback) {
         current = playback
-        playback.begin()
+        var started = false
+        try {
+            playback.begin()
+            started = true
+        } finally {
+            if (!started) end(playback)
+        }
         _isPlaying.value = true
     }
 
-    /** One uninterrupted stretch of playback; never restarted once halted. */
+    /** Halts [playback] and leaves nothing playing; call while holding [lock]. */
+    private fun end(playback: Playback) {
+        playback.halt()
+        current = null
+        _isPlaying.value = false
+    }
+
+    /** One stretch of playback between start or resume and pause or stop; never restarted once halted. */
     private inner class Playback(
         val cue: PranicWaveCue,
         val settings: BellPlaybackSettings,
@@ -110,10 +123,11 @@ constructor(
     ) {
         private var anchorElapsed = 0L
 
-        @Volatile private var halted = false
-        private var sink: WaveSink? = null
-        private var hapticJob: Job? = null
+        // The tone, its focus and the interruption flag are guarded by [lock].
+        private var tone: ToneStream? = null
+        private var interrupted = false
         private var focus: Releasable? = null
+        private var hapticJob: Job? = null
         private var wakeLock: Releasable? = null
 
         fun positionMs(): Long = offsetMs + (clock.elapsedRealtime() - anchorElapsed).coerceAtLeast(0L)
@@ -124,10 +138,103 @@ constructor(
             wakeLock = backend.acquireWakeLock(WAKE_LOCK_TIMEOUT_MS)
             // Like bells, the tone never plays over a call; haptics still pace the breath.
             if (cue.tone && !backend.isInCall()) {
-                focus = backend.requestTransientFocus(settings.output)
-                Thread(::stream, THREAD_NAME).apply { isDaemon = true }.start()
+                focus = backend.requestTransientFocus(settings.output, ::onFocusChange)
+                playTone(offsetMs)
             }
             if (cue.haptics) hapticJob = scope.launch { pulseHaptics() }
+        }
+
+        fun halt() {
+            silenceTone()
+            interrupted = false
+            hapticJob?.cancel()
+            if (cue.haptics) haptics.cancel()
+            releaseFocus()
+            wakeLock?.release()
+        }
+
+        private fun playTone(fromMs: Long) {
+            tone = ToneStream(cue.timing, settings, fromMs, ::onToneFailed).also { it.start() }
+        }
+
+        private fun silenceTone() {
+            tone?.halt()
+            tone = null
+        }
+
+        private fun releaseFocus() {
+            focus?.release()
+            focus = null
+        }
+
+        /** No more tone for this playback. Without haptics there is nothing left to play. */
+        private fun dropTone() {
+            silenceTone()
+            interrupted = false
+            if (cue.haptics) releaseFocus() else end(this)
+        }
+
+        private fun onFocusChange(change: FocusChange) {
+            synchronized(lock) {
+                if (current !== this) return
+                when (change) {
+                    FocusChange.LOST_FOR_NOW -> {
+                        if (tone != null) interrupted = true
+                        silenceTone()
+                    }
+
+                    FocusChange.REGAINED -> {
+                        if (!interrupted) return
+                        interrupted = false
+                        // From where the breath is now, so the tone stays with the haptics and the session.
+                        playTone(positionMs())
+                    }
+
+                    FocusChange.LOST -> if (focus != null) dropTone()
+                }
+            }
+        }
+
+        private fun onToneFailed(failed: ToneStream) {
+            synchronized(lock) {
+                if (current === this && tone === failed) dropTone()
+            }
+        }
+
+        /**
+         * One swell per glide, timed by the same math as the tone; silence on the holds. Every wait is
+         * measured from [positionMs], so a late timer shortens the next swell instead of adding up.
+         */
+        private suspend fun pulseHaptics() {
+            var boundaryMs = offsetMs
+            while (true) {
+                // A timer that fires a moment early still belongs to the phase it was waiting for.
+                val waveMs = maxOf(positionMs(), boundaryMs)
+                val position = PranicWaveMath.positionAt(cue.timing, waveMs)
+                val left = position.phaseDurationMs - position.phaseElapsedMs
+                when (position.phase) {
+                    WavePhase.INHALE -> haptics.breathWave(left, rising = true)
+                    WavePhase.EXHALE -> haptics.breathWave(left, rising = false)
+                    WavePhase.CROWN_HOLD, WavePhase.ROOT_HOLD -> Unit
+                }
+                boundaryMs = waveMs + left
+                delay(boundaryMs - positionMs())
+            }
+        }
+    }
+
+    /** One writer thread and its sink; replaced, never restarted, after an interruption. */
+    private inner class ToneStream(
+        private val timing: PranicWaveTiming,
+        private val settings: BellPlaybackSettings,
+        private val fromMs: Long,
+        private val onFailed: (ToneStream) -> Unit,
+    ) {
+        @Volatile private var halted = false
+        private var sink: WaveSink? = null
+
+        fun start() {
+            Thread(::run, THREAD_NAME).apply { isDaemon = true }.start()
         }
 
         fun halt() {
@@ -135,13 +242,19 @@ constructor(
                 halted = true
                 sink?.halt()
             }
-            hapticJob?.cancel()
-            if (cue.haptics) haptics.cancel()
-            focus?.release()
-            wakeLock?.release()
         }
 
-        /** Runs on the dedicated playback thread. */
+        /** Runs on the dedicated playback thread. Ending without [halt] means the track failed. */
+        private fun run() {
+            try {
+                stream()
+            } catch (_: IllegalStateException) {
+                // An AudioTrack that died under us; reported like any other failure below.
+            } finally {
+                if (!halted) onFailed(this)
+            }
+        }
+
         private fun stream() {
             val opened = sinkFactory.open(PcmWaveSynth.SAMPLE_RATE_HZ, settings.output) ?: return
             synchronized(this) {
@@ -152,7 +265,7 @@ constructor(
                 sink = opened
             }
             try {
-                val synth = PcmWaveSynth(cue.timing, startAtMs = offsetMs, peak = PcmWaveSynth.DEFAULT_PEAK * BellGain.of(settings))
+                val synth = PcmWaveSynth(timing, startAtMs = fromMs, peak = PcmWaveSynth.DEFAULT_PEAK * BellGain.of(settings))
                 val buffer = ShortArray(CHUNK_SAMPLES)
                 opened.play()
                 while (!halted) {
@@ -169,22 +282,6 @@ constructor(
                     sink = null
                     opened.release()
                 }
-            }
-        }
-
-        /** One swell per glide, timed by the same math as the tone; silence on the holds. */
-        private suspend fun pulseHaptics() {
-            var waveMs = offsetMs
-            while (true) {
-                val position = PranicWaveMath.positionAt(cue.timing, waveMs)
-                val left = position.phaseDurationMs - position.phaseElapsedMs
-                when (position.phase) {
-                    WavePhase.INHALE -> haptics.breathWave(left, rising = true)
-                    WavePhase.EXHALE -> haptics.breathWave(left, rising = false)
-                    WavePhase.CROWN_HOLD, WavePhase.ROOT_HOLD -> Unit
-                }
-                delay(left)
-                waveMs += left
             }
         }
     }

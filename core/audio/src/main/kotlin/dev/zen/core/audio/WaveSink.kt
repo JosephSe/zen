@@ -70,7 +70,11 @@ constructor() : WaveSinkFactory {
     ) : WaveSink {
         override fun play() = track.play()
 
-        override fun write(buffer: ShortArray, offset: Int, count: Int): Int = track.write(buffer, offset, count, AudioTrack.WRITE_BLOCKING)
+        override fun write(buffer: ShortArray, offset: Int, count: Int): Int {
+            val written = track.write(buffer, offset, count, AudioTrack.WRITE_BLOCKING)
+            if (written < 0) Log.w(TAG, "Wave AudioTrack write failed: $written")
+            return written
+        }
 
         override fun halt() {
             // pause() returns a blocked write at once; the mixer ramps the last buffer down, then flush() drops the queue.
