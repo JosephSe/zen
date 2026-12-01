@@ -28,11 +28,15 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.health.services.client)
+    implementation(libs.androidx.wear)
     implementation(libs.kotlinx.coroutines.android)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)
 
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.truth)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)

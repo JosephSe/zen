@@ -4,7 +4,8 @@
     <string name="tap_anywhere">Tap to bookmark · or count a bead</string>
     <string name="allow_heart_rate">Allow heart rate</string>
     <string name="arm">Arm wrist gate tonight</string>
-    <string name="armed">Armed · tap here to stop</string>
+    <string name="armed">Armed · hold to stop</string>
+    <string name="disarm_action">Stop the wrist gate</string>
     <string name="charge_tip">Charge ~30 min during evening Kriya before an OBE night.</string>
     <string name="phone_unreachable">Phone not reachable</string>
     <string name="channel_name">Wrist REM gate</string>

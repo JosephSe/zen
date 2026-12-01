@@ -24,8 +24,13 @@ object WristRuntime {
     /** Fire-and-forget sends that outlive the caller (a listener callback, a click). */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private val _lastTap = MutableStateFlow<WristTapResult?>(null)
-    val lastTap: StateFlow<WristTapResult?> = _lastTap.asStateFlow()
+    /** One answer to a watch tap. A class, not a value: two beads in a row are two answers. */
+    class TapAnswer(
+        val result: WristTapResult,
+    )
+
+    private val _lastTap = MutableStateFlow<TapAnswer?>(null)
+    val lastTap: StateFlow<TapAnswer?> = _lastTap.asStateFlow()
 
     private val _armed = MutableStateFlow(false)
 
@@ -39,7 +44,7 @@ object WristRuntime {
     }
 
     fun onTapResult(result: WristTapResult) {
-        _lastTap.value = result
+        _lastTap.value = TapAnswer(result)
     }
 
     fun setArmed(armed: Boolean) {
