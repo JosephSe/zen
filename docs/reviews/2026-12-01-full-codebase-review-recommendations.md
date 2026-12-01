@@ -389,6 +389,7 @@
 
 ### 43. `HoldToConfirmButton` can still confirm if disabled mid-hold
 - **Impact / Area:** Medium — Safety Control Guard (`:core:designsystem`)
+- **Status:** ✅ Done in `3427758`
 - **Files:**
   - `core/designsystem/src/main/kotlin/dev/zen/core/designsystem/component/HoldToConfirmButton.kt:104-127`
 - **Problem:** `holdJob` is launched on `rememberCoroutineScope()` without `try/finally` around `waitForUpOrCancellation()`, allowing a hold to still fire confirmation if `enabled` flips to `false` mid-gesture.
