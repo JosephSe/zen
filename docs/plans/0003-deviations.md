@@ -345,3 +345,7 @@ A tap that landed as a Ghost Chime window opened, before its alarm, withheld the
 
 In a Count stage the Zero-Photon veil falls 2 s after the last touch, and a 1.5 s hold on *Skip* or *End* did not restart that countdown, so the screen could go black just before confirming. `SessionScreen` now watches for a finger anywhere on the session screen (without consuming the touch), stops the countdown while one is down and starts it again from the release. A tap on a veil that is already down still counts without lifting it.
 
+## Fix — An Edge Swipe Left the Dark Screen
+
+Neither the session screen nor the night screen handled system Back, so an accidental edge swipe popped to a lit screen while the practice kept running. Both now swallow Back while a practice is under way, with no confirmation step: the way out stays the 1.5 s hold on *End* (TalkBack: its long-press action). So the app's Home screen can no longer be reached with Back during a practice; the device's Home gesture still leaves the app, and returning shows the practice again. Back works as before once a night has finished.
+

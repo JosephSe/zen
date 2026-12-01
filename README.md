@@ -57,7 +57,7 @@ Everything works offline. The app has no `INTERNET` permission.
   - On Count stages, *Count beads from the wave* counts one breath per completed wave cycle, so your hands can stay in mudra.
   - A call or voice assistant silences the tone until it ends. If another app starts playing, the tone stays off until the next stage or *Resume*. Vibration keeps pacing.
 - **Eyes-closed session:**
-  - The screen is immersive and `#000000`. *Skip stage* and *End* use a 1.5 s press-and-hold instead of a confirmation dialog.
+  - The screen is immersive and `#000000`. *Skip stage* and *End* use a 1.5 s press-and-hold instead of a confirmation dialog. System Back and edge swipes do nothing while a sit runs.
   - A silent notification has Pause and End.
   - Bells are driven by exact alarms, so they ring on time with the screen off, through Doze and after the app is killed. A sit survives process death, and a reboot ends it as *interrupted*.
 - **Summary & History:** time meditated, breaths counted, stages completed and skipped, and a history of every sit. Swipe a sit left (or long-press it, or use the TalkBack *Delete* action) to delete it; *Undo* in the snackbar brings it back.
@@ -70,7 +70,7 @@ Everything works offline. The app has no `INTERNET` permission.
   - **Passive TLR:** whisper-level Ghost Chimes in the late-REM window, 4 h 45 to 6 h 45 after lights-out.
   - **WBTB + CANWILD:** a soft wake bowl at 5 h and 8 minutes awake at Kutastha. Ghost Chimes follow 20, 35 and 50 minutes after you nod off.
 - **Bedtime conditioning:** three minutes of totems at an audible level, pairing the sound with "am I dreaming?".
-- **Night screen:** `#000000` with 590 nm amber. One blind tap anywhere bookmarks a phenomenon and cancels the rest of that chime's escalation. *End night* uses a 1.5 s hold.
+- **Night screen:** `#000000` with 590 nm amber. One blind tap anywhere bookmarks a phenomenon and cancels the rest of that chime's escalation. *End night* uses a 1.5 s hold, and system Back does nothing until the night is over.
 - **2-finger voice recall** (opt-in on the night setup screen, asks for the microphone only then): hold two fingers on the dark night screen for 0.4 s. A soft double pulse means it is bookmarking and listening. Speak, then lift your fingers; one soft tick means the memo was kept. (A single tick straight after the hold means the bookmark was kept but the microphone could not start.) Ghost Chimes stay silent while you record. Memos stop by themselves at 3 minutes, when the night ends, or when you leave the night screen, never change the screen's light, and stay in the app's private storage (not backed up, never sent anywhere).
 - **Mattress stillness gate:** for phones next to the pillow or on the mattress. The accelerometer is sampled at low power for 6 minutes before each window, and a Ghost Chime waits 10 minutes if you are tossing and turning. There is a charging-safety warning for bedding placement.
 - **Morning summary & night history:** a timeline of chimes, deferrals and bookmarks, with *sweet spots* (a Ghost Chime in the 10 minutes before a bookmark). Voice memos play inline with a play/pause button and a scrubber; swipe one left (or use its delete button) to delete the recording, keeping its bookmark. Delete a whole night from the night history the same way as a sit, with *Undo*; its voice memos are only removed once *Undo* has gone.

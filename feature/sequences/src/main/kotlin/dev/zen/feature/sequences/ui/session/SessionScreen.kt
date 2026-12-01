@@ -1,5 +1,6 @@
 package dev.zen.feature.sequences.ui.session
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -140,6 +141,8 @@ fun SessionScreen(
         wakeCount += 1
     }
     ScreenBrightnessEffect(dimmed = veiled)
+    // An edge swipe in the dark must not drop to a lit screen: a sit is left only through End.
+    BackHandler {}
 
     val readout = readoutFor(model)
     val countLabel = stringResource(R.string.session_cd_count_breath)

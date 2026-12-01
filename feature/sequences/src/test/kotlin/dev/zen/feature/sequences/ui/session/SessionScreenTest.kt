@@ -1,5 +1,8 @@
 package dev.zen.feature.sequences.ui.session
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -62,6 +65,35 @@ class SessionScreenTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun systemBack_neverLeavesARunningSit() {
+        val harness = Harness(SessionTimeline.start(plan(timed(5.minutes)), 0L, 0L).runtime)
+        var left = 0
+        var back: OnBackPressedDispatcher? = null
+        composeTestRule.setContent {
+            back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            // Stands in for the navigation host, which would otherwise pop to a lit screen.
+            BackHandler { left++ }
+            ZenTheme {
+                SessionScreen(
+                    model = SessionScreenModel.from(harness.runtime, harness.now),
+                    veilEnabled = true,
+                    dimAfterSeconds = 10,
+                    onTogglePause = {},
+                    onSkip = {},
+                    onEnd = { harness.ends++ },
+                    onCountTap = {},
+                )
+            }
+        }
+
+        composeTestRule.runOnUiThread { requireNotNull(back).onBackPressed() }
+        composeTestRule.waitForIdle()
+
+        assertThat(left).isEqualTo(0)
+        assertThat(harness.ends).isEqualTo(0)
     }
 
     @Test

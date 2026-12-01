@@ -1,5 +1,8 @@
 package dev.zen.feature.liminal.ui
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -111,6 +114,43 @@ class NightScreensTest {
         twoFingerHold(holdMs = 600L)
 
         assertThat(events).containsExactly("memo_start", "memo_stop").inOrder()
+    }
+
+    /** Presses system Back over [model]; returns how often it got past the night screen. */
+    private fun backPresses(model: () -> NightScreenModel?): () -> Int {
+        var left = 0
+        var back: OnBackPressedDispatcher? = null
+        composeTestRule.setContent {
+            back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            // Stands in for the navigation host, which would otherwise pop to a lit screen.
+            BackHandler { left++ }
+            NightScreen(model = model(), onTap = {}, onEnd = {}, onOpenSummary = {})
+        }
+        return {
+            composeTestRule.runOnUiThread { requireNotNull(back).onBackPressed() }
+            composeTestRule.waitForIdle()
+            left
+        }
+    }
+
+    @Test
+    fun systemBack_neverLeavesARunningNight_evenWhileConditioning() {
+        var model by mutableStateOf(NightScreenModel.from(LiminalTimeline.start(config, t0, 0L), t0 + 1L))
+        val pressBack = backPresses { model }
+
+        assertThat(pressBack()).isEqualTo(0)
+
+        model = voiceNight()
+        assertThat(pressBack()).isEqualTo(0)
+    }
+
+    @Test
+    fun systemBack_leavesAFinishedNight() {
+        val night = LiminalTimeline.start(config.copy(runBedtimeConditioning = false), t0, 0L)
+        val finished = NightScreenModel.from(LiminalTimeline.end(night, t0 + 1L), t0 + 2L)
+        val pressBack = backPresses { finished }
+
+        assertThat(pressBack()).isEqualTo(1)
     }
 
     @Test

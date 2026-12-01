@@ -1,5 +1,6 @@
 package dev.zen.feature.liminal.ui.night
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -101,6 +102,8 @@ fun NightScreen(
     ZenTheme(themeMode = ThemeMode.NIGHT_AMBER) {
         KeepScreenOnEffect(model != null && !model.isFinished)
         ScreenBrightnessEffect(dimmed = true)
+        // An edge swipe in the dark must not drop to a lit screen: a night is left only through End.
+        BackHandler(enabled = model != null && !model.isFinished) {}
         Box(modifier = modifier.fillMaxSize().background(Color.Black).testTag("night_screen")) {
             when {
                 model == null -> Unit
