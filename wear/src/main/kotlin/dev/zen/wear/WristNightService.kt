@@ -52,6 +52,7 @@ class WristNightService : Service() {
     private var sampling: Sampling? = null
     private var disarmJob: Job? = null
     private var armed = false
+    private val arming by lazy { WristArming(this) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -62,12 +63,23 @@ class WristNightService : Service() {
             return START_NOT_STICKY
         }
         when (intent?.action) {
-            ACTION_ARM -> arm()
+            ACTION_ARM -> arm(ARMED_MAX_MS)
+
             ACTION_DISARM -> disarm()
-            ACTION_SAMPLE -> startSampling()
+
+            ACTION_SAMPLE -> {
+                // A reclaimed watch has forgotten it was armed: the deadline on disk says so.
+                if (!armed) rearmFromDisk()
+                startSampling()
+            }
+
             ACTION_STOP_SAMPLING -> stopSampling()
+
+            // Android bringing the service back after it reclaimed the process (a null intent), or the watch app asking.
+            else -> restoreArming()
         }
-        return START_NOT_STICKY
+        // Armed means "ask Android to bring this back": a RAM-only flag would silently disarm the night.
+        return if (armed) START_STICKY else START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -78,18 +90,38 @@ class WristNightService : Service() {
         super.onDestroy()
     }
 
-    private fun arm() {
+    private fun arm(durationMs: Long) {
+        arming.armFor(durationMs)
+        keepArmed(durationMs)
+    }
+
+    private fun keepArmed(durationMs: Long) {
         armed = true
         WristRuntime.setArmed(true)
         disarmJob?.cancel()
         disarmJob = scope.launch {
-            delay(ARMED_MAX_MS)
+            delay(durationMs)
             disarm()
         }
     }
 
+    /** Picks arming up again from the deadline on disk. `false` when none is left. */
+    private fun rearmFromDisk(): Boolean {
+        val remaining = arming.remainingMs()
+        if (remaining <= 0L) return false
+        keepArmed(remaining)
+        return true
+    }
+
+    /** A restart with nothing left to keep running has no reason to stay. */
+    private fun restoreArming() {
+        if (!rearmFromDisk()) disarm()
+    }
+
     private fun disarm() {
         armed = false
+        arming.clear()
+        disarmJob?.cancel()
         WristRuntime.setArmed(false)
         if (sampling == null) stopSelf()
     }
@@ -224,12 +256,13 @@ class WristNightService : Service() {
         private const val WAKE_LOCK_SLACK_MS = 60_000L
 
         /** Arming lasts one night at most. */
-        private const val ARMED_MAX_MS = 12 * 60 * 60_000L
+        internal const val ARMED_MAX_MS = 12 * 60 * 60_000L
 
         const val ACTION_ARM = "dev.zen.wear.action.ARM"
         const val ACTION_DISARM = "dev.zen.wear.action.DISARM"
         const val ACTION_SAMPLE = "dev.zen.wear.action.SAMPLE"
         const val ACTION_STOP_SAMPLING = "dev.zen.wear.action.STOP_SAMPLING"
+        const val ACTION_RESTORE = "dev.zen.wear.action.RESTORE"
 
         /** The runtime heart-rate permission for this Wear OS version. */
         val heartRatePermission: String
@@ -244,6 +277,15 @@ class WristNightService : Service() {
         fun arm(context: Context, on: Boolean) {
             if (on && !mayRunInForeground(context)) return
             context.startForegroundService(Intent(context, WristNightService::class.java).setAction(if (on) ACTION_ARM else ACTION_DISARM))
+        }
+
+        /**
+         * From the watch screen (foreground): brings the service back when Android reclaimed the watch
+         * process while the arming on disk is still running.
+         */
+        fun restoreIfArmed(context: Context) {
+            if (WristRuntime.armed.value || WristArming(context).remainingMs() <= 0L || !mayRunInForeground(context)) return
+            context.startForegroundService(Intent(context, WristNightService::class.java).setAction(ACTION_RESTORE))
         }
 
         /** From a phone message (background): may be refused when the gate is not armed. */

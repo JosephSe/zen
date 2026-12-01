@@ -5,6 +5,8 @@ import android.app.Notification
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.BatteryManager
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -22,6 +24,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowService
+import java.time.Duration
 
 /** Android refusing the `health` foreground type, as it does without the heart-rate permission. */
 @Implements(Service::class)
@@ -120,5 +123,116 @@ class WristNightServiceTest {
 
         assertThat(shadowOf(app).nextStartedService?.action).isEqualTo(WristNightService.ACTION_ARM)
         assertThat(shadowOf(app).nextStartedService?.action).isEqualTo(WristNightService.ACTION_SAMPLE)
+    }
+
+    // The watch process can be reclaimed during the 5-hour silence gate; arming must outlive it.
+
+    private val arming get() = WristArming(app)
+
+    @Test
+    fun arming_isKeptOnDisk_withADeadline_untilDisarmed() {
+        allowHeartRate()
+
+        val service = start(WristNightService.ACTION_ARM)
+
+        assertThat(arming.remainingMs()).isAtLeast(WristNightService.ARMED_MAX_MS - 60_000L)
+        service.onStartCommand(Intent(app, WristNightService::class.java).setAction(WristNightService.ACTION_DISARM), 0, 2)
+        assertThat(arming.remainingMs()).isEqualTo(0L)
+        service.onDestroy()
+    }
+
+    @Test
+    fun anArmedService_asksAndroidToBringItBack_butAnUnarmedOneDoesNot() {
+        allowHeartRate()
+        val armed = Robolectric.buildService(WristNightService::class.java).create().get()
+        val whileArmed = armed.onStartCommand(Intent(app, WristNightService::class.java).setAction(WristNightService.ACTION_ARM), 0, 1)
+        armed.onDestroy()
+        arming.clear()
+        val idle = Robolectric.buildService(WristNightService::class.java).create().get()
+        val whileIdle = idle.onStartCommand(Intent(app, WristNightService::class.java).setAction(WristNightService.ACTION_STOP_SAMPLING), 0, 1)
+        idle.onDestroy()
+
+        assertThat(whileArmed).isEqualTo(Service.START_STICKY)
+        assertThat(whileIdle).isEqualTo(Service.START_NOT_STICKY)
+    }
+
+    @Test
+    fun aSystemRestart_rearmsFromTheDeadlineOnDisk() {
+        allowHeartRate()
+        arming.armFor(3 * 60 * 60_000L)
+        val service = Robolectric.buildService(WristNightService::class.java).create().get()
+
+        val result = service.onStartCommand(null, 0, 1)
+
+        assertThat(result).isEqualTo(Service.START_STICKY)
+        assertThat(WristRuntime.armed.value).isTrue()
+        assertThat(shadowOf(service).lastForegroundNotification).isNotNull()
+        assertThat(shadowOf(service).isStoppedBySelf).isFalse()
+        service.onDestroy()
+    }
+
+    @Test
+    fun aSystemRestart_afterTheDeadline_stopsInsteadOfRearming() {
+        allowHeartRate()
+        arming.armFor(-1L)
+        val service = Robolectric.buildService(WristNightService::class.java).create().get()
+
+        val result = service.onStartCommand(null, 0, 1)
+
+        assertThat(result).isEqualTo(Service.START_NOT_STICKY)
+        assertThat(WristRuntime.armed.value).isFalse()
+        assertThat(shadowOf(service).isStoppedBySelf).isTrue()
+        assertThat(arming.remainingMs()).isEqualTo(0L)
+    }
+
+    @Test
+    fun aRestoredService_disarmsWhenTheOriginalDeadlineComes_notTwelveHoursLater() {
+        allowHeartRate()
+        arming.armFor(60_000L)
+        val service = Robolectric.buildService(WristNightService::class.java).create().get()
+        service.onStartCommand(null, 0, 1)
+        assertThat(WristRuntime.armed.value).isTrue()
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(2))
+
+        assertThat(WristRuntime.armed.value).isFalse()
+        assertThat(shadowOf(service).isStoppedBySelf).isTrue()
+        assertThat(arming.remainingMs()).isEqualTo(0L)
+    }
+
+    @Test
+    fun aPhoneRequest_toAReclaimedWatch_rearmsFromTheDeadlineOnDisk() {
+        allowHeartRate()
+        shadowOf(app.getSystemService(BatteryManager::class.java)).setIsCharging(true)
+        arming.armFor(3 * 60 * 60_000L)
+
+        val service = start(WristNightService.ACTION_SAMPLE)
+
+        assertThat(WristRuntime.armed.value).isTrue()
+        assertThat(shadowOf(service).isStoppedBySelf).isFalse()
+        service.onDestroy()
+    }
+
+    @Test
+    fun aPhoneRequest_toAnUnarmedWatch_keepsTheServiceUntilSamplingEnds() {
+        shadowOf(app.getSystemService(BatteryManager::class.java)).setIsCharging(false)
+
+        val service = start(WristNightService.ACTION_SAMPLE)
+
+        assertThat(shadowOf(service).isStoppedBySelf).isFalse()
+        assertThat(WristRuntime.armed.value).isFalse()
+        service.onDestroy()
+    }
+
+    @Test
+    fun openingTheWatchApp_bringsBackAnArmedService_thatAndroidReclaimed() {
+        allowHeartRate()
+        WristNightService.restoreIfArmed(app)
+        assertThat(shadowOf(app).nextStartedService).isNull()
+
+        arming.armFor(3 * 60 * 60_000L)
+        WristNightService.restoreIfArmed(app)
+
+        assertThat(shadowOf(app).nextStartedService?.action).isEqualTo(WristNightService.ACTION_RESTORE)
     }
 }

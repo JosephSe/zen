@@ -50,6 +50,7 @@ class WristActivity : ComponentActivity() {
             var unreachable by remember { mutableStateOf(false) }
             LifecycleResumeEffect(Unit) {
                 heartRate = WristNightService.heartRateAllowed(this@WristActivity)
+                WristNightService.restoreIfArmed(this@WristActivity)
                 onPauseOrDispose {}
             }
             val askHeartRate = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { heartRate = it }
