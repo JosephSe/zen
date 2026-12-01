@@ -56,6 +56,6 @@
         <service
             android:name=".WristNightService"
             android:exported="false"
-            android:foregroundServiceType="health" />
+            android:foregroundServiceType="health|shortService" />
     </application>
 </manifest>

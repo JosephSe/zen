@@ -308,3 +308,7 @@ Added at the user's request (design: `docs/superpowers/specs/2026-12-01-history-
 ## Fix — The Watch Release Build
 
 `:app` alone set release signing and R8 (as in 0003 `K5`, the watch had no release setup), so `:wear:assembleRelease` produced an unsigned, unshrunk APK that could not pair with a release phone build. The application convention plugin now configures the release build type for every app module (`ZenRelease.kt`): R8, resource shrinking, and the `zen.release.*` key from `local.properties`, with the same debug-key fallback. Each app module keeps its own `proguard-rules.pro`; neither needs an app-specific keep, because the libraries ship consumer rules. Both release APKs were checked to carry the same certificate, with a real keystore and with the fallback. Neither was smoke-tested on hardware.
+
+## Fix — The Watch Crashed When It Could Not Go Foreground
+
+`WristNightService` stopped itself without calling `startForeground` when Android refused the `health` type (no heart-rate permission), which crashes the app. On Android 14+ the watch now checks the permission before arming or starting the service for a phone request, and answers the phone `UNKNOWN` instead. If the `health` start is still refused, the service goes foreground as a `shortService` (added to the manifest) and stops at once. Android 13 and older do not enforce the type, so motion-only sampling still starts there.

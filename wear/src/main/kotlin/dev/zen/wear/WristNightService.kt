@@ -28,6 +28,7 @@ import androidx.health.services.client.data.DataType
 import androidx.health.services.client.data.DeltaDataType
 import dev.zen.core.wrist.AccelSample
 import dev.zen.core.wrist.HrSample
+import dev.zen.core.wrist.WristLink
 import dev.zen.core.wrist.WristProtocol
 import dev.zen.core.wrist.WristSamplingSession
 import dev.zen.core.wrist.WristVerdict
@@ -125,10 +126,14 @@ class WristNightService : Service() {
         WristRuntime.scope.launch { link.send(WristProtocol.VERDICT, WristProtocol.encode(verdict)) }
     }
 
-    /** `false` when Android refuses (no heart-rate permission for the `health` type). */
+    /**
+     * Android crashes the app unless `startForeground` follows every `startForegroundService`, even
+     * for a service about to stop. So a refused `health` start (no heart-rate permission) still goes
+     * foreground, as a short service. `false` when only that fallback was possible.
+     */
     private fun enterForeground(): Boolean {
-        val manager = getSystemService(NotificationManager::class.java) ?: return false
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW))
+        getSystemService(NotificationManager::class.java)
+            ?.createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW))
         val notification: Notification =
             NotificationCompat
                 .Builder(this, CHANNEL_ID)
@@ -144,6 +149,9 @@ class WristNightService : Service() {
             true
         } catch (e: SecurityException) {
             Log.w(TAG, "Wrist gate cannot run in the foreground", e)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
+            }
             false
         }
     }
@@ -229,20 +237,32 @@ class WristNightService : Service() {
 
         fun heartRateAllowed(context: Context): Boolean = context.checkSelfPermission(heartRatePermission) == PackageManager.PERMISSION_GRANTED
 
-        /** From the watch screen (foreground), so the start is always allowed. */
+        /** Android 14+ refuses the `health` foreground type without the heart-rate permission. */
+        private fun mayRunInForeground(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || heartRateAllowed(context)
+
+        /** From the watch screen (foreground), so only a missing permission stops the arming. */
         fun arm(context: Context, on: Boolean) {
+            if (on && !mayRunInForeground(context)) return
             context.startForegroundService(Intent(context, WristNightService::class.java).setAction(if (on) ACTION_ARM else ACTION_DISARM))
         }
 
         /** From a phone message (background): may be refused when the gate is not armed. */
-        fun sample(context: Context) {
+        fun sample(context: Context, link: WristLink = WristRuntime.link(context)) {
+            if (!mayRunInForeground(context)) {
+                Log.w(TAG, "No heart-rate permission; the phone decides")
+                answerUnknown(link)
+                return
+            }
             try {
                 context.startForegroundService(Intent(context, WristNightService::class.java).setAction(ACTION_SAMPLE))
             } catch (e: IllegalStateException) {
                 Log.w(TAG, "Wrist gate not armed; the phone decides", e)
-                val link = WristRuntime.link(context)
-                WristRuntime.scope.launch { link.send(WristProtocol.VERDICT, WristProtocol.encode(WristVerdict.UNKNOWN)) }
+                answerUnknown(link)
             }
+        }
+
+        private fun answerUnknown(link: WristLink) {
+            WristRuntime.scope.launch { link.send(WristProtocol.VERDICT, WristProtocol.encode(WristVerdict.UNKNOWN)) }
         }
 
         fun stopSampling(context: Context) {
