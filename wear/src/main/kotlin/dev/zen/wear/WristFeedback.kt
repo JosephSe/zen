@@ -20,11 +20,11 @@ object WristFeedback {
      */
     fun ghostTap(pulseIndex: Int): List<WristPulse> = listOf(WristPulse(scale = 0.3f + 0.15f * pulseIndex.coerceIn(0, 2), fallbackMs = GHOST_TAP_MS))
 
-    /** Answer to a screen tap: one tick for a bookmark or bead, two for a milestone, none when ignored. */
+    /** Answer to a screen tap: one tick for a bookmark or bead, two for a milestone, none when the phone did not take it. */
     fun tapAnswer(result: WristTapResult): List<WristPulse> = when (result) {
         WristTapResult.BOOKMARKED, WristTapResult.BEAD -> listOf(TICK)
         WristTapResult.MILESTONE, WristTapResult.WAKE_ACKNOWLEDGED, WristTapResult.STAGE_COMPLETE -> listOf(TICK, TICK.copy(delayMs = DOUBLE_GAP_MS))
-        WristTapResult.IGNORED -> emptyList()
+        WristTapResult.CONDITIONING, WristTapResult.NOT_COUNTED, WristTapResult.IGNORED -> emptyList()
     }
 
     /** Dim on-screen word for the last tap; `null` keeps the screen empty. */
@@ -33,6 +33,8 @@ object WristFeedback {
         WristTapResult.WAKE_ACKNOWLEDGED -> "Awake"
         WristTapResult.BEAD, WristTapResult.MILESTONE -> "Bead"
         WristTapResult.STAGE_COMPLETE -> "Stage complete"
+        WristTapResult.CONDITIONING -> "Conditioning, not bookmarked"
+        WristTapResult.NOT_COUNTED -> "Not counted now"
         WristTapResult.IGNORED -> "Nothing running on the phone"
         null -> null
     }

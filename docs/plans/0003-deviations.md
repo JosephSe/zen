@@ -392,3 +392,7 @@ Arming now asks for `POST_NOTIFICATIONS` (Wear OS 4+) and then arms whatever the
 ## Fix — A Cancelled Bell Could Leak a Player and Jump in Volume
 
 `BellPlayerImpl` made each strike's `MediaPlayer` on the IO dispatcher, and a bell cancelled while that ran lost the finished player (cancellation surfaces only when `withContext` returns), leaving its native resources held. The new player is now released in that case. Separately, a bell stopped part-way through its fade-in faded out from the full target gain, so the volume jumped up before it fell; each strike now remembers the volume it was last set to and the stop fade starts there.
+
+## Fix — The Watch Said Nothing Was Running During Conditioning
+
+Since wrist taps stopped bookmarking during the bedtime conditioning (`cab8204`), the phone answered them `IGNORED`, which the watch shows as *Nothing running on the phone*; a sit outside a Count stage gave the same answer. `WristTapResult` gains `CONDITIONING` and `NOT_COUNTED`: `LiminalWristTapHandler` answers `CONDITIONING` when the running night refused the tap in that phase, and `SequenceWristTapHandler` answers `NOT_COUNTED` when a running sit took no bead (not a Count stage, or inside the refractory gap). The watch shows *Conditioning, not bookmarked* or *Not counted now*, with no tick, as before. `IGNORED` now means only that nothing is running. A watch app older than this phone app decodes the new answers as unknown and shows nothing; both apps ship from one build, so this only matters if one is updated alone.

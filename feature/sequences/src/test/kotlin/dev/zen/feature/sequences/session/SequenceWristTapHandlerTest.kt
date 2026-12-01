@@ -39,9 +39,9 @@ class SequenceWristTapHandlerTest {
     }
 
     @Test
-    fun duringATimedStage_theTapIsIgnoredButAnswered() = runTest {
+    fun duringATimedStage_theTapIsNotCounted_andTheWatchIsToldASitIsRunning() = runTest {
         controller.begin(SessionFixtures.plan(SessionFixtures.timed(10.minutes)))
 
-        assertThat(handler.onWristTap()).isEqualTo(WristTapResult.IGNORED)
+        assertThat(handler.onWristTap()).isEqualTo(WristTapResult.NOT_COUNTED)
     }
 }

@@ -33,10 +33,11 @@ class LiminalWristTapHandlerTest {
     }
 
     @Test
-    fun whileConditioning_aWristTapIsIgnored_andLogsNoBookmark() = runTest {
+    fun whileConditioning_aWristTapSaysSo_andLogsNoBookmark() = runTest {
         controller.start(LiminalConfig(profile = AcousticProfile(id = 1L, name = "Pillow"), runBedtimeConditioning = true))
 
-        assertThat(handler.onWristTap()).isEqualTo(WristTapResult.IGNORED)
+        // Not IGNORED: that tells the watch nothing is running on the phone.
+        assertThat(handler.onWristTap()).isEqualTo(WristTapResult.CONDITIONING)
         assertThat(controller.night.value?.runtime?.events.orEmpty().map { it.kind }).doesNotContain(NightEventKind.USER_BOOKMARK)
     }
 

@@ -7,7 +7,7 @@ import javax.inject.Inject
 
 /**
  * A watch-screen tap during a sit is a Kriya mala bead (plan 0003 §5.3): the same Count-stage tap
- * as the screen or Volume Down. Outside a Count stage it is ignored.
+ * as the screen or Volume Down. Outside a Count stage it is not counted, and the watch is told so.
  */
 class SequenceWristTapHandler
 @Inject
@@ -22,7 +22,7 @@ constructor(
             TapFeedback.Bead -> WristTapResult.BEAD
             TapFeedback.Milestone -> WristTapResult.MILESTONE
             TapFeedback.StageComplete -> WristTapResult.STAGE_COMPLETE
-            null -> WristTapResult.IGNORED
+            null -> if (controller.session.value?.runtime?.isFinished == false) WristTapResult.NOT_COUNTED else WristTapResult.IGNORED
         }
     }
 }

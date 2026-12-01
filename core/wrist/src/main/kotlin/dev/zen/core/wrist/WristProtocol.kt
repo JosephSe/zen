@@ -20,6 +20,12 @@ enum class WristTapResult {
     MILESTONE,
     STAGE_COMPLETE,
 
+    /** A night is in its bedtime conditioning, which takes no bookmark. */
+    CONDITIONING,
+
+    /** A sit is running, but this tap was not a bead (not a Count stage, or too soon after the last). */
+    NOT_COUNTED,
+
     /** Nothing is running that takes a tap. */
     IGNORED,
 }

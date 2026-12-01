@@ -25,4 +25,13 @@ class WristFeedbackTest {
         assertThat(WristFeedback.label(WristTapResult.IGNORED)).isEqualTo("Nothing running on the phone")
         assertThat(WristFeedback.label(null)).isNull()
     }
+
+    // A practice is running but did not take the tap: the watch must not claim the phone is idle.
+    @Test
+    fun aTapThePhoneDidNotTake_isSilent_andLabelledTruthfully() {
+        assertThat(WristFeedback.tapAnswer(WristTapResult.CONDITIONING)).isEmpty()
+        assertThat(WristFeedback.tapAnswer(WristTapResult.NOT_COUNTED)).isEmpty()
+        assertThat(WristFeedback.label(WristTapResult.CONDITIONING)).isEqualTo("Conditioning, not bookmarked")
+        assertThat(WristFeedback.label(WristTapResult.NOT_COUNTED)).isEqualTo("Not counted now")
+    }
 }

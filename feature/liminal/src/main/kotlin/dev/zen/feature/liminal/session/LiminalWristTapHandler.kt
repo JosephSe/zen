@@ -2,6 +2,7 @@ package dev.zen.feature.liminal.session
 
 import dev.zen.core.wrist.WristTapHandler
 import dev.zen.core.wrist.WristTapResult
+import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.NightTapKind
 import javax.inject.Inject
 
@@ -17,8 +18,12 @@ constructor(
         if (controller.night.value?.runtime?.isFinished != false) return null
         return when (controller.tap()) {
             NightTapKind.BOOKMARKED -> WristTapResult.BOOKMARKED
+
             NightTapKind.WAKE_ACKNOWLEDGED -> WristTapResult.WAKE_ACKNOWLEDGED
-            NightTapKind.IGNORED -> WristTapResult.IGNORED
+
+            // The night is running, so a refused tap means conditioning: the watch must not claim the phone is idle.
+            NightTapKind.IGNORED ->
+                if (controller.night.value?.runtime?.phase == NightPhase.CONDITIONING) WristTapResult.CONDITIONING else WristTapResult.IGNORED
         }
     }
 }
