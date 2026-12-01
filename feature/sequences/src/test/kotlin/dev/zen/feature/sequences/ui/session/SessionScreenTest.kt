@@ -173,6 +173,25 @@ class SessionScreenTest {
         composeTestRule.onNodeWithTag("session_caption").assertTextEquals("Paused")
     }
 
+    // TalkBack could still find and press Pause, Skip and End through the black veil.
+    @Test
+    fun underTheVeil_talkBackReachesOnlyTheVeil_andTheControlsComeBackWithTheLight() {
+        show(Harness(SessionTimeline.start(plan(timed(10.minutes)), 0L, 0L).runtime))
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.onNodeWithTag("session_end").assertExists()
+
+        composeTestRule.mainClock.advanceTimeBy(11_500L)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertIsDisplayed()
+        listOf("session_pause", "session_skip", "session_end", "session_canvas", "session_stage_label").forEach { tag ->
+            // The merged tree is what TalkBack reads.
+            composeTestRule.onNodeWithTag(tag).assertDoesNotExist()
+        }
+
+        composeTestRule.onNodeWithTag("zero_photon_veil").performClick()
+        composeTestRule.mainClock.advanceTimeBy(1_000L)
+        composeTestRule.onNodeWithTag("session_end").assertExists()
+    }
+
     @Test
     fun veil_fallsAfterTheDelayAndATapLiftsIt() {
         val harness = Harness(SessionTimeline.start(plan(timed(5.minutes)), 0L, 0L).runtime)

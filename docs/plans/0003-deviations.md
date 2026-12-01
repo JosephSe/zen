@@ -476,3 +476,7 @@ Three mismatches. A drag reorder recorded one Undo step per slot it crossed, so 
 ## Fix — A Wrist Tap Also Buzzed the Phone
 
 A watch tap went to the same `LiminalController.tap()` and `SessionController.recordCountTap()` as a tap on the phone, which tick the phone's vibrator, so the phone on the nightstand or mattress buzzed alongside the watch's own tick. Both take `feelOnPhone` (default `true`), and the wrist tap handlers pass `false`: the bookmark, wake acknowledgement or bead is recorded and the watch ticks, but the phone does not. A bell (a Count stage ending, the WBTB wake bowl stopping) behaves as before.
+
+## Fix — TalkBack Could Reach Controls Under the Veil
+
+The Zero-Photon veil is drawn over the session screen, but the canvas and the Pause, Skip and End controls under it stayed in the accessibility tree, so TalkBack could find and press controls the user could not see. `Modifier.hiddenUnderVeil(veiled)` (in `:core:designsystem`) clears their semantics while the veil is down, so TalkBack reaches only the veil, whose own tap and long-press actions count a breath or wake the screen; they return with the light. Not tried with TalkBack on the phone.

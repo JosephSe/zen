@@ -24,10 +24,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import dev.zen.core.designsystem.R
 import dev.zen.core.designsystem.theme.ZenTheme
+
+/**
+ * For what lies under a [ZeroPhotonVeil]: while [veiled], it leaves the accessibility tree, so
+ * TalkBack cannot find (or press) controls the user cannot see and reaches only the veil's own
+ * wake surface. The controls return with the light.
+ */
+fun Modifier.hiddenUnderVeil(veiled: Boolean): Modifier = if (veiled) clearAndSetSemantics {} else this
 
 @Composable
 fun ZeroPhotonVeil(

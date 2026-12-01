@@ -59,6 +59,7 @@ import dev.zen.core.designsystem.component.KeepScreenOnEffect
 import dev.zen.core.designsystem.component.ScreenBrightnessEffect
 import dev.zen.core.designsystem.component.TimerRing
 import dev.zen.core.designsystem.component.ZeroPhotonVeil
+import dev.zen.core.designsystem.component.hiddenUnderVeil
 import dev.zen.core.designsystem.component.immersiveSafe
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -162,6 +163,7 @@ fun SessionScreen(
             modifier =
             Modifier
                 .fillMaxSize()
+                .hiddenUnderVeil(veiled)
                 .testTag("session_canvas")
                 .semantics { contentDescription = if (model.acceptsCountTaps) countHint else wakeLabel }
                 .combinedClickable(
@@ -180,6 +182,7 @@ fun SessionScreen(
             modifier =
             Modifier
                 .fillMaxSize()
+                .hiddenUnderVeil(veiled)
                 .windowInsetsPadding(WindowInsets.immersiveSafe)
                 .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
