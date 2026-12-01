@@ -278,6 +278,7 @@
 
 ### 30. Stale R8 / ProGuard verification (last verified at M6)
 - **Impact / Area:** High — Release Readiness (`:app`)
+- **Status:** ✅ Audited in `72b34c7` (no keeps missing; both release builds pass; not yet run on hardware)
 - **Files:**
   - `app/proguard-rules.pro:1-9`
 - **Problem:** R8 rules were last verified at milestone M6—prior to Liminal, Wear Data Layer, Health Connect, Voice Recall, and Repeat stages. Serialization, reflection, Health Connect, or Wearable Data Layer classes may be stripped in release builds.
