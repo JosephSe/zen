@@ -41,7 +41,7 @@ interface LiminalController {
      */
     suspend fun startVoiceMemo(): Boolean
 
-    /** Fingers lifted or the ceiling passed: finalizes the memo and links it to its bookmark. */
+    /** Fingers lifted or the screen left: finalizes the memo and links it to its bookmark. The 3-minute ceiling and the night ending do the same. */
     suspend fun stopVoiceMemo()
 
     /** End Night (1.5 s hold or the notification action). */

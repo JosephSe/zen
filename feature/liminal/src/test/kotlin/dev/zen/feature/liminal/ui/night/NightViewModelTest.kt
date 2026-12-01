@@ -1,5 +1,6 @@
 package dev.zen.feature.liminal.ui.night
 
+import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeHapticCuePlayer
@@ -9,15 +10,17 @@ import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.testing.FakeLiminalController
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NightViewModelTest {
@@ -89,41 +92,42 @@ class NightViewModelTest {
         runCurrent()
         assertThat(vm.uiState.value.model?.recordingMemo).isFalse()
         assertThat(controller.memoStops).isEqualTo(1)
+    }
 
-        // The cancelled ceiling never fires a second stop.
-        advanceTimeBy(NightViewModel.MEMO_CEILING_MS + 1L)
-        runCurrent()
+    @Test
+    fun aQuickStartAndStop_reachTheControllerInOrder_whateverTheDispatcherDoes() = runTest(mainDispatcherRule.testDispatcher) {
+        controller.start(config.copy(runBedtimeConditioning = false, voiceRecall = true))
+        // Runs the newest work first, as a busy multi-threaded dispatcher may.
+        val queue = ArrayDeque<Runnable>()
+        val scrambled =
+            object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable) {
+                    queue.addLast(block)
+                }
+            }
+        val vm = NightViewModel(controller, clock, haptics, CoroutineScope(scrambled))
+        val drain = { while (queue.isNotEmpty()) queue.removeLast().run() }
+        drain()
+
+        vm.startMemo()
+        vm.stopMemo()
+        drain()
+
+        assertThat(controller.recordingMemo.value).isFalse()
         assertThat(controller.memoStops).isEqualTo(1)
     }
 
     @Test
-    fun memoHold_stopsAtTheThreeMinuteCeiling() = runTest(mainDispatcherRule.testDispatcher) {
+    fun leavingForGood_stopsTheMemo() = runTest(mainDispatcherRule.testDispatcher) {
         controller.start(config.copy(runBedtimeConditioning = false, voiceRecall = true))
         val vm = viewModel()
-
+        val store = ViewModelStore().apply { put("night", vm) }
         vm.startMemo()
         runCurrent()
-        advanceTimeBy(NightViewModel.MEMO_CEILING_MS - 1L)
-        runCurrent()
-        assertThat(controller.memoStops).isEqualTo(0)
-        advanceTimeBy(2L)
+
+        store.clear()
         runCurrent()
 
-        assertThat(controller.memoStops).isEqualTo(1)
-        assertThat(vm.uiState.value.model?.recordingMemo).isFalse()
-    }
-
-    @Test
-    fun aRefusedMemo_armsNoCeiling() = runTest(mainDispatcherRule.testDispatcher) {
-        controller.start(config.copy(runBedtimeConditioning = false))
-        controller.memoAvailable = false
-        val vm = viewModel()
-
-        vm.startMemo()
-        advanceTimeBy(NightViewModel.MEMO_CEILING_MS + 1L)
-        runCurrent()
-
-        assertThat(controller.memoStarts).isEqualTo(1)
-        assertThat(controller.memoStops).isEqualTo(0)
+        assertThat(controller.recordingMemo.value).isFalse()
     }
 }

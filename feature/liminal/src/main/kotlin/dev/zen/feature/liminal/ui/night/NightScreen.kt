@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,6 +41,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.ThemeMode
 import dev.zen.core.designsystem.component.HoldToConfirmButton
@@ -128,6 +131,11 @@ private fun NightContent(
     val tap by rememberUpdatedState(onTap)
     val memoStart by rememberUpdatedState(onMemoStart)
     val memoStop by rememberUpdatedState(onMemoStop)
+    // A memo started from TalkBack has no fingers to lift: leaving the screen or the app ends it.
+    if (model.voiceRecall) {
+        DisposableEffect(Unit) { onDispose { memoStop() } }
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { memoStop() }
+    }
     Box(
         modifier =
         Modifier

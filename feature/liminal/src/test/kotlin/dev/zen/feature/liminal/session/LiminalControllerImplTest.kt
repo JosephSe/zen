@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -138,7 +140,7 @@ class LiminalControllerImplTest {
         db.close()
     }
 
-    private fun controller() = LiminalControllerImpl(
+    private fun controller(scope: CoroutineScope = appScope) = LiminalControllerImpl(
         clock = clock,
         liminalDao = db.liminalDao(),
         snapshots = snapshots,
@@ -151,11 +153,11 @@ class LiminalControllerImplTest {
             if (serviceThrows) throw IllegalStateException("ForegroundServiceStartNotAllowedException")
         },
         bootCountProvider = { bootCount },
-        gates = RemGatesImpl(mattressGate, wristLink, verdicts, clock, appScope),
+        gates = RemGatesImpl(mattressGate, wristLink, verdicts, clock, scope),
         memos = memos,
         recorder = recorder,
         wrist = wristLink,
-        appScope = appScope,
+        appScope = scope,
     )
 
     /** L2 engine tests run on the nightstand (no stillness alarms); the L4 tests pass the mattress. */
@@ -654,6 +656,8 @@ class LiminalControllerImplTest {
         assertThat(controller.recordingMemo.value).isFalse()
         assertThat(controller.night.value?.runtime?.count(NightEventKind.USER_BOOKMARK)).isEqualTo(1)
         assertThat(memoDir.list()?.toList().orEmpty()).isEmpty()
+        // One tick for the bookmark, never the "listening" pulse.
+        assertThat(haptics.calls).containsExactly("bead")
     }
 
     @Test
@@ -678,12 +682,92 @@ class LiminalControllerImplTest {
         assertThat(controller.startVoiceMemo()).isTrue()
 
         check(controller.deliverNext())
-        assertThat(controller.night.value?.runtime?.isFinished).isTrue()
-        assertThat(loggedMemos().single()).isNull()
-        controller.stopVoiceMemo()
 
+        assertThat(controller.night.value?.runtime?.isFinished).isTrue()
+        assertThat(recorder.recording).isNull()
+        assertThat(controller.recordingMemo.value).isFalse()
         assertThat(loggedMemos().single()).isNotNull()
         assertThat(memoDir.list()?.toList()).hasSize(1)
+    }
+
+    @Test
+    fun voiceMemo_saysListeningOnlyOnceTheMicrophoneIsOpen() = runTest {
+        val controller = controller()
+        controller.start(voiceConfig())
+        var feltWhileOpening = emptyList<String>()
+        recorder.onStart = { feltWhileOpening = haptics.calls.toList() }
+
+        controller.startVoiceMemo()
+
+        assertThat(feltWhileOpening).isEmpty()
+        assertThat(haptics.calls).containsExactly("milestone")
+    }
+
+    @Test
+    fun voiceMemo_silencesARingingChime_beforeTheMicrophoneOpens() = runTest {
+        val controller = controller()
+        controller.start(voiceConfig())
+        while (played().isEmpty()) check(controller.deliverNext())
+        assertThat(bellPlayer.isPlaying.value).isTrue()
+        var ringingWhileOpening = true
+        recorder.onStart = { ringingWhileOpening = bellPlayer.isPlaying.value }
+
+        controller.startVoiceMemo()
+
+        assertThat(ringingWhileOpening).isFalse()
+    }
+
+    @Test
+    fun aGhostChimeDueDuringAMemo_isNeitherRungNorTapped_andTheNextOneIsAgain() = runTest {
+        wristLink.reachable = true
+        val controller = controller()
+        controller.start(voiceConfig().copy(wristCue = WristCueMode.WITH_CHIME))
+        controller.startVoiceMemo()
+
+        // The memo bookmarked before the first window, so every window is still to come.
+        while (controller.night.value?.runtime?.count(NightEventKind.GHOST_CUE_FIRED) == 0) check(controller.deliverNext())
+
+        assertThat(played()).isEmpty()
+        assertThat(wristLink.sent.map { it.first }).doesNotContain(WristProtocol.GHOST_TAP)
+
+        controller.stopVoiceMemo()
+        check(controller.deliverNext())
+        assertThat(played()).isNotEmpty()
+    }
+
+    @Test
+    fun voiceMemo_stopsByItselfAtTheThreeMinuteCeiling() = runTest {
+        val controller = controller(CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+        controller.start(voiceConfig())
+        controller.startVoiceMemo()
+
+        advanceTimeBy(LiminalControllerImpl.MEMO_CEILING_MS - 1L)
+        runCurrent()
+        assertThat(controller.recordingMemo.value).isTrue()
+        advanceTimeBy(2L)
+        runCurrent()
+
+        assertThat(controller.recordingMemo.value).isFalse()
+        assertThat(recorder.stops).isEqualTo(1)
+    }
+
+    @Test
+    fun aStoppedMemosCeiling_neverCutsTheNextOneShort() = runTest {
+        val controller = controller(CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+        controller.start(voiceConfig())
+        controller.startVoiceMemo()
+        controller.stopVoiceMemo()
+        advanceTimeBy(2 * 60 * 1_000L)
+        clock.advanceByMillis(2 * 60 * 1_000L)
+        controller.startVoiceMemo()
+
+        // Past the first memo's ceiling, well within the second's.
+        advanceTimeBy(2 * 60 * 1_000L)
+        runCurrent()
+
+        assertThat(controller.recordingMemo.value).isTrue()
+        assertThat(recorder.stops).isEqualTo(1)
+        controller.stopVoiceMemo()
     }
 
     @Test

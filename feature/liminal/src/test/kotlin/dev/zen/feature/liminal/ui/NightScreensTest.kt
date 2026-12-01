@@ -1,5 +1,6 @@
 package dev.zen.feature.liminal.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,6 +24,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.designsystem.theme.ZenTheme
@@ -106,6 +111,57 @@ class NightScreensTest {
         twoFingerHold(holdMs = 600L)
 
         assertThat(events).containsExactly("memo_start", "memo_stop").inOrder()
+    }
+
+    @Test
+    fun aTalkBackMemo_stopsWhenTheNightScreenGoesAway() {
+        val events = mutableListOf<String>()
+        var shown by mutableStateOf(true)
+        composeTestRule.setContent {
+            if (shown) {
+                NightScreen(
+                    model = voiceNight(recording = true),
+                    onTap = {},
+                    onEnd = {},
+                    onOpenSummary = {},
+                    onMemoStop = { events += "memo_stop" },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        assertThat(events).isEmpty()
+
+        shown = false
+        composeTestRule.waitForIdle()
+
+        assertThat(events).containsExactly("memo_stop")
+    }
+
+    @Test
+    fun aMemo_stopsWhenTheAppIsLeft() {
+        val events = mutableListOf<String>()
+        val owner =
+            object : LifecycleOwner {
+                override val lifecycle = LifecycleRegistry(this)
+            }
+        composeTestRule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                NightScreen(
+                    model = voiceNight(recording = true),
+                    onTap = {},
+                    onEnd = {},
+                    onOpenSummary = {},
+                    onMemoStop = { events += "memo_stop" },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        composeTestRule.waitForIdle()
+
+        assertThat(events).containsExactly("memo_stop")
     }
 
     @Test

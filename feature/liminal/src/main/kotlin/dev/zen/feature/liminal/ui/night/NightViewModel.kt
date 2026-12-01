@@ -10,7 +10,7 @@ import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.session.ActiveNight
 import dev.zen.feature.liminal.session.LiminalController
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,7 +38,8 @@ constructor(
     private val haptics: HapticCuePlayer,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
-    private var memoCeiling: Job? = null
+    /** `true` to record, `false` to stop; consumed one at a time, so a quick stop never overtakes its start. */
+    private val memoRequests = Channel<Boolean>(Channel.UNLIMITED)
 
     private val loaded = MutableStateFlow(false)
 
@@ -59,6 +60,12 @@ constructor(
             controller.restoreIfNeeded()
             loaded.value = true
         }
+        // On the app scope, so leaving the screen never strands the microphone.
+        appScope.launch {
+            for (record in memoRequests) {
+                if (record) controller.startVoiceMemo() else controller.stopVoiceMemo()
+            }
+        }
     }
 
     /** Blind tap anywhere: bookmarks, or acknowledges a ringing WBTB wake. Ignored while conditioning. */
@@ -67,26 +74,18 @@ constructor(
         viewModelScope.launch { controller.tap() }
     }
 
-    /**
-     * 2-finger hold: bookmark + record. Runs on the app scope so leaving the screen never strands
-     * the microphone; the 3-minute ceiling stops it if the fingers never lift.
-     */
+    /** 2-finger hold (or its TalkBack action): bookmark + record. */
     fun startMemo() {
-        appScope.launch {
-            if (!controller.startVoiceMemo()) return@launch
-            memoCeiling?.cancel()
-            memoCeiling =
-                appScope.launch {
-                    delay(MEMO_CEILING_MS)
-                    controller.stopVoiceMemo()
-                }
-        }
+        memoRequests.trySend(true)
     }
 
     fun stopMemo() {
-        memoCeiling?.cancel()
-        memoCeiling = null
-        appScope.launch { controller.stopVoiceMemo() }
+        memoRequests.trySend(false)
+    }
+
+    override fun onCleared() {
+        memoRequests.trySend(false)
+        memoRequests.close()
     }
 
     fun end() {
@@ -102,10 +101,7 @@ constructor(
         model = night?.let { NightScreenModel.from(it.runtime, clock.elapsedRealtime(), recording) },
     )
 
-    companion object {
-        private const val TICK_MS = 500L
-
-        /** Plan 0003 §3: a memo never runs longer than 3 minutes. */
-        const val MEMO_CEILING_MS = 3 * 60 * 1_000L
+    private companion object {
+        const val TICK_MS = 500L
     }
 }

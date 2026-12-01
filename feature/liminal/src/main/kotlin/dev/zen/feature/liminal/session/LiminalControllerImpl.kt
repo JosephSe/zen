@@ -34,6 +34,7 @@ import dev.zen.feature.liminal.domain.PlannedCue
 import dev.zen.feature.liminal.domain.WristCueMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -70,10 +71,14 @@ constructor(
     /** Serializes the recorder; taken before (never inside) [mutex]. */
     private val memoMutex = Mutex()
     private var memo: PendingMemo? = null
+    private var memoCeiling: Job? = null
     private val _recordingMemo = MutableStateFlow(false)
     override val recordingMemo: StateFlow<Boolean> = _recordingMemo.asStateFlow()
 
-    @Volatile private var cueJob: Job? = null
+    /** Guards [cueJob] and [micOpen], so a Ghost Chime can never start beside an open microphone. */
+    private val cueLock = Any()
+    private var cueJob: Job? = null
+    private var micOpen = false
 
     override suspend fun start(config: LiminalConfig): NightStartResult {
         if (_night.value?.runtime?.isFinished != false) sweepOrphanMemos()
@@ -130,22 +135,42 @@ constructor(
                     name = memos.newName(runtime.startedWall, runtime.wallTimeOf(now)),
                 )
             } ?: return@withLock false
-        // Soft double pulse: "listening".
-        haptics.milestoneTick()
-        val file = memos.fileFor(bookmarked.name) ?: return@withLock false
-        if (!recorder.start(file)) return@withLock false
+        muteForMemo()
+        val file = memos.fileFor(bookmarked.name)
+        if (file == null || !recorder.start(file)) {
+            unmute()
+            // The bookmark stands: one tick, as for a tap.
+            haptics.beadTick()
+            return@withLock false
+        }
         memo = bookmarked
         _recordingMemo.value = true
+        // Soft double pulse: "listening".
+        haptics.milestoneTick()
+        memoCeiling =
+            appScope.launch {
+                delay(MEMO_CEILING_MS)
+                memoMutex.withLock { if (memo === bookmarked) finishMemo() }
+            }
         true
     }
 
     override suspend fun stopVoiceMemo() = memoMutex.withLock {
-        val pending = memo ?: return@withLock
+        memoCeiling?.cancel()
+        finishMemo()
+    }
+
+    /** Closes the microphone and links the memo to its bookmark; call while holding [memoMutex]. */
+    private suspend fun finishMemo() {
+        val pending = memo ?: return
         memo = null
+        memoCeiling = null
         _recordingMemo.value = false
-        if (recorder.stop() == null) {
+        val length = recorder.stop()
+        unmute()
+        if (length == null) {
             memos.delete(pending.name)
-            return@withLock
+            return
         }
         // One soft closing tick: "kept".
         haptics.beadTick()
@@ -156,7 +181,7 @@ constructor(
                 commit(active.token, LiminalTimeline.attachMemo(active.runtime, pending.bookmarkElapsed, pending.name))
                 true
             }
-        if (linked) return@withLock
+        if (linked) return
         // The night ended (and was logged) while recording: link the row directly.
         val rows = runCatching { liminalDao.attachMemoPath(pending.nightStartedWall, pending.bookmarkWall, pending.name) }.getOrDefault(0)
         if (rows == 0) memos.delete(pending.name)
@@ -202,6 +227,8 @@ constructor(
         val due = cue
         val playback = profile
         if (due != null && playback != null) deliver(due, playback, wristCue)
+        // A night that ends by itself closes the microphone too.
+        if (_night.value?.runtime?.isFinished == true) stopVoiceMemo()
     }
 
     override suspend fun restoreIfNeeded() {
@@ -323,6 +350,8 @@ constructor(
      * A wrist-only chime that no watch accepted rings after all, unless the night has ended.
      */
     private fun deliver(cue: PlannedCue, profile: AcousticProfile, mode: WristCueMode) {
+        // Someone speaking a memo is awake: no Ghost Chime, on either side.
+        if (isMuted(cue)) return
         if (cue.kind != CueKind.GHOST || mode == WristCueMode.OFF) {
             ring(cue, profile)
             return
@@ -336,16 +365,35 @@ constructor(
 
     /** Fire-and-forget at an absolute dB level (volume 100 %, gain `10^(dB/20)`); never awaited. */
     private fun ring(cue: PlannedCue, profile: AcousticProfile) {
-        cueJob =
-            bellPlayer.launch(
-                BellCue(soundId = soundFor(cue.kind, profile)),
-                BellPlaybackSettings(volumePct = 100f, output = profile.audioOutput, attenuationDb = cue.levelDb),
-            )
+        synchronized(cueLock) {
+            if (isMuted(cue)) return
+            cueJob =
+                bellPlayer.launch(
+                    BellCue(soundId = soundFor(cue.kind, profile)),
+                    BellPlaybackSettings(volumePct = 100f, output = profile.audioOutput, attenuationDb = cue.levelDb),
+                )
+        }
     }
 
     private fun stopCue() {
-        cueJob?.cancel()
-        cueJob = null
+        synchronized(cueLock) {
+            cueJob?.cancel()
+            cueJob = null
+        }
+    }
+
+    private fun isMuted(cue: PlannedCue): Boolean = synchronized(cueLock) { micOpen && cue.kind == CueKind.GHOST }
+
+    /** Silences whatever is ringing and holds back Ghost Chimes until [unmute]. */
+    private fun muteForMemo() {
+        synchronized(cueLock) {
+            micOpen = true
+            stopCue()
+        }
+    }
+
+    private fun unmute() {
+        synchronized(cueLock) { micOpen = false }
     }
 
     private data class PendingMemo(
@@ -359,6 +407,9 @@ constructor(
     companion object {
         private const val TAG = "ZenLiminal"
         private const val STALE_GRACE_MS = 60 * 60 * 1_000L
+
+        /** Plan 0003 §3: a memo never runs longer than 3 minutes. */
+        const val MEMO_CEILING_MS = 3 * 60 * 1_000L
 
         /** A WBTB night whose end is still open is abandoned 14 h after its last save. */
         private const val OPEN_ENDED_STALE_MS = 14 * 60 * 60 * 1_000L

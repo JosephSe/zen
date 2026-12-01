@@ -11,7 +11,11 @@ class FakeVoiceMemoRecorder : VoiceMemoRecorder {
     val started = mutableListOf<File>()
     var stops = 0
 
+    /** Runs as the microphone is being opened. */
+    var onStart: () -> Unit = {}
+
     override suspend fun start(file: File): Boolean {
+        onStart()
         if (!available || recording != null) return false
         file.writeText("aac")
         recording = file
