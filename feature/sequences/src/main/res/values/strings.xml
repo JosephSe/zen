@@ -143,6 +143,7 @@
     <string name="bell_preview">Preview bell</string>
     <string name="bell_preview_stop">Stop preview</string>
     <string name="bell_output_muted">Your %1$s volume is at zero, so bells will be silent. Raise it with the volume keys.</string>
+    <string name="session_output_muted">%1$s volume is at zero: bells are silent</string>
     <string name="bell_output_alarm">alarm</string>
     <string name="bell_output_media">media</string>
     <string name="bell_chip">%1$s × %2$d</string>

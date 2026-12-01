@@ -1,4 +1,4 @@
-package dev.zen.feature.liminal.ui
+package dev.zen.core.designsystem.component
 
 import android.media.AudioManager
 import androidx.activity.ComponentActivity

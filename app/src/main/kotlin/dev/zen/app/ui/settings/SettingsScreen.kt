@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.app.R
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.ThemeMode
+import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -58,6 +59,8 @@ fun SettingsRouteScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // The muted-stream banner says to raise it with the volume keys: while it shows, they do.
+    VolumeKeysAdjust(uiState.settings.audioOutput.takeIf { uiState.isOutputMuted })
     LifecycleResumeEffect(viewModel) {
         viewModel.refreshReliability()
         onPauseOrDispose { }

@@ -38,12 +38,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.ThemeMode
 import dev.zen.core.designsystem.component.KeepScreenOnEffect
 import dev.zen.core.designsystem.component.ScreenBrightnessEffect
+import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.AcousticLevels
-import dev.zen.feature.liminal.ui.VolumeKeysAdjust
 import dev.zen.feature.liminal.ui.formatDb
 import dev.zen.feature.liminal.ui.formatPercent
 

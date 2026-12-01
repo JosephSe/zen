@@ -24,6 +24,7 @@ import dev.zen.feature.sequences.domain.convertTo
 import dev.zen.feature.sequences.domain.sanitized
 import dev.zen.feature.sequences.domain.waveConfig
 import dev.zen.feature.sequences.domain.withWave
+import dev.zen.feature.sequences.ui.mutedBellOutput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -246,11 +247,7 @@ constructor(
 
     /** Muted-stream warning for the selected output; started after [load] so it is never overwritten. */
     private suspend fun observeMutedOutput() {
-        settingsRepository.settings
-            .map { it.audioOutput }
-            .distinctUntilChanged()
-            .flatMapLatest { output -> bellPlayer.outputMuted(output).map { muted -> output.takeIf { muted } } }
-            .collect { muted -> _uiState.update { it.copy(mutedOutput = muted) } }
+        mutedBellOutput(settingsRepository, bellPlayer).collect { muted -> _uiState.update { it.copy(mutedOutput = muted) } }
     }
 
     private suspend fun load() {

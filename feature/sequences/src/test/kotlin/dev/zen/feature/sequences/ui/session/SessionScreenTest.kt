@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.sequences.domain.SessionRuntime
 import dev.zen.feature.sequences.domain.SessionTimeline
@@ -51,7 +52,7 @@ class SessionScreenTest {
         }
     }
 
-    private fun show(harness: Harness, veilEnabled: Boolean = true) {
+    private fun show(harness: Harness, veilEnabled: Boolean = true, mutedOutput: AudioOutput? = null) {
         composeTestRule.setContent {
             ZenTheme {
                 SessionScreen(
@@ -62,9 +63,17 @@ class SessionScreenTest {
                     onSkip = { harness.skips++ },
                     onEnd = { harness.ends++ },
                     onCountTap = harness::tap,
+                    mutedOutput = mutedOutput,
                 )
             }
         }
+    }
+
+    @Test
+    fun aMutedBellStream_isShownDimlyInTheHeader_andNotOtherwise() {
+        show(Harness(SessionTimeline.start(plan(timed(10.minutes)), 0L, 0L).runtime), mutedOutput = AudioOutput.ALARM)
+        composeTestRule.onNodeWithTag("session_muted_output").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Alarm volume is at zero: bells are silent").assertIsDisplayed()
     }
 
     @Test

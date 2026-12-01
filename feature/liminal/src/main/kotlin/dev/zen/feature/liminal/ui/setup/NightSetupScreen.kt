@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.audio.BellCatalog
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -57,7 +58,6 @@ import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.WristCueMode
-import dev.zen.feature.liminal.ui.VolumeKeysAdjust
 import dev.zen.feature.liminal.ui.formatDb
 import java.util.Date
 

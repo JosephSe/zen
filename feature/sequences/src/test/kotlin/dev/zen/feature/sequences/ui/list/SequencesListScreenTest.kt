@@ -2,6 +2,8 @@ package dev.zen.feature.sequences.ui.list
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.sequences.data.SequenceTemplates
 import dev.zen.feature.sequences.domain.SadhanaDepth
@@ -26,7 +29,7 @@ class SequencesListScreenTest {
 
     private val started = mutableListOf<Pair<SequenceId, SadhanaDepth>>()
 
-    private fun showKriya() {
+    private fun showKriya(mutedOutput: AudioOutput? = null) {
         val kriya =
             SequenceTemplates.kriyaSadhana().let { template ->
                 template.copy(id = SequenceId(5L), stages = template.stages.mapIndexed { i, stage: Stage -> stage.copy(id = StageId(i + 1L)) })
@@ -34,7 +37,7 @@ class SequencesListScreenTest {
         composeTestRule.setContent {
             ZenTheme {
                 SequencesListScreen(
-                    uiState = SequencesListUiState(isLoading = false, cards = listOf(kriya.toCard())),
+                    uiState = SequencesListUiState(isLoading = false, cards = listOf(kriya.toCard()), mutedOutput = mutedOutput),
                     onBack = {},
                     onOpenSequence = {},
                     onNewSequence = {},
@@ -47,6 +50,24 @@ class SequencesListScreenTest {
                 )
             }
         }
+    }
+
+    // Settings and the bell sheet warned of a muted stream, but not the places a sit starts from.
+    @Test
+    fun aMutedBellStream_isShownOnTheList_andOnTheStartSheet() {
+        showKriya(mutedOutput = AudioOutput.ALARM)
+
+        composeTestRule.onNodeWithTag("sequences_muted_output").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Choose depth and start Kriya Sadhana").performClick()
+        composeTestRule.onNode(hasTestTag("muted_output_warning") and hasAnyAncestor(hasTestTag("start_depth_sheet"))).assertExists()
+    }
+
+    @Test
+    fun noWarning_whenTheBellStreamIsAudible() {
+        showKriya()
+
+        composeTestRule.onNodeWithTag("sequences_muted_output").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("muted_output_warning").assertDoesNotExist()
     }
 
     @Test

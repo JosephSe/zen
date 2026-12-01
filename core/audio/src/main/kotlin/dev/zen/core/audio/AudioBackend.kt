@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.annotation.RawRes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.common.streamType
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -53,12 +54,6 @@ interface AudioBackend {
 
     /** Prepares a new player (blocking; call off the main thread). `null` if the resource cannot be played. */
     fun createVoice(@RawRes rawResId: Int, output: AudioOutput): BellVoice?
-}
-
-/** The `AudioManager.STREAM_*` an output plays on. */
-fun AudioOutput.streamType(): Int = when (this) {
-    AudioOutput.ALARM -> AudioManager.STREAM_ALARM
-    AudioOutput.MEDIA -> AudioManager.STREAM_MUSIC
 }
 
 internal fun AudioOutput.audioAttributes(): AudioAttributes = AudioAttributes

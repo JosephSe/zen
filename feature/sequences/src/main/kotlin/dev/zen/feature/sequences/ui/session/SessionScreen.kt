@@ -15,10 +15,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -47,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.DurationFormatter
 import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.ImmersiveModeEffect
@@ -59,6 +64,7 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
 import dev.zen.feature.sequences.session.SessionPhase
+import dev.zen.feature.sequences.ui.bellStreamName
 import kotlinx.coroutines.delay
 
 @Composable
@@ -94,6 +100,7 @@ fun SessionRouteScreen(
             onCountTap = viewModel::countTap,
             onHoldStart = viewModel::onHoldStart,
             onHoldCancel = viewModel::onHoldCancel,
+            mutedOutput = state.mutedOutput,
         )
     } else {
         Box(Modifier.fillMaxSize().background(Color.Black))
@@ -118,6 +125,7 @@ fun SessionScreen(
     modifier: Modifier = Modifier,
     onHoldStart: () -> Unit = {},
     onHoldCancel: () -> Unit = {},
+    mutedOutput: AudioOutput? = null,
 ) {
     var veiled by remember { mutableStateOf(false) }
     var wakeCount by remember { mutableIntStateOf(0) }
@@ -177,7 +185,7 @@ fun SessionScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            SessionHeader(model)
+            SessionHeader(model, mutedOutput)
             TimerRing(
                 progress = model.stageProgress,
                 outerProgress = model.sequenceProgress,
@@ -264,8 +272,24 @@ private fun Modifier.onTouchChange(onChange: (Boolean) -> Unit): Modifier = poin
 }
 
 @Composable
-private fun SessionHeader(model: SessionScreenModel) {
+private fun SessionHeader(model: SessionScreenModel, mutedOutput: AudioOutput?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Dim, like the rest of the header: a dark-room screen, and the veil hides it with the rest.
+        if (mutedOutput != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.testTag("session_muted_output").semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                Text(
+                    text = stringResource(R.string.session_output_muted, stringResource(mutedOutput.bellStreamName()).replaceFirstChar { it.uppercase() }),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
         Text(
             text = model.sequenceName.ifBlank { stringResource(R.string.session_untitled) },
             style = MaterialTheme.typography.titleMedium,

@@ -1,6 +1,10 @@
 package dev.zen.feature.sequences.ui.list
 
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.common.AudioOutput
+import dev.zen.core.datastore.ZenSettings
+import dev.zen.core.testing.FakeBellPlayer
+import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.sequences.data.SequenceTemplates
 import dev.zen.feature.sequences.domain.SadhanaDepth
@@ -18,11 +22,13 @@ class SequencesListViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val repository = FakeSequenceRepository()
+    private val settings = FakeSettingsRepository(ZenSettings(audioOutput = AudioOutput.ALARM))
+    private val bells = FakeBellPlayer()
 
     @Test
     fun cards_showSummaryAndOneSegmentPerStage() = runTest {
         repository.save(SequenceTemplates.kriyaSadhana())
-        val viewModel = SequencesListViewModel(repository)
+        val viewModel = SequencesListViewModel(repository, settings, bells)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         val card = viewModel.uiState.value.cards.single()
@@ -39,7 +45,7 @@ class SequencesListViewModelTest {
     @Test
     fun deleteThenUndo_restoresSequence() = runTest {
         val saved = repository.save(SequenceTemplates.quickCalm())
-        val viewModel = SequencesListViewModel(repository)
+        val viewModel = SequencesListViewModel(repository, settings, bells)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.delete(saved.id)
@@ -54,7 +60,7 @@ class SequencesListViewModelTest {
     @Test
     fun duplicateAndRename() = runTest {
         val saved = repository.save(SequenceTemplates.classicSit())
-        val viewModel = SequencesListViewModel(repository)
+        val viewModel = SequencesListViewModel(repository, settings, bells)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.duplicate(saved.id, " (copy)")
@@ -62,5 +68,20 @@ class SequencesListViewModelTest {
         viewModel.rename(saved.id, "Morning")
 
         assertThat(viewModel.uiState.value.cards.map { it.name }).containsExactly("Morning", "Classic Sit (copy)").inOrder()
+    }
+
+    // The bells of a sit on a muted stream are silent; the list is where a sit starts.
+    @Test
+    fun aMutedBellStream_isShownBeforeASitStarts_andClearsWhenTurnedUp() = runTest {
+        bells.mutedOutputs.value = setOf(AudioOutput.ALARM)
+        val viewModel = SequencesListViewModel(repository, settings, bells)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        assertThat(viewModel.uiState.value.mutedOutput).isEqualTo(AudioOutput.ALARM)
+
+        settings.update { it.copy(audioOutput = AudioOutput.MEDIA) }
+        assertThat(viewModel.uiState.value.mutedOutput).isNull()
+
+        bells.mutedOutputs.value = setOf(AudioOutput.MEDIA)
+        assertThat(viewModel.uiState.value.mutedOutput).isEqualTo(AudioOutput.MEDIA)
     }
 }

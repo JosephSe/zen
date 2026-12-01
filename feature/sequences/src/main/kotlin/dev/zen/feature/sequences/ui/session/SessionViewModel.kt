@@ -3,7 +3,9 @@ package dev.zen.feature.sequences.ui.session
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.zen.core.audio.BellPlayer
 import dev.zen.core.audio.HapticCuePlayer
+import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.Clock
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.ZenSettings
@@ -12,12 +14,14 @@ import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.session.ActiveSession
 import dev.zen.feature.sequences.session.SessionController
 import dev.zen.feature.sequences.session.SessionKeyRouter
+import dev.zen.feature.sequences.ui.mutedBellOutput
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -30,6 +34,8 @@ data class SessionUiState(
     val veilEnabled: Boolean = true,
     val dimAfterSeconds: Int = 10,
     val keepScreenOn: Boolean = true,
+    /** The bells' stream is at volume 0: this sit's bells are silent. */
+    val mutedOutput: AudioOutput? = null,
 )
 
 /** Screen-side view of [SessionController]; the controller owns the session and the clock of record. */
@@ -42,6 +48,7 @@ constructor(
     private val clock: Clock,
     private val haptics: HapticCuePlayer,
     private val keyRouter: SessionKeyRouter,
+    bellPlayer: BellPlayer,
 ) : ViewModel() {
     private val loaded = MutableStateFlow(false)
 
@@ -54,8 +61,14 @@ constructor(
         }
 
     val uiState: StateFlow<SessionUiState> =
-        combine(controller.session, settingsRepository.settings, loaded, ticker) { active, settings, isLoaded, _ ->
-            state(active, settings, isLoaded)
+        combine(
+            controller.session,
+            settingsRepository.settings,
+            loaded,
+            ticker,
+            mutedBellOutput(settingsRepository, bellPlayer).onStart { emit(null) },
+        ) { active, settings, isLoaded, _, muted ->
+            state(active, settings, isLoaded).copy(mutedOutput = muted)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),

@@ -2,7 +2,9 @@ package dev.zen.feature.sequences.ui.session
 
 import android.view.KeyEvent
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.common.AudioOutput
 import dev.zen.core.datastore.ZenSettings
+import dev.zen.core.testing.FakeBellPlayer
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeHapticCuePlayer
 import dev.zen.core.testing.FakeSettingsRepository
@@ -32,9 +34,10 @@ class SessionViewModelTest {
     private val controller = FakeSessionController(clock)
     private val haptics = FakeHapticCuePlayer()
     private val router = SessionKeyRouter()
+    private val bells = FakeBellPlayer()
     private val settings = FakeSettingsRepository(ZenSettings(dimAfterSeconds = 15, zeroPhotonVeil = true))
 
-    private fun viewModel() = SessionViewModel(controller, settings, clock, haptics, router)
+    private fun viewModel() = SessionViewModel(controller, settings, clock, haptics, router, bells)
 
     private fun TestScope.collect(vm: SessionViewModel) {
         backgroundScope.launch { vm.uiState.collect {} }
@@ -125,5 +128,18 @@ class SessionViewModelTest {
         vm.onHoldStart()
         vm.onHoldCancel()
         assertThat(haptics.calls).containsExactly("hold", "cancel").inOrder()
+    }
+
+    @Test
+    fun aMutedBellStream_isReportedDuringTheSit() = runTest {
+        controller.begin(plan(timed(2.minutes)))
+        bells.mutedOutputs.value = setOf(AudioOutput.ALARM)
+        val vm = viewModel()
+        collect(vm)
+        assertThat(vm.uiState.value.mutedOutput).isEqualTo(AudioOutput.ALARM)
+
+        bells.mutedOutputs.value = emptySet()
+        runCurrent()
+        assertThat(vm.uiState.value.mutedOutput).isNull()
     }
 }

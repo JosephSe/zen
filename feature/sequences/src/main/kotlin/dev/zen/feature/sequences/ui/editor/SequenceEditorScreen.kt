@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.designsystem.component.StageStrip
+import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
@@ -79,6 +80,8 @@ fun SequenceEditorRouteScreen(
     onStart: (SequenceId, SadhanaDepth) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // The muted-stream warning says to raise it with the volume keys: while it shows, they do.
+    VolumeKeysAdjust(uiState.mutedOutput)
     LaunchedEffect(uiState.pendingStart) {
         val pending = uiState.pendingStart ?: return@LaunchedEffect
         viewModel.onStartHandled()
@@ -233,6 +236,7 @@ fun SequenceEditorScreen(
                 actions.start(depth)
             },
             onDismiss = { startSheetOpen = false },
+            mutedOutput = uiState.mutedOutput,
         )
     }
 }

@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.component.ZenModalBottomSheet
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
@@ -41,6 +42,7 @@ import dev.zen.feature.sequences.domain.SadhanaScaler
 import dev.zen.feature.sequences.domain.SequenceSummary
 import dev.zen.feature.sequences.domain.formatClock
 import dev.zen.feature.sequences.domain.summary
+import dev.zen.feature.sequences.ui.MutedOutputWarning
 
 /** What a sit of one sequence would play at [depth]; precomputed so the sheet stays pure UI. */
 @Immutable
@@ -62,9 +64,10 @@ fun StartDepthSheet(
     previews: List<DepthPreview>,
     onStart: (SadhanaDepth) -> Unit,
     onDismiss: () -> Unit,
+    mutedOutput: AudioOutput? = null,
 ) {
     ZenModalBottomSheet(onDismissRequest = onDismiss) {
-        StartDepthContent(sequenceName = sequenceName, previews = previews, onStart = onStart)
+        StartDepthContent(sequenceName = sequenceName, previews = previews, onStart = onStart, mutedOutput = mutedOutput)
     }
 }
 
@@ -75,6 +78,7 @@ fun StartDepthContent(
     previews: List<DepthPreview>,
     onStart: (SadhanaDepth) -> Unit,
     modifier: Modifier = Modifier,
+    mutedOutput: AudioOutput? = null,
 ) {
     var selected by rememberSaveable { mutableStateOf(SadhanaDepth.DAILY) }
     val preview = previews.firstOrNull { it.depth == selected }
@@ -91,6 +95,8 @@ fun StartDepthContent(
         ) {
             DepthBody(sequenceName = sequenceName, selected = selected, onSelect = { selected = it }, preview = preview)
         }
+        // Next to Start, so it is seen just before a silent sit would begin.
+        if (mutedOutput != null) MutedOutputWarning(mutedOutput, Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp))
         Button(
             onClick = { onStart(selected) },
             modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp).fillMaxWidth().zenMinTouchTarget().testTag("start_sheet_start"),

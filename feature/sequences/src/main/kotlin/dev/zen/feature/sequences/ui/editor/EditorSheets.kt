@@ -67,6 +67,7 @@ import dev.zen.feature.sequences.domain.WaveModality
 import dev.zen.feature.sequences.domain.WavePreset
 import dev.zen.feature.sequences.domain.formatClock
 import dev.zen.feature.sequences.domain.waveConfig
+import dev.zen.feature.sequences.ui.MutedOutputWarning
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -750,29 +751,6 @@ private fun BellPreviewButton(
         Text(
             stringResource(if (isPlaying) R.string.bell_preview_stop else R.string.bell_preview),
             modifier = Modifier.padding(start = 8.dp),
-        )
-    }
-}
-
-@Composable
-internal fun MutedOutputWarning(output: AudioOutput) {
-    val streamName =
-        stringResource(
-            when (output) {
-                AudioOutput.ALARM -> R.string.bell_output_alarm
-                AudioOutput.MEDIA -> R.string.bell_output_media
-            },
-        )
-    Row(
-        modifier = Modifier.fillMaxWidth().testTag("muted_output_warning"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-        Text(
-            stringResource(R.string.bell_output_muted, streamName),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
         )
     }
 }

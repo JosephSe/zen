@@ -53,11 +53,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.designsystem.component.StageStrip
+import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.ui.MutedOutputWarning
 import dev.zen.feature.sequences.ui.start.StartDepthSheet
 
 @Composable
@@ -71,6 +73,8 @@ fun SequencesListRouteScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val copySuffix = stringResource(R.string.sequences_copy_suffix)
+    // The muted-stream warning says to raise it with the volume keys: while it shows, they do.
+    VolumeKeysAdjust(uiState.mutedOutput)
     SequencesListScreen(
         uiState = uiState,
         onBack = onBack,
@@ -161,6 +165,9 @@ fun SequencesListScreen(
                 contentPadding = PaddingValues(start = ZenDimens.ScreenPadding, end = ZenDimens.ScreenPadding, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(ZenDimens.CardSpacing),
             ) {
+                uiState.mutedOutput?.let { muted ->
+                    item(key = "muted_output") { MutedOutputWarning(muted, Modifier.testTag("sequences_muted_output")) }
+                }
                 items(uiState.cards, key = { it.id.value }) { card ->
                     SequenceCard(
                         card = card,
@@ -186,6 +193,7 @@ fun SequencesListScreen(
                 onStartSequence(target.id, depth)
             },
             onDismiss = { depthTarget = null },
+            mutedOutput = uiState.mutedOutput,
         )
     }
 
