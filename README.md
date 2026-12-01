@@ -41,7 +41,7 @@ Everything works offline. The app has no `INTERNET` permission.
   - Per-stage bells: sound, 1–3 strikes, vibration and the *Jyoti-safe* haptic swell (felt with the ears sealed).
   - Prep countdown, optional start bell, final bell, and a live preview of each bell. The last stage's bell chip is the final bell, whatever the stage's kind (a closing *Paravastha* included), since that is the bell that rings when it ends.
   - Autosaves 500 ms after each edit.
-  - **Undo** in the top bar and in the stage sheet; a burst of typing, dragging or stepping undoes as one step.
+  - **Undo** in the top bar and in the stage sheet; a burst of typing or stepping one field, or a whole drag, undoes as one step. The stage sheet's Undo only undoes that stage.
 - **Synthesized bells:** soft and bright singing bowls, temple gong, wood chime, tingsha, and four tuned *ladder bowls* (C3 · E♭3 · G3 · B♭3). All are generated offline by `tools/bellsynth/bellsynth.py`, released as CC0 and loudness-matched.
 - **Ascending stage bowls (`K2`):** an optional per-sequence switch. Each stage opens one bowl higher (C → E♭ → G → B♭, then holding at B♭), so you know which stage began by pitch alone. Strikes and haptics stay as configured.
 - **Sadhana Depth Dial (`K2`):** pick `Short · Daily · Deep` on the Start sheet. Nothing saved is changed.

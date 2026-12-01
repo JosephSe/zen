@@ -41,6 +41,8 @@ data class SequenceEditorUiState(
     val mutedOutput: AudioOutput? = null,
     /** There is an earlier version of the buffer to go back to. */
     val canUndo: Boolean = false,
+    /** The stage the next Undo changes; `null` when it changes anything else (the stage sheet's Undo is off then). */
+    val undoStageKey: String? = null,
     /** Bumped by every Undo: a text field holding its own copy of a name reloads it from the buffer. */
     val undoGeneration: Int = 0,
 ) {

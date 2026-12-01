@@ -15,7 +15,13 @@ interface SequenceEditorActions {
 
     fun removeStage(uiKey: String)
 
+    /** One discrete move (the TalkBack move actions): a step of Undo of its own. */
     fun moveStage(fromKey: String, toKey: String)
+
+    /** One slot of a drag; the whole drag, until [endStageDrag], is one step of Undo. */
+    fun dragStage(fromKey: String, toKey: String) = moveStage(fromKey, toKey)
+
+    fun endStageDrag() = Unit
 
     fun setStageName(uiKey: String, name: String)
 

@@ -72,4 +72,26 @@ class EditHistoryTest {
 
         assertThat(generateSequence { history.undo() }.toList()).containsExactly("d", "c", "b").inOrder()
     }
+
+    // A drag that pauses on its way across several slots is still one move.
+    @Test
+    fun aBurstOpenedUntilBroken_ignoresTheWindow_untilItIsBroken() {
+        history.record(before = "abc", group = "drag:a", nowMs = 0L, untilBroken = true)
+        history.record(before = "bac", group = "drag:a", nowMs = 5_000L, untilBroken = true)
+        history.breakBurst()
+        history.record(before = "bca", group = "drag:a", nowMs = 5_100L, untilBroken = true)
+
+        assertThat(history.undo()).isEqualTo("bca")
+        assertThat(history.undo()).isEqualTo("abc")
+    }
+
+    @Test
+    fun nextSubject_namesWhatTheNextUndoChanges() {
+        assertThat(history.nextSubject).isNull()
+        history.record(before = "a", group = null, nowMs = 0L, subject = "stage-1")
+        history.record(before = "b", group = null, nowMs = 1L, subject = null)
+        assertThat(history.nextSubject).isNull()
+        history.undo()
+        assertThat(history.nextSubject).isEqualTo("stage-1")
+    }
 }

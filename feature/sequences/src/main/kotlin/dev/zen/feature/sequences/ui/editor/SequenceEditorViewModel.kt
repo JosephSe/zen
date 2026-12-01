@@ -124,17 +124,27 @@ constructor(
         state.copy(stages = state.stages.filterNot { it.uiKey == uiKey })
     }
 
-    override fun moveStage(fromKey: String, toKey: String) = edit { state ->
-        val from = state.stages.indexOfFirst { it.uiKey == fromKey }
-        val to = state.stages.indexOfFirst { it.uiKey == toKey }
-        if (from < 0 || to < 0 || from == to) return@edit state
-        val reordered = state.stages.toMutableList().apply { add(to, removeAt(from)) }
-        state.copy(stages = reordered)
+    override fun moveStage(fromKey: String, toKey: String) = edit { state -> state.moving(fromKey, toKey) }
+
+    override fun dragStage(fromKey: String, toKey: String) = edit(group = "drag:$fromKey", untilBroken = true) { state -> state.moving(fromKey, toKey) }
+
+    override fun endStageDrag() = history.breakBurst()
+
+    private fun SequenceEditorUiState.moving(fromKey: String, toKey: String): SequenceEditorUiState {
+        val from = stages.indexOfFirst { it.uiKey == fromKey }
+        val to = stages.indexOfFirst { it.uiKey == toKey }
+        if (from < 0 || to < 0 || from == to) return this
+        return copy(stages = stages.toMutableList().apply { add(to, removeAt(from)) })
     }
 
     override fun setStageName(uiKey: String, name: String) = editStage(uiKey, group = "stage-name:$uiKey") { it.copy(name = name) }
 
-    override fun setStageSpec(uiKey: String, spec: StageSpec) = editStage(uiKey, group = "stage-spec:$uiKey") { it.copy(spec = spec) }
+    /** A burst on one field (a stepper, a slider) is one Undo step; a different field or a structural change is another. */
+    override fun setStageSpec(uiKey: String, spec: StageSpec) {
+        val current = _uiState.value.stages.firstOrNull { it.uiKey == uiKey }?.stage?.spec
+        val field = current?.let { specEditField(it, spec) }
+        editStage(uiKey, group = field?.let { "stage-spec:$uiKey:$it" }) { it.copy(spec = spec) }
+    }
 
     override fun setStageKind(uiKey: String, kind: StageKind) = editStage(uiKey) { it.copy(spec = it.spec.convertTo(kind)) }
 
@@ -162,7 +172,7 @@ constructor(
     }
 
     /** Applies the Last Stage Bell Rule: the last Timed/Count stage edits the sequence final bell. */
-    override fun setStageBell(uiKey: String, bell: Bell) = edit(group = "stage-bell:$uiKey") { state ->
+    override fun setStageBell(uiKey: String, bell: Bell) = edit(group = "stage-bell:$uiKey", subject = uiKey) { state ->
         val index = state.stages.indexOfFirst { it.uiKey == uiKey }
         when {
             index < 0 -> state
@@ -203,6 +213,7 @@ constructor(
             state.restoring(previous.withAssignedIds()).copy(
                 revision = state.revision + 1,
                 canUndo = history.canUndo,
+                undoStageKey = history.nextSubject,
                 undoGeneration = state.undoGeneration + 1,
             )
         }
@@ -332,7 +343,12 @@ constructor(
      * Applies a user edit and records the previous buffer for Undo. Edits sharing a non-null [group]
      * in quick succession (typing, dragging, stepping) undo together.
      */
-    private fun edit(group: String? = null, transform: (SequenceEditorUiState) -> SequenceEditorUiState) {
+    private fun edit(
+        group: String? = null,
+        subject: String? = null,
+        untilBroken: Boolean = false,
+        transform: (SequenceEditorUiState) -> SequenceEditorUiState,
+    ) {
         var before: SequenceEditorUiState? = null
         _uiState.update { state ->
             before = null
@@ -346,11 +362,11 @@ constructor(
             }
         }
         val previous = before ?: return
-        history.record(previous.snapshot(), group, clock.elapsedRealtime())
-        _uiState.update { it.copy(canUndo = history.canUndo) }
+        history.record(previous.snapshot(), group, clock.elapsedRealtime(), subject, untilBroken)
+        _uiState.update { it.copy(canUndo = history.canUndo, undoStageKey = history.nextSubject) }
     }
 
-    private fun editStage(uiKey: String, group: String? = null, transform: (Stage) -> Stage) = edit(group) { state ->
+    private fun editStage(uiKey: String, group: String? = null, transform: (Stage) -> Stage) = edit(group, subject = uiKey) { state ->
         state.copy(
             stages =
             state.stages.map { editorStage ->

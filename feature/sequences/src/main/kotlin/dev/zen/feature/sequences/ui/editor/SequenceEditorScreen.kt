@@ -172,7 +172,8 @@ fun SequenceEditorScreen(
             onSpecChange = { actions.setStageSpec(specStage.uiKey, it) },
             onWaveEnabledChange = { actions.setStageWaveEnabled(specStage.uiKey, it) },
             onWaveChange = { actions.setStageWave(specStage.uiKey, it) },
-            canUndo = uiState.canUndo,
+            // Only an Undo of this stage: the sheet hides whatever else the newest step would change.
+            canUndo = uiState.canUndo && uiState.undoStageKey == specStage.uiKey,
             onUndo = actions::undo,
             onAutoCountChange = { actions.setAutoCountFromWave(specStage.uiKey, it) },
             onDismiss = { specSheetKey = null },
@@ -254,7 +255,7 @@ private fun EditorContent(
         rememberReorderableLazyListState(listState) { from, to ->
             val fromKey = from.key as? String ?: return@rememberReorderableLazyListState
             val toKey = to.key as? String ?: return@rememberReorderableLazyListState
-            actions.moveStage(fromKey, toKey)
+            actions.dragStage(fromKey, toKey)
         }
     val moveUpLabel = stringResource(R.string.action_move_up)
     val moveDownLabel = stringResource(R.string.action_move_down)
@@ -287,7 +288,7 @@ private fun EditorContent(
                     dragHandle = {
                         IconButton(
                             onClick = {},
-                            modifier = Modifier.draggableHandle().zenMinTouchTarget(),
+                            modifier = Modifier.draggableHandle(onDragStopped = { actions.endStageDrag() }).zenMinTouchTarget(),
                         ) {
                             Icon(Icons.Rounded.DragHandle, contentDescription = stringResource(R.string.cd_drag_stage, stageLabel))
                         }

@@ -16,6 +16,7 @@ import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.sequences.data.SequenceTemplates
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
+import dev.zen.feature.sequences.domain.RoundStep
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.StageKind
@@ -35,6 +36,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -542,5 +544,91 @@ class SequenceEditorViewModelTest {
         advanceUntilIdle()
 
         assertThat(repository.sequences.map { it.name }).containsExactly("Evening sit")
+    }
+
+    // A drag across five slots made five Undo steps.
+    @Test
+    fun aDragAcrossSeveralSlots_undoesAsOneMove_evenWithPausesOnTheWay() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        repeat(3) { viewModel.addStage() }
+        val keys = viewModel.uiState.value.stages.map { it.uiKey }
+        clock.advanceByMillis(5_000L)
+
+        viewModel.dragStage(keys[0], keys[1])
+        clock.advanceByMillis(2_000L)
+        viewModel.dragStage(keys[0], keys[2])
+        clock.advanceByMillis(2_000L)
+        viewModel.dragStage(keys[0], keys[3])
+        viewModel.endStageDrag()
+        assertThat(viewModel.uiState.value.stages.map { it.uiKey }).containsExactly(keys[1], keys[2], keys[3], keys[0]).inOrder()
+
+        viewModel.undo()
+        assertThat(viewModel.uiState.value.stages.map { it.uiKey }).containsExactly(*keys.toTypedArray()).inOrder()
+    }
+
+    @Test
+    fun theTalkBackMoveActions_areAStepEach() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        repeat(2) { viewModel.addStage() }
+        val keys = viewModel.uiState.value.stages.map { it.uiKey }
+        clock.advanceByMillis(5_000L)
+
+        viewModel.moveStage(keys[0], keys[1])
+        viewModel.moveStage(keys[0], keys[2])
+        viewModel.undo()
+
+        assertThat(viewModel.uiState.value.stages.map { it.uiKey }).containsExactly(keys[1], keys[0], keys[2]).inOrder()
+    }
+
+    // One group for the whole spec sheet merged unrelated edits made within a second into one Undo.
+    @Test
+    fun differentFieldsOfAStageSpec_undoSeparately_whileABurstOnOneFieldIsOneStep() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val key = viewModel.uiState.value.stages.single().uiKey
+        viewModel.setStageKind(key, StageKind.COUNT)
+        clock.advanceByMillis(5_000L)
+
+        viewModel.setStageSpec(key, StageSpec.Count(targetCount = 25))
+        viewModel.setStageSpec(key, StageSpec.Count(targetCount = 26))
+        viewModel.setStageSpec(key, StageSpec.Count(targetCount = 26, milestoneEvery = 6))
+
+        viewModel.undo()
+        assertThat(viewModel.uiState.value.stages.single().stage.spec).isEqualTo(StageSpec.Count(targetCount = 26))
+        viewModel.undo()
+        assertThat(viewModel.uiState.value.stages.single().stage.spec).isEqualTo(StageSpec.Count(targetCount = 24))
+    }
+
+    @Test
+    fun addingAndRemovingARepeatStep_areStepsOfTheirOwn() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        val key = viewModel.uiState.value.stages.single().uiKey
+        viewModel.setStageKind(key, StageKind.ROUNDS)
+        val start = viewModel.uiState.value.stages.single().stage.spec as StageSpec.Rounds
+        clock.advanceByMillis(5_000L)
+
+        val added = start.copy(steps = start.steps + RoundStep("Nabhi", 30.seconds))
+        viewModel.setStageSpec(key, added)
+        viewModel.setStageSpec(key, added.copy(steps = added.steps.drop(1)))
+        viewModel.undo()
+
+        assertThat(viewModel.uiState.value.stages.single().stage.spec).isEqualTo(added)
+    }
+
+    // The stage sheet's Undo reached into whatever was edited last, even another stage.
+    @Test
+    fun undoStageKey_namesTheStageTheNextUndoChanges() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        viewModel.addStage()
+        val keys = viewModel.uiState.value.stages.map { it.uiKey }
+        clock.advanceByMillis(5_000L)
+
+        viewModel.setStageSpec(keys[0], StageSpec.Timed(7.minutes))
+        assertThat(viewModel.uiState.value.undoStageKey).isEqualTo(keys[0])
+        viewModel.setStageName(keys[1], "Hong-Sau")
+        assertThat(viewModel.uiState.value.undoStageKey).isEqualTo(keys[1])
+        viewModel.setName("Dusk")
+        assertThat(viewModel.uiState.value.undoStageKey).isNull()
+        viewModel.undo()
+        assertThat(viewModel.uiState.value.undoStageKey).isEqualTo(keys[1])
     }
 }

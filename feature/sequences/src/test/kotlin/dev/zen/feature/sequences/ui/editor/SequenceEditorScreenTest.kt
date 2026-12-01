@@ -418,13 +418,25 @@ class SequenceEditorScreenTest {
         }
         composeTestRule.onNodeWithTag("editor_undo").assertIsNotEnabled()
 
-        actions.state = actions.state.copy(canUndo = true)
+        actions.state = actions.state.copy(canUndo = true, undoStageKey = "stage-0")
         composeTestRule.onNodeWithTag("editor_undo").assertIsEnabled().performClick()
         assertThat(actions.undoCount).isEqualTo(1)
 
         composeTestRule.onNodeWithTag("spec_chip_0").performClick()
         composeTestRule.onNodeWithTag("spec_undo").performScrollTo().assertIsEnabled().performClick()
         assertThat(actions.undoCount).isEqualTo(2)
+    }
+
+    @Test
+    fun theStageSheetsUndo_isOffWhenTheNextUndoWouldChangeSomethingElse() {
+        val actions = FakeActions(singleStageState().copy(canUndo = true, undoStageKey = null))
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+
+        composeTestRule.onNodeWithTag("editor_undo").assertIsEnabled()
+        composeTestRule.onNodeWithTag("spec_chip_0").performClick()
+        composeTestRule.onNodeWithTag("spec_undo").performScrollTo().assertIsNotEnabled()
     }
 
     @Test
