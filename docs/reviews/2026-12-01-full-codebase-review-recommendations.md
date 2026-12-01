@@ -198,6 +198,7 @@
 
 ### 21. Cold-start watch taps drop as `IGNORED` and lack WakeLock
 - **Impact / Area:** High — Watch Interaction Reliability (`:app`, `:feature:sequences`, `:feature:liminal`)
+- **Status:** ✅ Done in `9570523`
 - **Files:**
   - `app/src/main/kotlin/dev/zen/app/wrist/ZenWristListenerService.kt:38-44`
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/session/LiminalWristTapHandler.kt`
