@@ -381,6 +381,7 @@
 
 ### 42. Editor Undo grouping mismatches (`moveStage`, `setStageSpec`, `StageSpecSheet`)
 - **Impact / Area:** Medium — Editor Undo Ergonomics (`:feature:sequences`)
+- **Status:** ✅ Done in `cdfb357`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/editor/SequenceEditorViewModel.kt:126, 136`
 - **Problem:** `moveStage()` passes `group = null` (so dragging one stage across 5 slots creates 5 separate Undo entries), whereas `setStageSpec()` shares one group across different edits in a sheet (coalescing unrelated actions like edit + delete within 1 s). Additionally, `StageSpecSheet`'s Undo button taps global history and can silently undo changes to other stages behind the sheet.
