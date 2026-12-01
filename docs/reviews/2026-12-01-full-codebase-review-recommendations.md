@@ -113,6 +113,7 @@
 
 ### 11. 2-finger voice memo start/stop coroutine races, premature haptic feedback, unmuted cues during recording, and TalkBack recorder leak
 - **Impact / Area:** High — Voice Recall Reliability (`:feature:liminal`)
+- **Status:** ✅ Done in `193da94`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/night/NightViewModel.kt:74-90`
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/session/LiminalControllerImpl.kt:133-137`
