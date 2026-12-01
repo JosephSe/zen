@@ -316,6 +316,7 @@
 
 ### 34. `SequencesListScreen` delete/undo snackbar keyed on `String?` name instead of ID/token
 - **Impact / Area:** Medium — Deletion / Undo UI (`:feature:sequences`)
+- **Status:** ✅ Done in `98eb8c1`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/ui/list/SequencesListScreen.kt:109-122`
 - **Problem:** `LaunchedEffect(deletedName)` keys on the sequence display name string. Deleting two identically named sequences prevents the second snackbar from resetting/re-keying, and navigating back later can replay a stale snackbar.
