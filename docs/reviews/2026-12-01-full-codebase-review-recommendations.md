@@ -82,6 +82,7 @@
 
 ### 8. Mutual exclusion bypass on cold start and quick restart
 - **Impact / Area:** Critical — Practice Coordination & State Integrity (`:core:datastore`, `:feature:sequences`, `:feature:liminal`)
+- **Status:** ✅ Done in `0393b2c`
 - **Files:**
   - `core/datastore/src/main/kotlin/dev/zen/core/datastore/ActivePracticeCoordinatorImpl.kt:28-65`
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/session/SessionControllerImpl.kt:201`
