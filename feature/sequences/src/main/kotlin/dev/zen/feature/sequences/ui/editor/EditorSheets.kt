@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -96,6 +97,8 @@ internal fun StageSpecSheet(
     onWaveEnabledChange: (Boolean) -> Unit,
     onWaveChange: (PranicWaveConfig) -> Unit,
     onAutoCountChange: (Boolean) -> Unit,
+    canUndo: Boolean,
+    onUndo: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ZenModalBottomSheet(onDismissRequest = onDismiss) {
@@ -136,8 +139,14 @@ internal fun StageSpecSheet(
                 )
             }
 
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                Text(stringResource(R.string.sheet_done))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.zenMinTouchTarget().testTag("spec_undo")) {
+                    Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null)
+                    Text(stringResource(R.string.editor_undo), modifier = Modifier.padding(start = 8.dp))
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.zenMinTouchTarget()) {
+                    Text(stringResource(R.string.sheet_done))
+                }
             }
         }
     }

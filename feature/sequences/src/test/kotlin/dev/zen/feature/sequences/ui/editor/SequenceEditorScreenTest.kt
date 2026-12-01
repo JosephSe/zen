@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -115,6 +116,12 @@ class SequenceEditorScreenTest {
         override fun stopBellPreview() {
             stopPreviewCount++
             state = state.copy(isBellPreviewPlaying = false)
+        }
+
+        var undoCount = 0
+
+        override fun undo() {
+            undoCount++
         }
     }
 
@@ -394,5 +401,22 @@ class SequenceEditorScreenTest {
         openSpecSheet(actions)
         composeTestRule.onNodeWithTag("count_editor").assertIsDisplayed()
         composeTestRule.onNodeWithTag("depth_counts_editor").assertDoesNotExist()
+    }
+
+    @Test
+    fun undo_isDisabledWithNothingToUndo_andOfferedInTheTopBarAndTheStageSheet() {
+        val actions = FakeActions(singleStageState())
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+        composeTestRule.onNodeWithTag("editor_undo").assertIsNotEnabled()
+
+        actions.state = actions.state.copy(canUndo = true)
+        composeTestRule.onNodeWithTag("editor_undo").assertIsEnabled().performClick()
+        assertThat(actions.undoCount).isEqualTo(1)
+
+        composeTestRule.onNodeWithTag("spec_chip_0").performClick()
+        composeTestRule.onNodeWithTag("spec_undo").performScrollTo().assertIsEnabled().performClick()
+        assertThat(actions.undoCount).isEqualTo(2)
     }
 }

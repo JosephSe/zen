@@ -10,6 +10,7 @@ import dev.zen.core.audio.BellCue
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.datastore.toBellPlayback
 import dev.zen.core.testing.FakeBellPlayer
+import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.sequences.data.SequenceTemplates
@@ -44,6 +45,7 @@ class SequenceEditorViewModelTest {
     private val repository = FakeSequenceRepository()
     private val settings = FakeSettingsRepository()
     private val bellPlayer = FakeBellPlayer()
+    private val clock = FakeClock()
     private val store = ViewModelStore()
 
     @After
@@ -61,6 +63,7 @@ class SequenceEditorViewModelTest {
                         settingsRepository = settings,
                         bellPlayer = bellPlayer,
                         applicationScope = applicationScope,
+                        clock = clock,
                     )
                 }
             }
@@ -414,5 +417,72 @@ class SequenceEditorViewModelTest {
         val saved = repository.saved.last().stages.single().spec as StageSpec.Count
         assertThat(saved.wave).isEqualTo(PranicWaveConfig())
         assertThat(saved.autoCountFromWave).isTrue()
+    }
+
+    @Test
+    fun undo_isOffUntilTheFirstEdit_andWalksBackOneStepAtATime() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        assertThat(viewModel.uiState.value.canUndo).isFalse()
+
+        viewModel.setName("Dawn")
+        clock.advanceByMillis(5_000L)
+        viewModel.addStage()
+        assertThat(viewModel.uiState.value.canUndo).isTrue()
+
+        viewModel.undo()
+        assertThat(viewModel.uiState.value.stages).hasSize(1)
+        assertThat(viewModel.uiState.value.name).isEqualTo("Dawn")
+        viewModel.undo()
+        assertThat(viewModel.uiState.value.name).isEmpty()
+        assertThat(viewModel.uiState.value.canUndo).isFalse()
+
+        viewModel.undo() // nothing left: no change, no extra revision
+        assertThat(viewModel.uiState.value.name).isEmpty()
+    }
+
+    @Test
+    fun undo_takesBackAWholeBurstOfTyping() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        listOf("K", "Kr", "Kri", "Kriya").forEach {
+            viewModel.setName(it)
+            clock.advanceByMillis(300L)
+        }
+
+        viewModel.undo()
+        assertThat(viewModel.uiState.value.name).isEmpty()
+        assertThat(viewModel.uiState.value.canUndo).isFalse()
+    }
+
+    @Test
+    fun undo_restoresADeletedStageWithItsId_andAutosavesTheRestoredSequence() = runTest(mainDispatcherRule.testDispatcher) {
+        val saved = repository.save(SequenceTemplates.kriyaSadhana())
+        val viewModel = createViewModel(id = saved.id.value, applicationScope = backgroundScope)
+        advanceUntilIdle()
+        val pranayama = viewModel.uiState.value.stages.first { it.stage.name == "Kriya Pranayama" }
+
+        viewModel.removeStage(pranayama.uiKey)
+        advanceUntilIdle()
+        assertThat(repository.sequences.single().stages.map { it.name }).doesNotContain("Kriya Pranayama")
+
+        viewModel.undo()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.stages.map { it.stage }).isEqualTo(saved.stages)
+        assertThat(repository.sequences.single().stages).isEqualTo(saved.stages)
+    }
+
+    @Test
+    fun undo_keepsIdsAssignedBySavesAfterTheSnapshot() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        viewModel.setName("Dawn")
+        viewModel.addStage() // snapshot taken here still holds the first stage's unsaved id
+        advanceUntilIdle()
+        val firstId = viewModel.uiState.value.stages.first().stage.id
+        assertThat(firstId.isNew).isFalse()
+
+        viewModel.undo()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.stages.single().stage.id).isEqualTo(firstId)
+        assertThat(repository.sequences.single().stages.single().id).isEqualTo(firstId)
+        assertThat(repository.count()).isEqualTo(1)
     }
 }

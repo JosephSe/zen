@@ -50,6 +50,9 @@ interface SequenceEditorActions {
 
     fun stopBellPreview()
 
+    /** Goes back one editing step (a burst of typing or dragging counts as one); autosaved like any edit. */
+    fun undo()
+
     /** Persists the sequence, then asks the host to start it at [depth]. */
     fun start(depth: SadhanaDepth)
 }

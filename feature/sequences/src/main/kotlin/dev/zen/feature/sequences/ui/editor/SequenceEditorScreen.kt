@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
@@ -120,6 +121,13 @@ fun SequenceEditorScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = actions::undo,
+                        enabled = uiState.canUndo,
+                        modifier = Modifier.zenMinTouchTarget().testTag("editor_undo"),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = stringResource(R.string.editor_undo))
+                    }
                     FilledTonalButton(
                         onClick = { startSheetOpen = true },
                         enabled = uiState.isEditable,
@@ -161,6 +169,8 @@ fun SequenceEditorScreen(
             onSpecChange = { actions.setStageSpec(specStage.uiKey, it) },
             onWaveEnabledChange = { actions.setStageWaveEnabled(specStage.uiKey, it) },
             onWaveChange = { actions.setStageWave(specStage.uiKey, it) },
+            canUndo = uiState.canUndo,
+            onUndo = actions::undo,
             onAutoCountChange = { actions.setAutoCountFromWave(specStage.uiKey, it) },
             onDismiss = { specSheetKey = null },
         )

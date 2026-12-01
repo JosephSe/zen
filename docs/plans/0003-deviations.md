@@ -276,3 +276,7 @@ Not part of plan 0003; added at the user's request for Vishuddhi–Nabhi Kriya (
 ## Fix — Bottom Sheets Jumping While Dragged
 
 `ModalBottomSheet` (Material3 1.4.0) pads its content with the status-bar inset minus the sheet's current offset, and computes its resting position from the sheet's height. A sheet about one screen tall (the Count stage sheet with Depth counts) therefore changed height on every frame of a drag near the top, re-anchored, and jumped up and down. All sheets now use `ZenModalBottomSheet` (`core/designsystem`), which keeps the status bar outside the sheet and passes only the bottom inset to the content, so the height no longer depends on the offset. Verified on a Pixel 9 Pro XL by frame-by-frame screen recording; Robolectric reports zero window insets, so there is no unit test.
+
+## Editor Undo
+
+Added at the user's request. The ViewModel keeps up to 100 earlier versions of the editable buffer (name, stages, prep, bells, *Ascending stage bowls*) in `EditHistory`. Edits of the same field that follow each other within 1 s (typing, slider drags, stepper taps) count as one step. Undo restores the buffer and is autosaved like any edit, so it also reverses what was already saved; a deleted stage comes back with its old id. A snapshot taken before a save gets the stage ids that save assigned, so an undo never re-creates a stage under a new id. History lasts while the editor is open; there is no Redo.

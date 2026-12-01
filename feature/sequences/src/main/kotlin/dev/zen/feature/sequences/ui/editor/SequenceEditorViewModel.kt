@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.audio.BellPlayer
 import dev.zen.core.common.ApplicationScope
+import dev.zen.core.common.Clock
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.toBellPlayback
 import dev.zen.feature.sequences.data.SequenceRepository
@@ -64,6 +65,7 @@ constructor(
     private val settingsRepository: SettingsRepository,
     private val bellPlayer: BellPlayer,
     @param:ApplicationScope private val applicationScope: CoroutineScope,
+    private val clock: Clock,
 ) : ViewModel(),
     SequenceEditorActions {
     private val requestedId = SequenceId(savedStateHandle.get<Long>(ARG_SEQUENCE_ID) ?: 0L)
@@ -78,6 +80,12 @@ constructor(
     private var nextKey = 0L
 
     @Volatile private var previewJob: Job? = null
+
+    /** Earlier versions of the buffer for Undo; touched only on the main thread. */
+    private val history = EditHistory<EditorSnapshot>()
+
+    /** Stage ids Room assigned, by uiKey, so an undo to a snapshot taken before a save keeps them. */
+    private val assignedIds = ConcurrentHashMap<String, StageId>()
 
     /** Wave settings of stages whose wave was switched off, so switching it back on restores them. */
     private val parkedWaves = ConcurrentHashMap<String, PranicWaveConfig>()
@@ -95,7 +103,7 @@ constructor(
         }
     }
 
-    override fun setName(name: String) = edit { it.copy(name = name) }
+    override fun setName(name: String) = edit(group = "name") { it.copy(name = name) }
 
     override fun addStage() = edit { state ->
         if (!state.canAddStage) return@edit state
@@ -123,9 +131,9 @@ constructor(
         state.copy(stages = reordered)
     }
 
-    override fun setStageName(uiKey: String, name: String) = editStage(uiKey) { it.copy(name = name) }
+    override fun setStageName(uiKey: String, name: String) = editStage(uiKey, group = "stage-name:$uiKey") { it.copy(name = name) }
 
-    override fun setStageSpec(uiKey: String, spec: StageSpec) = editStage(uiKey) { it.copy(spec = spec) }
+    override fun setStageSpec(uiKey: String, spec: StageSpec) = editStage(uiKey, group = "stage-spec:$uiKey") { it.copy(spec = spec) }
 
     override fun setStageKind(uiKey: String, kind: StageKind) = editStage(uiKey) { it.copy(spec = it.spec.convertTo(kind)) }
 
@@ -143,7 +151,7 @@ constructor(
         }
     }
 
-    override fun setStageWave(uiKey: String, wave: PranicWaveConfig) = editStage(uiKey) { stage ->
+    override fun setStageWave(uiKey: String, wave: PranicWaveConfig) = editStage(uiKey, group = "stage-wave:$uiKey") { stage ->
         if (stage.spec.waveConfig == null) stage else stage.copy(spec = stage.spec.withWave(wave.sanitized()))
     }
 
@@ -153,7 +161,7 @@ constructor(
     }
 
     /** Applies the Last Stage Bell Rule: the last Timed/Count stage edits the sequence final bell. */
-    override fun setStageBell(uiKey: String, bell: Bell) = edit { state ->
+    override fun setStageBell(uiKey: String, bell: Bell) = edit(group = "stage-bell:$uiKey") { state ->
         val index = state.stages.indexOfFirst { it.uiKey == uiKey }
         when {
             index < 0 -> state
@@ -170,7 +178,7 @@ constructor(
         }
     }
 
-    override fun setPrepDuration(duration: Duration) = edit { it.copy(prepDuration = duration) }
+    override fun setPrepDuration(duration: Duration) = edit(group = "prep") { it.copy(prepDuration = duration) }
 
     override fun setStartBellEnabled(enabled: Boolean) = edit { state ->
         when {
@@ -180,11 +188,20 @@ constructor(
         }
     }
 
-    override fun setStartBell(bell: Bell) = edit { it.copy(startBell = bell) }
+    override fun setStartBell(bell: Bell) = edit(group = "start-bell") { it.copy(startBell = bell) }
 
-    override fun setFinalBell(bell: Bell) = edit { it.copy(finalBell = bell) }
+    override fun setFinalBell(bell: Bell) = edit(group = "final-bell") { it.copy(finalBell = bell) }
 
     override fun setHarmonicProgression(enabled: Boolean) = edit { it.copy(harmonicProgression = enabled) }
+
+    /** Restores the buffer from before the newest step; the change is autosaved like any edit. */
+    override fun undo() {
+        if (!_uiState.value.isEditable) return
+        val previous = history.undo() ?: return
+        _uiState.update { state ->
+            state.restoring(previous.withAssignedIds()).copy(revision = state.revision + 1, canUndo = history.canUndo)
+        }
+    }
 
     override fun previewBell(bell: Bell) {
         viewModelScope.launch {
@@ -289,6 +306,7 @@ constructor(
             meta = PersistedMeta(sortOrder = saved.sortOrder, createdAt = saved.createdAt)
             savedRevision = snapshot.revision
             val assignedIds = snapshot.stages.map { it.uiKey }.zip(saved.stages.map { it.id }).toMap()
+            this@SequenceEditorViewModel.assignedIds.putAll(assignedIds)
             _uiState.update { current ->
                 current.copy(
                     sequenceId = saved.id,
@@ -307,15 +325,29 @@ constructor(
         }
     }
 
-    private fun edit(transform: (SequenceEditorUiState) -> SequenceEditorUiState) {
+    /**
+     * Applies a user edit and records the previous buffer for Undo. Edits sharing a non-null [group]
+     * in quick succession (typing, dragging, stepping) undo together.
+     */
+    private fun edit(group: String? = null, transform: (SequenceEditorUiState) -> SequenceEditorUiState) {
+        var before: SequenceEditorUiState? = null
         _uiState.update { state ->
+            before = null
             if (!state.isEditable) return@update state
             val next = transform(state)
-            if (next == state) state else next.copy(revision = state.revision + 1)
+            if (next == state) {
+                state
+            } else {
+                before = state
+                next.copy(revision = state.revision + 1)
+            }
         }
+        val previous = before ?: return
+        history.record(previous.snapshot(), group, clock.elapsedRealtime())
+        _uiState.update { it.copy(canUndo = history.canUndo) }
     }
 
-    private fun editStage(uiKey: String, transform: (Stage) -> Stage) = edit { state ->
+    private fun editStage(uiKey: String, group: String? = null, transform: (Stage) -> Stage) = edit(group) { state ->
         state.copy(
             stages =
             state.stages.map { editorStage ->
@@ -323,6 +355,14 @@ constructor(
             },
         )
     }
+
+    private fun EditorSnapshot.withAssignedIds(): EditorSnapshot = copy(
+        stages =
+        stages.map { editorStage ->
+            val assigned = assignedIds[editorStage.uiKey]
+            if (editorStage.stage.id.isNew && assigned != null) editorStage.copy(stage = editorStage.stage.copy(id = assigned)) else editorStage
+        },
+    )
 
     private fun newKey(): String = "stage-${nextKey++}"
 

@@ -40,6 +40,8 @@ data class SequenceEditorUiState(
     val isBellPreviewPlaying: Boolean = false,
     /** The selected system stream is at volume 0 (muted-stream warning). */
     val mutedOutput: AudioOutput? = null,
+    /** There is an earlier version of the buffer to go back to. */
+    val canUndo: Boolean = false,
 ) {
     val isEditable: Boolean get() = !isLoading && !notFound
     val isUnsavedDraft: Boolean get() = sequenceId.isNew
@@ -51,6 +53,17 @@ data class SequenceEditorUiState(
     fun isFinalBellStage(index: Int): Boolean = index == stages.lastIndex && stages[index].stage.spec !is StageSpec.OpenHorizon
 
     fun bellForStage(index: Int): Bell = if (isFinalBellStage(index)) finalBell else stages[index].stage.endBell
+
+    internal fun snapshot(): EditorSnapshot = EditorSnapshot(name, stages, prepDuration, startBell, finalBell, harmonicProgression)
+
+    internal fun restoring(snapshot: EditorSnapshot): SequenceEditorUiState = copy(
+        name = snapshot.name,
+        stages = snapshot.stages,
+        prepDuration = snapshot.prepDuration,
+        startBell = snapshot.startBell,
+        finalBell = snapshot.finalBell,
+        harmonicProgression = snapshot.harmonicProgression,
+    )
 
     internal fun toSequence(meta: PersistedMeta): MeditationSequence = MeditationSequence(
         id = sequenceId,
@@ -70,6 +83,16 @@ data class SequenceEditorUiState(
 data class PendingStart(
     val sequenceId: SequenceId,
     val depth: SadhanaDepth,
+)
+
+/** The user-editable part of the buffer: what Undo restores. */
+internal data class EditorSnapshot(
+    val name: String,
+    val stages: List<EditorStage>,
+    val prepDuration: Duration,
+    val startBell: Bell?,
+    val finalBell: Bell,
+    val harmonicProgression: Boolean,
 )
 
 /** Fields the repository owns; carried through saves but never edited in the UI. */
