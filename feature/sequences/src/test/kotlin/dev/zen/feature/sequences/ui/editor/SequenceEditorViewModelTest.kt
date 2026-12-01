@@ -53,12 +53,16 @@ class SequenceEditorViewModelTest {
         store.clear()
     }
 
-    private fun createViewModel(id: Long = 0L, applicationScope: CoroutineScope): SequenceEditorViewModel {
+    private fun createViewModel(
+        id: Long = 0L,
+        applicationScope: CoroutineScope,
+        handle: SavedStateHandle = SavedStateHandle(mapOf(SequenceEditorViewModel.ARG_SEQUENCE_ID to id)),
+    ): SequenceEditorViewModel {
         val factory =
             viewModelFactory {
                 initializer {
                     SequenceEditorViewModel(
-                        savedStateHandle = SavedStateHandle(mapOf(SequenceEditorViewModel.ARG_SEQUENCE_ID to id)),
+                        savedStateHandle = handle,
                         repository = repository,
                         settingsRepository = settings,
                         bellPlayer = bellPlayer,
@@ -515,5 +519,28 @@ class SequenceEditorViewModelTest {
         assertThat(viewModel.uiState.value.stages.single().stage.id).isEqualTo(firstId)
         assertThat(repository.sequences.single().stages.single().id).isEqualTo(firstId)
         assertThat(repository.count()).isEqualTo(1)
+    }
+
+    // After process death the editor came back as a blank new sequence, and its next save made a second one.
+    @Test
+    fun aNewSequenceRemembersItsIdAcrossProcessDeath_andIsNotSavedTwice() = runTest(mainDispatcherRule.testDispatcher) {
+        val handle = SavedStateHandle(mapOf(SequenceEditorViewModel.ARG_SEQUENCE_ID to 0L))
+        val viewModel = createViewModel(applicationScope = backgroundScope, handle = handle)
+        advanceUntilIdle()
+        viewModel.setName("Evening")
+        advanceUntilIdle()
+        val saved = repository.sequences.single()
+        assertThat(handle.get<Long>(SequenceEditorViewModel.ARG_SEQUENCE_ID)).isEqualTo(saved.id.value)
+
+        // The process dies; the saved state comes back without the old view model.
+        store.clear()
+        val restoredHandle = SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) })
+        val restored = createViewModel(applicationScope = backgroundScope, handle = restoredHandle)
+        advanceUntilIdle()
+        assertThat(restored.uiState.value.name).isEqualTo("Evening")
+        restored.setName("Evening sit")
+        advanceUntilIdle()
+
+        assertThat(repository.sequences.map { it.name }).containsExactly("Evening sit")
     }
 }

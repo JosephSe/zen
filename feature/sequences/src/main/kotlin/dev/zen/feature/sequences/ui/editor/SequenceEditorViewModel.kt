@@ -61,7 +61,7 @@ import kotlin.time.Duration
 class SequenceEditorViewModel
 @Inject
 constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val repository: SequenceRepository,
     private val settingsRepository: SettingsRepository,
     private val bellPlayer: BellPlayer,
@@ -304,6 +304,8 @@ constructor(
                 return@withLock snapshot.sequenceId.takeUnless { it.isNew }
             }
             val saved = repository.save(snapshot.toSequence(meta))
+            // A new sequence now exists: after process death the editor must reopen it, not start another.
+            if (snapshot.sequenceId.isNew) savedStateHandle[ARG_SEQUENCE_ID] = saved.id.value
             meta = PersistedMeta(sortOrder = saved.sortOrder, createdAt = saved.createdAt)
             savedRevision = snapshot.revision
             val assignedIds = snapshot.stages.map { it.uiKey }.zip(saved.stages.map { it.id }).toMap()

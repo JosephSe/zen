@@ -428,3 +428,7 @@ The phone's keep rules had last been checked at M6, before Liminal, the watch Da
 ## Fix — The Sequence List's Undo Was Keyed on a Name
 
 The list's Undo snackbar ran in a `LaunchedEffect` keyed on the deleted sequence's name, so a second sequence of the same name deleted while the first snackbar showed got no snackbar of its own, and its dismissal or Undo took no id, so a late callback could act on the newer delete. Leaving the list cancelled the snackbar but kept the Undo, which replayed on return. The list now uses the histories' `DeletedRecordSnackbar`, keyed by the sequence's id (`DeletedSequence`), and `undoDelete(id)` / `onUndoDismissed(id)` act only for the delete they were shown for, as `PendingDeletion` does. Opening a sequence, starting one, the history or going back gives up a pending Undo (`onLeave`): the sequence is already deleted, and stays so. The snackbar text is now the shared *Deleted · name*.
+
+## Fix — A New Sequence Was Saved Twice After Process Death
+
+The editor of a new sequence inserted it on its first autosave but kept `sequenceId = 0` in its `SavedStateHandle`, so after process death it reopened as a blank new sequence and its next save inserted another. `persist()` now writes the new id to the handle (`ARG_SEQUENCE_ID`) after that first insert, so a recreated editor loads the saved sequence instead.
