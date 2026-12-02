@@ -177,6 +177,35 @@ class NightSummaryViewModelTest {
         assertThat(history.nights.value.single { it.id == 2L }.tags).containsExactly(NightTag.VIBRATIONS, NightTag.LUCID_DREAM)
     }
 
+    @Test
+    fun rapidTagToggleBack_beforeSaveFinishes_persistsTheRevert() = runTest(mainDispatcherRule.testDispatcher) {
+        history.saveLatencyMs = 200L
+        val vm = viewModel(2L)
+
+        vm.onTagToggled(NightTag.VIBRATIONS)
+        advanceTimeBy(50L)
+        vm.onTagToggled(NightTag.VIBRATIONS)
+        advanceTimeBy(1_000L)
+
+        assertThat(history.nights.value.single { it.id == 2L }.tags).isEmpty()
+    }
+
+    @Test
+    fun noteRevertedRightBeforeClosing_stillSavesTheEmptyNote() = runTest(mainDispatcherRule.testDispatcher) {
+        history.saveLatencyMs = 200L
+        val vm = viewModel(2L)
+        val store = ViewModelStore().apply { put("summary", vm) }
+
+        vm.onNoteChange("Draft")
+        advanceTimeBy(NightSummaryViewModel.NOTE_SAVE_DELAY_MS + 10L)
+        // Save #1 is now in flight; revert the note and close the screen before Room re-emits.
+        vm.onNoteChange("")
+        store.clear()
+        advanceTimeBy(1_000L)
+
+        assertThat(history.nights.value.single { it.id == 2L }.notes).isEmpty()
+    }
+
     // K3: voice memos.
 
     @Test

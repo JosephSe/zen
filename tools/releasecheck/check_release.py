@@ -12,6 +12,8 @@ It reads only build outputs and exits non-zero on the first kind of failure it r
   3. Room's database implementation keeps its name (Room finds it with `Class.forName`).
   4. The serializers of the session and night runtime codecs survive (a running practice is restored
      from them after process death).
+  5. `array/android_wear_capabilities` survives R8 resource shrinking in both release builds
+     (Wear Data Layer `CapabilityClient` discovers peers by it).
 """
 
 import re
@@ -34,6 +36,7 @@ SERIALIZERS = {
     ],
     "wear": [],
 }
+KEPT_RESOURCES = ("array:android_wear_capabilities:",)
 COMPONENT = re.compile(r"<(activity|service|receiver|provider)\s[^>]*?android:name=\"([^\"]+)\"", re.S)
 PERMISSION = re.compile(r"<uses-permission[^>]*android:name=\"([^\"]+)\"")
 
@@ -58,6 +61,13 @@ def mapping(module: str) -> dict:
     return names
 
 
+def resource_lines(module: str) -> list[str]:
+    path = ROOT / module / "build/outputs/mapping/release/resources.txt"
+    if not path.is_file():
+        sys.exit(f"missing {path.relative_to(ROOT)}; run :{module}:assembleRelease first")
+    return path.read_text().splitlines()
+
+
 def main() -> int:
     failures = []
     for module in ("app", "wear"):
@@ -76,10 +86,15 @@ def main() -> int:
         for name in SERIALIZERS[module]:
             if name not in names or names[name].startswith("R8$$REMOVED"):
                 failures.append(f":{module} {name} was removed by R8")
+        res_lines = resource_lines(module)
+        for resource in KEPT_RESOURCES:
+            matched = [line for line in res_lines if line.startswith(resource)]
+            if not matched or any("is not reachable." in line for line in matched) or not any(" reachable " in line for line in matched):
+                failures.append(f":{module} resource {resource} did not survive R8 shrinking")
     for failure in failures:
         print("FAIL", failure)
     if not failures:
-        print("OK: no network permission; manifest classes, Room and the runtime codecs survive R8")
+        print("OK: no network permission; manifest classes, Room, runtime codecs and Wear capabilities survive R8")
     return 1 if failures else 0
 
 

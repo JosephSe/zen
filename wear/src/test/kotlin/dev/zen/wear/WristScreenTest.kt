@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.wrist.WristTapResult
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,11 +32,11 @@ class WristScreenTest {
     private var disarms = 0
     private var taps = 0
 
-    private fun show(armed: Boolean = false, ambient: Boolean = false, label: String? = null) {
+    private fun show(heartRate: Boolean = true, armed: Boolean = false, ambient: Boolean = false, label: String? = null) {
         rule.setContent {
             WristScreen(
                 label = label,
-                heartRate = true,
+                heartRate = heartRate,
                 armed = armed,
                 ambient = ambient,
                 onTap = { taps++ },
@@ -124,5 +125,37 @@ class WristScreenTest {
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(100L)
         rule.onNodeWithTag("status").assertTextEquals("Bookmarked")
+    }
+
+    @Test
+    fun anAlreadyExpiredNotice_doesNotFlashOnRecreation() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            BasicText(rememberExpiringStatus(Any(), "Bookmarked", visibleMs = 0L).orEmpty(), Modifier.testTag("status"))
+        }
+
+        rule.onNodeWithTag("status").assertTextEquals("")
+    }
+
+    @Test
+    fun aTapResult_replacesAPriorUnreachableNotice() {
+        WristRuntime.clearNotice()
+        WristRuntime.onPhoneUnreachable(atElapsed = 1_000L)
+        assertThat(WristRuntime.notice.value).isInstanceOf(WristRuntime.WristNotice.Unreachable::class.java)
+
+        WristRuntime.onTapResult(WristTapResult.BOOKMARKED, atElapsed = 2_000L)
+        val current = WristRuntime.notice.value as WristRuntime.WristNotice.Tap
+        assertThat(current.result).isEqualTo(WristTapResult.BOOKMARKED)
+        assertThat(current.atElapsed).isEqualTo(2_000L)
+        WristRuntime.clearNotice()
+    }
+
+    @Test
+    fun withoutHeartRatePermission_longPressDoesNotDisarm() {
+        show(heartRate = false, armed = true)
+
+        rule.onNodeWithTag("wrist_arm").performTouchInput { longClick() }
+
+        assertThat(disarms).isEqualTo(0)
     }
 }

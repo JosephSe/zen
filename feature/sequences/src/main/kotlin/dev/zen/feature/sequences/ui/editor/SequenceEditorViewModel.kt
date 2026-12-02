@@ -26,6 +26,7 @@ import dev.zen.feature.sequences.domain.waveConfig
 import dev.zen.feature.sequences.domain.withWave
 import dev.zen.feature.sequences.ui.mutedBellOutput
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -171,7 +172,7 @@ constructor(
         if (spec is StageSpec.Count && spec.wave != null) stage.copy(spec = spec.copy(autoCountFromWave = enabled)) else stage
     }
 
-    /** Applies the Last Stage Bell Rule: the last Timed/Count stage edits the sequence final bell. */
+    /** Applies the Last Stage Bell Rule: the last stage edits the sequence final bell. */
     override fun setStageBell(uiKey: String, bell: Bell) = edit(group = "stage-bell:$uiKey", subject = uiKey) { state ->
         val index = state.stages.indexOfFirst { it.uiKey == uiKey }
         when {
@@ -220,16 +221,23 @@ constructor(
     }
 
     override fun previewBell(bell: Bell) {
-        viewModelScope.launch {
-            val playback = settingsRepository.settings.first().toBellPlayback()
-            previewJob?.cancel()
-            val job = bellPlayer.launch(bell.toCue(), playback)
-            previewJob = job
-            _uiState.update { it.copy(isBellPreviewPlaying = true) }
-            job.invokeOnCompletion {
-                if (previewJob === job) _uiState.update { it.copy(isBellPreviewPlaying = false) }
+        previewJob?.cancel()
+        val job =
+            viewModelScope.launch(start = CoroutineStart.LAZY) {
+                val playback = settingsRepository.settings.first().toBellPlayback()
+                val ringing = bellPlayer.launch(bell.toCue(), playback)
+                _uiState.update { it.copy(isBellPreviewPlaying = true) }
+                try {
+                    ringing.join()
+                } finally {
+                    ringing.cancel()
+                }
             }
+        previewJob = job
+        job.invokeOnCompletion {
+            if (previewJob === job) _uiState.update { it.copy(isBellPreviewPlaying = false) }
         }
+        job.start()
     }
 
     override fun stopBellPreview() {

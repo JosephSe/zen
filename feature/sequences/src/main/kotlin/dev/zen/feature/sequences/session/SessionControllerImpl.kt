@@ -95,8 +95,8 @@ constructor(
             }
         if (!started) return StartResult.BUSY
         startService()
-        ring(bell)
         syncWave(beside = bell)
+        ring(bell)
         return StartResult.STARTED
     }
 
@@ -121,8 +121,8 @@ constructor(
         mutate { active ->
             SessionTimeline.skip(active.runtime, clock.elapsedRealtime()).also { bell = it.bell }.runtime
         }
-        ring(bell)
         syncWave(beside = bell)
+        ring(bell)
     }
 
     override suspend fun end() {
@@ -132,8 +132,8 @@ constructor(
         mutate { active ->
             SessionTimeline.end(active.runtime, clock.elapsedRealtime()).also { bell = it.bell }.runtime
         }
-        ring(bell)
         syncWave()
+        ring(bell)
     }
 
     override suspend fun recordCountTap(feelOnPhone: Boolean): TapFeedback? {
@@ -187,8 +187,8 @@ constructor(
         // The outgoing wave is stopped first: stopping it cancels the vibrator the bell's swell is on.
         syncWave(beside = bell)
         ring(bell)
-        // A wave-counted bead is felt as a tick, unless the wave's own swell is on the actuator.
-        if (!waveHaptics) {
+        // A wave-counted bead is felt as a tick, unless the wave's own swell or a transition bell is on the actuator.
+        if (!waveHaptics && bell == null) {
             when (waveBead) {
                 TapFeedback.Bead -> haptics.beadTick()
                 TapFeedback.Milestone -> haptics.milestoneTick()

@@ -37,4 +37,49 @@ class VolumeKeysTest {
         composeTestRule.waitForIdle()
         assertThat(activity.volumeControlStream).isEqualTo(before)
     }
+
+    // Both sides of an animated navigation crossfade are composed together; the outgoing onDispose runs last.
+    @Test
+    fun overlappingTransition_keepsIncomingStreamAfterOutgoingDisposes() {
+        var outgoing by mutableStateOf(true)
+        var incoming by mutableStateOf(false)
+        val activity = composeTestRule.activity
+        val before = activity.volumeControlStream
+        composeTestRule.setContent {
+            if (outgoing) VolumeKeysAdjust(AudioOutput.ALARM)
+            if (incoming) VolumeKeysAdjust(AudioOutput.MEDIA)
+        }
+        assertThat(activity.volumeControlStream).isEqualTo(AudioManager.STREAM_ALARM)
+
+        incoming = true
+        composeTestRule.waitForIdle()
+        outgoing = false
+        composeTestRule.waitForIdle()
+        assertThat(activity.volumeControlStream).isEqualTo(AudioManager.STREAM_MUSIC)
+
+        incoming = false
+        composeTestRule.waitForIdle()
+        assertThat(activity.volumeControlStream).isEqualTo(before)
+    }
+
+    @Test
+    fun nestedOverride_restoresOuterStreamWhenInnerLeaves() {
+        var inner by mutableStateOf(false)
+        val activity = composeTestRule.activity
+        val before = activity.volumeControlStream
+        composeTestRule.setContent {
+            VolumeKeysAdjust(AudioOutput.ALARM)
+            if (inner) VolumeKeysAdjust(AudioOutput.MEDIA)
+        }
+        assertThat(activity.volumeControlStream).isEqualTo(AudioManager.STREAM_ALARM)
+
+        inner = true
+        composeTestRule.waitForIdle()
+        assertThat(activity.volumeControlStream).isEqualTo(AudioManager.STREAM_MUSIC)
+
+        inner = false
+        composeTestRule.waitForIdle()
+        assertThat(activity.volumeControlStream).isEqualTo(AudioManager.STREAM_ALARM)
+        assertThat(before).isNotEqualTo(AudioManager.STREAM_ALARM)
+    }
 }

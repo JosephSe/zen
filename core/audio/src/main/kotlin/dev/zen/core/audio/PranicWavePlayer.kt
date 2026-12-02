@@ -105,12 +105,11 @@ constructor(
         current = playback
         var started = false
         try {
-            playback.begin()
-            started = true
+            started = playback.begin()
         } finally {
             if (!started) end(playback)
         }
-        _isPlaying.value = true
+        if (started) _isPlaying.value = true
     }
 
     /** Halts [playback] and leaves nothing playing; call while holding [lock]. */
@@ -139,16 +138,24 @@ constructor(
 
         fun positionMs(): Long = offsetMs + (clock.elapsedRealtime() - anchorElapsed).coerceAtLeast(0L)
 
-        fun begin() {
+        fun begin(): Boolean {
             anchorElapsed = clock.elapsedRealtime()
+            // Like bells, the tone never plays over a call; haptics still pace the breath.
+            val willRunTone = cue.tone && !backend.isInCall()
+            if (!willRunTone && !cue.haptics) return false
             // Keeps the haptic schedule and the writer thread running with the screen off.
             wakeLock = backend.acquireWakeLock(WAKE_LOCK_TIMEOUT_MS)
-            // Like bells, the tone never plays over a call; haptics still pace the breath.
-            if (cue.tone && !backend.isInCall()) {
-                focus = backend.requestTransientFocus(settings.output, ::onFocusChange)
-                playTone(offsetMs)
+            if (willRunTone) {
+                val granted = backend.requestContinuousFocus(settings.output, ::onFocusChange)
+                if (granted != null) {
+                    focus = granted
+                    playTone(offsetMs)
+                } else if (!cue.haptics) {
+                    return false
+                }
             }
             if (cue.haptics) hapticJob = scope.launch { pulseHaptics() }
+            return true
         }
 
         fun halt() {

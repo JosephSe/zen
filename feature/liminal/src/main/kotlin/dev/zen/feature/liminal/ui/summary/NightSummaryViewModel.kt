@@ -118,8 +118,10 @@ constructor(
 
     /** Journal saves run one at a time and each writes the latest note and tags, so none undoes another. */
     private val journalMutex = Mutex()
+    private var lastSavedJournal: Triple<Long, String, Set<NightTag>>? = null
     private val adopted = MutableStateFlow<Set<Long>>(emptySet())
     private var noteSaveJob: Job? = null
+    private var pendingNoteSave = false
     private val durations = MutableStateFlow<Map<String, Long?>>(emptyMap())
     private val playback = MutableStateFlow<MemoPlayback?>(null)
     private var playJob: Job? = null
@@ -297,16 +299,19 @@ constructor(
         val current = tagsDraft.value ?: night.tags
         tagsDraft.value = if (tag in current) current - tag else current + tag
         // The save below carries the note as typed so far, so the pending note save is not needed.
+        pendingNoteSave = false
         noteSaveJob?.cancel()
         saveJournal()
     }
 
     fun onNoteChange(note: String) {
         noteDraft.value = note
+        pendingNoteSave = true
         noteSaveJob?.cancel()
         noteSaveJob =
             viewModelScope.launch {
                 delay(NOTE_SAVE_DELAY_MS)
+                pendingNoteSave = false
                 saveJournal()
             }
     }
@@ -339,8 +344,9 @@ constructor(
     override fun onCleared() {
         stopProgress()
         player.release()
-        if (noteSaveJob?.isActive == true) {
-            noteSaveJob?.cancel()
+        // viewModelScope is already cancelled before onCleared() runs, so check the flag rather than the Job.
+        if (pendingNoteSave) {
+            pendingNoteSave = false
             saveJournal()
         }
     }
@@ -357,7 +363,13 @@ constructor(
                 val night = record.value?.record ?: return@withLock
                 val notes = noteDraft.value ?: night.notes
                 val tags = tagsDraft.value ?: night.tags
-                if (notes != night.notes || tags != night.tags) history.saveJournal(night.id, notes, tags)
+                val saved = lastSavedJournal?.takeIf { it.first == night.id }
+                val savedNotes = saved?.second ?: night.notes
+                val savedTags = saved?.third ?: night.tags
+                if (notes != savedNotes || tags != savedTags) {
+                    history.saveJournal(night.id, notes, tags)
+                    lastSavedJournal = Triple(night.id, notes, tags)
+                }
             }
         }
     }

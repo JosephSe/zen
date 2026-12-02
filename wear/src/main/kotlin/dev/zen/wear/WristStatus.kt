@@ -17,8 +17,12 @@ internal const val STATUS_VISIBLE_MS = 4_000L
  */
 @Composable
 internal fun rememberExpiringStatus(key: Any?, text: String?, visibleMs: Long = STATUS_VISIBLE_MS): String? {
-    var expired by remember(key) { mutableStateOf(false) }
-    LaunchedEffect(key) {
+    var expired by remember(key) { mutableStateOf(text == null || visibleMs <= 0L) }
+    LaunchedEffect(key, text == null) {
+        if (text == null || visibleMs <= 0L) {
+            expired = true
+            return@LaunchedEffect
+        }
         delay(visibleMs)
         expired = true
     }

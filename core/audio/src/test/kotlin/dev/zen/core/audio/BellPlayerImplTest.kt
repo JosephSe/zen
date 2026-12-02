@@ -60,6 +60,11 @@ class BellPlayerImplTest {
             return Releasable { focusReleases++ }
         }
 
+        override fun requestContinuousFocus(output: AudioOutput, onChange: (FocusChange) -> Unit): Releasable {
+            focusRequests++
+            return Releasable { focusReleases++ }
+        }
+
         override fun acquireWakeLock(timeoutMs: Long): Releasable {
             wakeLockTimeouts += timeoutMs
             return Releasable { wakeLockReleases++ }

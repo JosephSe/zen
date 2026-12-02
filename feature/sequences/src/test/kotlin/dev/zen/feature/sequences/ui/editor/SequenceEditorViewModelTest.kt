@@ -348,6 +348,18 @@ class SequenceEditorViewModelTest {
     }
 
     @Test
+    fun stopBellPreview_beforeSettingsResolve_preventsPlaybackFromStarting() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = loadedDraft()
+        viewModel.previewBell(Bell("bowl_soft"))
+        viewModel.stopBellPreview()
+        advanceUntilIdle()
+
+        assertThat(bellPlayer.played).isEmpty()
+        assertThat(viewModel.uiState.value.isBellPreviewPlaying).isFalse()
+        assertThat(bellPlayer.isPlaying.value).isFalse()
+    }
+
+    @Test
     fun mutedOutput_followsSelectedStream() = runTest(mainDispatcherRule.testDispatcher) {
         val viewModel = loadedDraft()
         assertThat(viewModel.uiState.value.mutedOutput).isNull()

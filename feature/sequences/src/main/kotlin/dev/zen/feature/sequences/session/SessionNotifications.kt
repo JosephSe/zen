@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import dev.zen.core.common.DurationFormatter
 import dev.zen.feature.sequences.R
 import dev.zen.feature.sequences.domain.SessionOutcome
+import dev.zen.feature.sequences.domain.loggedSeconds
 
 /** Builds the `session_active` channel notifications (plan §6.4). */
 internal class SessionNotifications(
@@ -79,7 +80,7 @@ internal class SessionNotifications(
                     context.getString(
                         R.string.session_complete_text,
                         model.sequenceName.ifBlank { context.getString(R.string.session_untitled) },
-                        DurationFormatter.formatCountUp(model.meditatedMs),
+                        DurationFormatter.formatCountUp(loggedSeconds(model.meditatedMs) * 1_000L),
                     ),
                 )
                 .setAutoCancel(true)

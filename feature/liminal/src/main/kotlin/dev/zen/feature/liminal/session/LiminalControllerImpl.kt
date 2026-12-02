@@ -232,6 +232,8 @@ constructor(
         startService()
         val due = cue
         val playback = profile
+        // A wake alarm must not ring into an open voice-memo mic; save the memo first.
+        if (due?.kind == CueKind.WAKE) stopVoiceMemo()
         if (due != null && playback != null) deliver(due, playback, wristCue)
         // A night that ends by itself closes the microphone too.
         if (_night.value?.runtime?.isFinished == true) stopVoiceMemo()

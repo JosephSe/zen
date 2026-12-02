@@ -454,7 +454,41 @@ class SequenceEditorScreenTest {
 
         composeTestRule.onNodeWithContentDescription("Increase Rounds").performScrollTo().assertIsNotEnabled()
         composeTestRule.onNodeWithTag("rounds_add_step").performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithContentDescription("Increase Break between rounds").performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("rounds_rest_preset_15").performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("rounds_rest_preset_0").performScrollTo().assertIsEnabled()
         composeTestRule.onNodeWithTag("rounds_cap_note").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun stageKindRounds_isDisabledWhenFewerThanDefaultRoundsRemain() {
+        val big = StageSpec.Rounds(List(8) { RoundStep("s$it", 5.seconds) }, rounds = 108, restBetween = 5.seconds)
+        val filler = StageSpec.Rounds(listOf(RoundStep("r", 5.seconds)), rounds = SequenceRules.PLAYED_STAGES_MAX - big.playedStages - 2)
+        val state =
+            singleStageState().copy(
+                stages =
+                listOf(
+                    EditorStage("stage-0", Stage(StageId.NEW, "", big, Bell("bowl_soft"))),
+                    EditorStage("stage-1", Stage(StageId.NEW, "", filler, Bell("bowl_soft"))),
+                    EditorStage("stage-2", Stage(StageId.NEW, "", StageSpec.Timed(5.minutes), Bell("bowl_soft"))),
+                ),
+            )
+        val actions = FakeActions(state)
+        composeTestRule.setContent {
+            ZenTheme { SequenceEditorScreen(uiState = actions.state, actions = actions, onBack = {}) }
+        }
+        composeTestRule.onNodeWithTag("editor_list").performScrollToNode(hasTestTag("spec_chip_2"))
+        composeTestRule.onNodeWithTag("spec_chip_2").performClick()
+
+        composeTestRule.onNodeWithTag("spec_kind_ROUNDS").assertIsNotEnabled()
+    }
+
+    @Test
+    fun roundsSpecEditor_showsMutedStreamWarning() {
+        val actions = FakeActions(stageState(StageSpec.Rounds(listOf(RoundStep("Nabhi", 10.seconds)), rounds = 3)).copy(mutedOutput = AudioOutput.ALARM))
+        openSpecSheet(actions)
+
+        composeTestRule.onNodeWithTag("muted_output_warning").performScrollTo().assertIsDisplayed()
     }
 
     @Test

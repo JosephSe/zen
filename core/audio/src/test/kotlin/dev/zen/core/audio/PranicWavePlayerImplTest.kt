@@ -62,6 +62,7 @@ class PranicWavePlayerImplTest {
         var wakeLocks = 0
         var wakeLockReleases = 0
         var failFocus = false
+        var refuseFocus = false
         var focusListener: (FocusChange) -> Unit = {}
 
         override fun isInCall() = inCall
@@ -71,6 +72,14 @@ class PranicWavePlayerImplTest {
         override fun requestTransientFocus(output: AudioOutput, onChange: (FocusChange) -> Unit): Releasable {
             check(!failFocus) { "no audio service" }
             focusRequests++
+            focusListener = onChange
+            return Releasable { focusReleases++ }
+        }
+
+        override fun requestContinuousFocus(output: AudioOutput, onChange: (FocusChange) -> Unit): Releasable? {
+            check(!failFocus) { "no audio service" }
+            focusRequests++
+            if (refuseFocus) return null
             focusListener = onChange
             return Releasable { focusReleases++ }
         }
@@ -447,5 +456,47 @@ class PranicWavePlayerImplTest {
         Thread.sleep(20)
         assertThat(sinks).isEmpty()
         player.stop()
+    }
+
+    @Test
+    fun inCall_onToneOnlyWave_doesNotAcquireWakeLockOrPlay() = runTest {
+        backend.inCall = true
+        val player = player(this)
+
+        player.start(PranicWaveCue(timing, tone = true, haptics = false), settings)
+        runCurrent()
+
+        assertThat(backend.wakeLocks).isEqualTo(0)
+        assertThat(backend.focusRequests).isEqualTo(0)
+        assertThat(sinks).isEmpty()
+        assertThat(player.isPlaying.value).isFalse()
+    }
+
+    @Test
+    fun refusedFocus_onToneOnlyWave_releasesWakeLockWithoutOpeningSink() {
+        backend.refuseFocus = true
+        val player = player()
+
+        player.start(PranicWaveCue(timing, tone = true, haptics = false), settings)
+
+        assertThat(backend.focusRequests).isEqualTo(1)
+        assertThat(backend.wakeLockReleases).isEqualTo(backend.wakeLocks)
+        assertThat(sinks).isEmpty()
+        assertThat(player.isPlaying.value).isFalse()
+    }
+
+    @Test
+    fun refusedFocus_onToneAndHaptics_skipsToneAndKeepsHapticsPacing() = runTest {
+        backend.refuseFocus = true
+        val player = player(this)
+
+        player.start(PranicWaveCue(timing, tone = true, haptics = true), settings)
+        runCurrent()
+
+        assertThat(sinks).isEmpty()
+        assertThat(player.isPlaying.value).isTrue()
+        assertThat(haptics.calls).containsExactly("up:10000")
+        player.stop()
+        assertThat(backend.wakeLockReleases).isEqualTo(backend.wakeLocks)
     }
 }

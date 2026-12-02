@@ -157,7 +157,7 @@ private fun NightContent(
                     onTap()
                     true
                 }
-                if (model.voiceRecall && !waking) {
+                if (voiceEnabled || model.recordingMemo) {
                     customActions = listOf(CustomAccessibilityAction(memoLabel) { memoAction().let { true } })
                 }
             }.testTag("night_tap_area"),

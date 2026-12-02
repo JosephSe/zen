@@ -19,11 +19,12 @@ import dev.zen.core.common.streamType
 fun VolumeKeysAdjust(output: AudioOutput?) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() } ?: return
+    val token = remember { Any() }
     DisposableEffect(activity, output) {
         if (output == null) return@DisposableEffect onDispose {}
-        val previous = activity.volumeControlStream
-        activity.volumeControlStream = output.streamType()
-        onDispose { activity.volumeControlStream = previous }
+        val requests = WindowRequests.of(activity.window.decorView)
+        activity.volumeControlStream = requests.requestVolumeStream(token, output.streamType(), activity.volumeControlStream)
+        onDispose { activity.volumeControlStream = requests.releaseVolumeStream(token) }
     }
 }
 

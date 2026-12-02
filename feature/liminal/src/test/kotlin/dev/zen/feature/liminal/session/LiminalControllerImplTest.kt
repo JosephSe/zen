@@ -860,6 +860,21 @@ class LiminalControllerImplTest {
     }
 
     @Test
+    fun aWakeAlarm_whileRecordingAMemo_stopsAndKeepsTheMemo() = runTest {
+        val controller = controller()
+        controller.start(config(mode = LiminalMode.WBTB_CANWILD).copy(runBedtimeConditioning = false, voiceRecall = true))
+        assertThat(controller.startVoiceMemo()).isTrue()
+
+        // Next alarm enters WBTB_WAKE.
+        check(controller.deliverNext())
+
+        assertThat(controller.night.value?.runtime?.phase).isEqualTo(NightPhase.WBTB_WAKE)
+        assertThat(controller.recordingMemo.value).isFalse()
+        assertThat(recorder.recording).isNull()
+        assertThat(controller.night.value?.runtime?.events?.single { it.kind == NightEventKind.USER_BOOKMARK }?.audioMemo).isNotNull()
+    }
+
+    @Test
     fun voiceMemo_stopsByItselfAtTheThreeMinuteCeiling() = runTest {
         val controller = controller(CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
         controller.start(voiceConfig())

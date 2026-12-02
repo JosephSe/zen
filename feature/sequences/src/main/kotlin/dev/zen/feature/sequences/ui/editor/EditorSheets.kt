@@ -108,6 +108,7 @@ internal fun StageSpecSheet(
     onUndo: () -> Unit,
     onDismiss: () -> Unit,
     playedStagesAllowed: Int = SequenceRules.PLAYED_STAGES_MAX,
+    mutedOutput: AudioOutput? = null,
     isPreviewPlaying: Boolean = false,
     onPreviewBell: (Bell) -> Unit = {},
     onStopPreview: () -> Unit = {},
@@ -124,7 +125,11 @@ internal fun StageSpecSheet(
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            StageKindPicker(selected = spec.kind, onKindChange = onKindChange)
+            StageKindPicker(
+                selected = spec.kind,
+                onKindChange = onKindChange,
+                canChooseRounds = spec is StageSpec.Rounds || playedStagesAllowed >= RoundsRules.DEFAULT_ROUNDS,
+            )
 
             when (spec) {
                 is StageSpec.Timed ->
@@ -146,6 +151,7 @@ internal fun StageSpecSheet(
                         spec = spec,
                         onSpecChange = onSpecChange,
                         playedStagesAllowed = playedStagesAllowed,
+                        mutedOutput = mutedOutput,
                         isPreviewPlaying = isPreviewPlaying,
                         onPreviewBell = onPreviewBell,
                         onStopPreview = onStopPreview,
@@ -180,6 +186,7 @@ internal fun StageSpecSheet(
 private fun StageKindPicker(
     selected: StageKind,
     onKindChange: (StageKind) -> Unit,
+    canChooseRounds: Boolean = true,
 ) {
     FlowRow(
         modifier = Modifier.fillMaxWidth().selectableGroup(),
@@ -190,6 +197,7 @@ private fun StageKindPicker(
             FilterChip(
                 selected = selected == kind,
                 onClick = { onKindChange(kind) },
+                enabled = kind != StageKind.ROUNDS || canChooseRounds,
                 label = {
                     Text(
                         stringResource(
@@ -219,6 +227,7 @@ private fun RoundsSpecEditor(
     spec: StageSpec.Rounds,
     onSpecChange: (StageSpec) -> Unit,
     playedStagesAllowed: Int = SequenceRules.PLAYED_STAGES_MAX,
+    mutedOutput: AudioOutput? = null,
     isPreviewPlaying: Boolean = false,
     onPreviewBell: (Bell) -> Unit = {},
     onStopPreview: () -> Unit = {},
@@ -229,6 +238,7 @@ private fun RoundsSpecEditor(
     fun fits(candidate: StageSpec.Rounds) = candidate.playedStages <= playedStagesAllowed
     val canAddStep = fits(spec.copy(steps = spec.steps + RoundStep("", RoundsRules.DEFAULT_STEP)))
     val canAddRound = fits(spec.copy(rounds = spec.rounds + 1))
+    val canAddRest = fits(spec.copy(restBetween = spec.restBetween.stepUp(RoundsRules.REST_MAX, finest = ROUNDS_STEP_S)))
 
     Column(
         modifier = Modifier.testTag("rounds_editor"),
@@ -307,7 +317,7 @@ private fun RoundsSpecEditor(
                 )
             }
         }
-        if (!canAddRound || !canAddStep) {
+        if (!canAddRound || !canAddStep || !canAddRest) {
             Text(
                 stringResource(R.string.spec_rounds_cap, SequenceRules.PLAYED_STAGES_MAX),
                 style = MaterialTheme.typography.bodySmall,
@@ -322,7 +332,7 @@ private fun RoundsSpecEditor(
             value = if (spec.restBetween > Duration.ZERO) formatClock(spec.restBetween) else stringResource(R.string.spec_rounds_rest_off),
             label = restLabel,
             canDecrement = spec.restBetween > Duration.ZERO,
-            canIncrement = spec.restBetween < RoundsRules.REST_MAX,
+            canIncrement = spec.restBetween < RoundsRules.REST_MAX && canAddRest,
             onDecrement = { onSpecChange(spec.copy(restBetween = spec.restBetween.stepDown(Duration.ZERO, finest = ROUNDS_STEP_S))) },
             onIncrement = { onSpecChange(spec.copy(restBetween = spec.restBetween.stepUp(RoundsRules.REST_MAX, finest = ROUNDS_STEP_S))) },
             modifier = Modifier.testTag("rounds_rest"),
@@ -333,6 +343,7 @@ private fun RoundsSpecEditor(
             onSelect = { onSpecChange(spec.copy(restBetween = it)) },
             tagPrefix = "rounds_rest_preset_",
             zeroLabel = stringResource(R.string.spec_rounds_rest_off),
+            isEnabled = { preset -> fits(spec.copy(restBetween = preset)) },
         )
 
         Text(
@@ -355,6 +366,7 @@ private fun RoundsSpecEditor(
             onStop = onStopPreview,
             modifier = Modifier.testTag("rounds_step_bell_preview"),
         )
+        if (mutedOutput != null) MutedOutputWarning(mutedOutput)
         SwitchRow(
             title = stringResource(R.string.bell_vibrate),
             checked = spec.stepBell.vibrate,
@@ -406,12 +418,14 @@ private fun PresetChips(
     onSelect: (Duration) -> Unit,
     tagPrefix: String,
     zeroLabel: String? = null,
+    isEnabled: (Duration) -> Boolean = { true },
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         presets.forEach { preset ->
             FilterChip(
                 selected = selected == preset,
                 onClick = { onSelect(preset) },
+                enabled = selected == preset || isEnabled(preset),
                 label = { Text(if (preset == Duration.ZERO && zeroLabel != null) zeroLabel else formatClock(preset)) },
                 modifier = Modifier.zenMinTouchTarget().testTag("$tagPrefix${preset.inWholeSeconds}"),
             )

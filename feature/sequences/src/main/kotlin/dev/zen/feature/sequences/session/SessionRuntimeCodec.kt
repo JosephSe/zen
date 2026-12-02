@@ -112,6 +112,7 @@ object SessionRuntimeCodec {
         val index: Int = 0,
         val currentCount: Int = 0,
         val lastCountTapElapsed: Long? = null,
+        val lastManualTapActiveMs: Long? = null,
         val horizonReached: Boolean = false,
         val waveCyclesCounted: Int = 0,
         val startedWall: Long,
@@ -235,6 +236,7 @@ object SessionRuntimeCodec {
             index = inStage?.index ?: 0,
             currentCount = inStage?.currentCount ?: 0,
             lastCountTapElapsed = inStage?.lastCountTapElapsed,
+            lastManualTapActiveMs = inStage?.lastManualTapActiveMs,
             horizonReached = inStage?.horizonReached ?: false,
             waveCyclesCounted = inStage?.waveCyclesCounted ?: 0,
             startedWall = startedWall,
@@ -270,7 +272,14 @@ object SessionRuntimeCodec {
 
                 CURSOR_IN_STAGE -> {
                     require(index in sessionPlan.stages.indices) { "Stage index out of range" }
-                    RuntimeCursor.InStage(index, currentCount, lastCountTapElapsed, horizonReached, waveCyclesCounted)
+                    RuntimeCursor.InStage(
+                        index = index,
+                        currentCount = currentCount,
+                        lastCountTapElapsed = lastCountTapElapsed,
+                        lastManualTapActiveMs = lastManualTapActiveMs,
+                        horizonReached = horizonReached,
+                        waveCyclesCounted = waveCyclesCounted,
+                    )
                 }
 
                 else -> error("Unknown cursor $cursor")

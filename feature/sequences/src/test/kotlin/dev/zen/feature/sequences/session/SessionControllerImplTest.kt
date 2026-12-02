@@ -631,6 +631,25 @@ class SessionControllerImplTest {
         assertThat(haptics.calls).doesNotContain("bead")
     }
 
+    @Test
+    fun anOverdueAlarmIntoAnAudioWaveStage_withATransitionBell_doesNotFireABeadTickOverTheBell() = runTest {
+        val controller =
+            controller(sequence(StageSpec.Timed(1.minutes), StageSpec.Count(5, wave = pacer, autoCountFromWave = true)))
+        controller.start(SequenceId(1L))
+        runCurrent()
+        val bellsBefore = bellPlayer.played.size
+
+        clock.advanceByMillis(69_000L)
+        controller.onAlarm(token, alarms.armed?.seq ?: -1)
+        runCurrent()
+
+        val cursor = controller.session.value?.runtime?.cursor as RuntimeCursor.InStage
+        assertThat(cursor.index).isEqualTo(1)
+        assertThat(cursor.currentCount).isEqualTo(1)
+        assertThat(bellPlayer.played.size).isEqualTo(bellsBefore + 1)
+        assertThat(haptics.calls).doesNotContain("bead")
+    }
+
     // A watch bead is ticked on the wrist; the phone in the lap or on the mat stays still.
     @Test
     fun aWristBead_countsWithoutVibratingThePhone_andAStageEndStillRings() = runTest {

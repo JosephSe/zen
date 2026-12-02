@@ -2,6 +2,7 @@ package dev.zen.wear
 
 import android.Manifest
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -68,11 +69,9 @@ class WristActivity : ComponentActivity() {
             ),
         )
         setContent {
-            val lastTap by WristRuntime.lastTap.collectAsStateWithLifecycle()
+            val notice by WristRuntime.notice.collectAsStateWithLifecycle()
             val armed by WristRuntime.armed.collectAsStateWithLifecycle()
             var heartRate by remember { mutableStateOf(WristNightService.heartRateAllowed(this)) }
-            // A fresh object per failed send, so a second failure restarts the banner timer.
-            var unreachable by remember { mutableStateOf<Any?>(null) }
             LifecycleResumeEffect(Unit) {
                 heartRate = WristNightService.heartRateAllowed(this@WristActivity)
                 WristNightService.restoreIfArmed(this@WristActivity)
@@ -83,11 +82,14 @@ class WristActivity : ComponentActivity() {
             val askNotifications =
                 rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { WristNightService.arm(this, on = true) }
             val unreachableText = stringResource(R.string.phone_unreachable)
-            val status =
-                rememberExpiringStatus(
-                    key = unreachable ?: lastTap,
-                    text = if (unreachable != null) unreachableText else WristFeedback.label(lastTap?.result),
-                )
+            val remainingMs = remember(notice) { notice?.let { (STATUS_VISIBLE_MS - (SystemClock.elapsedRealtime() - it.atElapsed)).coerceAtLeast(0L) } ?: 0L }
+            val noticeText =
+                when (val current = notice) {
+                    is WristRuntime.WristNotice.Tap -> WristFeedback.label(current.result)
+                    is WristRuntime.WristNotice.Unreachable -> unreachableText
+                    null -> null
+                }
+            val status = rememberExpiringStatus(key = notice, text = noticeText, visibleMs = remainingMs)
             WristScreen(
                 label = status,
                 heartRate = heartRate,
@@ -95,7 +97,7 @@ class WristActivity : ComponentActivity() {
                 ambient = ambient,
                 onTap = {
                     val link = WristRuntime.link(this)
-                    lifecycleScope.launch { unreachable = if (link.send(WristProtocol.TAP)) null else Any() }
+                    lifecycleScope.launch { if (!link.send(WristProtocol.TAP)) WristRuntime.onPhoneUnreachable() }
                 },
                 onAllowHeartRate = { askHeartRate.launch(WristNightService.heartRatePermission) },
                 onArm = {
@@ -180,7 +182,7 @@ fun WristScreen(
                             onArm
                         },
                         onLongClickLabel = stringResource(R.string.disarm_action),
-                        onLongClick = if (armed) onDisarm else null,
+                        onLongClick = if (heartRate && armed) onDisarm else null,
                     ).padding(8.dp),
             )
             BasicText(

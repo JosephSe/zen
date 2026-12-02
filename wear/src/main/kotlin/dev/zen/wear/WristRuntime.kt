@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.os.BatteryManager
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -24,13 +25,22 @@ object WristRuntime {
     /** Fire-and-forget sends that outlive the caller (a listener callback, a click). */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** One answer to a watch tap. A class, not a value: two beads in a row are two answers. */
-    class TapAnswer(
-        val result: WristTapResult,
-    )
+    /** One status notice shown briefly on the watch face; carried here so recreation never re-flashes an old one. */
+    sealed class WristNotice(
+        val atElapsed: Long,
+    ) {
+        class Tap(
+            val result: WristTapResult,
+            atElapsed: Long,
+        ) : WristNotice(atElapsed)
 
-    private val _lastTap = MutableStateFlow<TapAnswer?>(null)
-    val lastTap: StateFlow<TapAnswer?> = _lastTap.asStateFlow()
+        class Unreachable(
+            atElapsed: Long,
+        ) : WristNotice(atElapsed)
+    }
+
+    private val _notice = MutableStateFlow<WristNotice?>(null)
+    val notice: StateFlow<WristNotice?> = _notice.asStateFlow()
 
     private val _armed = MutableStateFlow(false)
 
@@ -43,8 +53,16 @@ object WristRuntime {
         link ?: GmsWristLink(context.applicationContext, WristProtocol.PHONE_CAPABILITY).also { link = it }
     }
 
-    fun onTapResult(result: WristTapResult) {
-        _lastTap.value = TapAnswer(result)
+    fun onTapResult(result: WristTapResult, atElapsed: Long = SystemClock.elapsedRealtime()) {
+        _notice.value = WristNotice.Tap(result, atElapsed)
+    }
+
+    fun onPhoneUnreachable(atElapsed: Long = SystemClock.elapsedRealtime()) {
+        _notice.value = WristNotice.Unreachable(atElapsed)
+    }
+
+    internal fun clearNotice() {
+        _notice.value = null
     }
 
     fun setArmed(armed: Boolean) {

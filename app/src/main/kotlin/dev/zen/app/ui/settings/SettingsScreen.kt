@@ -362,7 +362,7 @@ fun SettingsScreen(
                 )
             }
 
-            item(key = "divider_notifications") {
+            item(key = "divider_watch") {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
 
@@ -380,6 +380,10 @@ fun SettingsScreen(
                         modifier = Modifier.zenMinTouchTarget().testTag("settings_watch_setup"),
                     ) { Text(stringResource(R.string.settings_watch_setup)) }
                 }
+            }
+
+            item(key = "divider_notifications") {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
 
             item(key = "section_notifications") {

@@ -40,6 +40,13 @@ class RefusingHealthShadowService : ShadowService() {
     }
 }
 
+/** Android 12+ throwing ForegroundServiceStartNotAllowedException (IllegalStateException) on background FGS start. */
+@Implements(Service::class)
+class RefusingBackgroundStartShadowService : ShadowService() {
+    @Implementation
+    public override fun startForeground(id: Int, notification: Notification, foregroundServiceType: Int): Unit = throw IllegalStateException("background foreground-service start refused")
+}
+
 @RunWith(AndroidJUnit4::class)
 class WristNightServiceTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
@@ -186,7 +193,50 @@ class WristNightServiceTest {
         assertThat(result).isEqualTo(Service.START_NOT_STICKY)
         assertThat(WristRuntime.armed.value).isFalse()
         assertThat(shadowOf(service).isStoppedBySelf).isTrue()
+        assertThat(shadowOf(service).lastForegroundNotification).isNull()
         assertThat(arming.remainingMs()).isEqualTo(0L)
+    }
+
+    @Test
+    @Config(shadows = [RefusingBackgroundStartShadowService::class])
+    fun aSystemRestart_whenForegroundStartIsRefused_stopsSafelyAndKeepsTheDiskDeadline() {
+        allowHeartRate()
+        arming.armFor(3 * 60 * 60_000L)
+        val service = Robolectric.buildService(WristNightService::class.java).create().get()
+
+        val result = service.onStartCommand(null, 0, 1)
+
+        assertThat(result).isEqualTo(Service.START_NOT_STICKY)
+        assertThat(shadowOf(service).isStoppedBySelf).isTrue()
+        assertThat(WristRuntime.armed.value).isFalse()
+        assertThat(arming.remainingMs()).isGreaterThan(0L)
+    }
+
+    @Test
+    @Config(shadows = [RefusingHealthShadowService::class])
+    fun disarm_withRevokedHealthPermission_stillClearsTheDiskDeadline() {
+        arming.armFor(3 * 60 * 60_000L)
+
+        val service = start(WristNightService.ACTION_DISARM)
+
+        assertThat(arming.remainingMs()).isEqualTo(0L)
+        assertThat(shadowOf(service).isStoppedBySelf).isTrue()
+        assertThat(WristRuntime.armed.value).isFalse()
+    }
+
+    @Test
+    fun disarm_whileSampling_stopsImmediately() {
+        allowHeartRate()
+        shadowOf(app.getSystemService(BatteryManager::class.java)).setIsCharging(false)
+        val service = start(WristNightService.ACTION_ARM)
+        service.onStartCommand(Intent(app, WristNightService::class.java).setAction(WristNightService.ACTION_SAMPLE), 0, 2)
+
+        service.onStartCommand(Intent(app, WristNightService::class.java).setAction(WristNightService.ACTION_DISARM), 0, 3)
+
+        assertThat(shadowOf(service).isStoppedBySelf).isTrue()
+        assertThat(WristRuntime.armed.value).isFalse()
+        assertThat(arming.remainingMs()).isEqualTo(0L)
+        service.onDestroy()
     }
 
     // delay(12 h) counts uptime, which stops while the watch sleeps: it stayed armed well past 12 hours.

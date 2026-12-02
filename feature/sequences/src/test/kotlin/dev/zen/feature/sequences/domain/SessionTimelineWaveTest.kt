@@ -219,4 +219,34 @@ class SessionTimelineWaveTest {
         assertThat(skipped.runtime.totalBreathsCounted).isEqualTo(1)
         assertThat(skipped.bell).isEqualTo(soft)
     }
+
+    @Test
+    fun aTapJustBeforeACycleEnds_coalescesAcrossAPause() {
+        var rt = begin(waveCount(24, minIntervalMs = 500L))
+        val tap = SessionTimeline.recordTap(rt, t0 + 7_200L)
+        assertThat(tap.feedback).isEqualTo(TapFeedback.Bead)
+
+        // Pause for 60 s between the early manual tap and the end of Cycle 0.
+        rt = SessionTimeline.pause(tap.runtime, t0 + 7_400L)
+        rt = SessionTimeline.resume(rt, t0 + 67_400L)
+
+        val cycle = SessionTimeline.advanceDueTransitions(rt, t0 + 68_000L)
+        val cursor = cycle.runtime.cursor as RuntimeCursor.InStage
+        assertThat(cursor.currentCount).isEqualTo(1)
+        assertThat(cursor.waveCyclesCounted).isEqualTo(1)
+        assertThat(cycle.feedback).isNull()
+    }
+
+    @Test
+    fun aTwoCycleOverdueAlarm_afterATapNearCycleOne_countsCycleZeroAndCoalescesCycleOne() {
+        var rt = begin(waveCount(24, minIntervalMs = 500L))
+        // Neither Cycle 0 (8 s) nor Cycle 1 (16 s) alarm has fired yet; user manually taps Cycle 1.
+        rt = SessionTimeline.recordTap(rt, t0 + 15_200L).runtime
+
+        val caughtUp = SessionTimeline.advanceDueTransitions(rt, t0 + 16_200L)
+        val cursor = caughtUp.runtime.cursor as RuntimeCursor.InStage
+        assertThat(cursor.waveCyclesCounted).isEqualTo(2)
+        assertThat(cursor.currentCount).isEqualTo(2)
+        assertThat(caughtUp.runtime.totalBreathsCounted).isEqualTo(2)
+    }
 }

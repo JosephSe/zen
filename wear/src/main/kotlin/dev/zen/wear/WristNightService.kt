@@ -60,9 +60,13 @@ class WristNightService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null && arming.remainingMs() <= 0L) {
+            disarm()
+            return START_NOT_STICKY
+        }
         if (!enterForeground()) {
             if (intent?.action == ACTION_SAMPLE) reply(WristVerdict.UNKNOWN)
-            stopSelf()
+            if (intent?.action == ACTION_DISARM) disarm() else stopSelf()
             return START_NOT_STICKY
         }
         when (intent?.action) {
@@ -103,13 +107,12 @@ class WristNightService : Service() {
         WristRuntime.setArmed(true)
         disarmJob?.cancel()
         // delay() counts only time awake, which stops while the watch sleeps; elapsedRealtime() and the
-        // wall-clock deadline on disk do not. So the deadline is checked every minute the watch is awake.
-        val deadline = SystemClock.elapsedRealtime() + durationMs
+        // deadline on disk do not. So the deadline is checked every minute the watch is awake.
         disarmJob = scope.launch {
             var left = durationMs
             while (left > 0L) {
                 delay(left.coerceAtMost(DEADLINE_CHECK_MS))
-                left = minOf(deadline - SystemClock.elapsedRealtime(), arming.remainingMs())
+                left = arming.remainingMs()
             }
             disarm()
         }
@@ -132,8 +135,10 @@ class WristNightService : Service() {
         armed = false
         arming.clear()
         disarmJob?.cancel()
+        sampling?.stop()
+        sampling = null
         WristRuntime.setArmed(false)
-        if (sampling == null) stopSelf()
+        stopSelf()
     }
 
     private fun startSampling() {
@@ -189,7 +194,7 @@ class WristNightService : Service() {
             PendingIntent.getActivity(
                 this,
                 0,
-                Intent(this, WristActivity::class.java),
+                Intent(this, WristActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         OngoingActivity
@@ -207,8 +212,15 @@ class WristNightService : Service() {
         } catch (e: SecurityException) {
             Log.w(TAG, "Wrist gate cannot run in the foreground", e)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
+                try {
+                    ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
+                } catch (fallbackFailure: IllegalStateException) {
+                    Log.w(TAG, "Short foreground fallback refused", fallbackFailure)
+                }
             }
+            false
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Background foreground-service start refused", e)
             false
         }
     }

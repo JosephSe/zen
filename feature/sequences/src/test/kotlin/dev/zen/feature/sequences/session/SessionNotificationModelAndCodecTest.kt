@@ -115,9 +115,11 @@ class SessionNotificationModelAndCodecTest {
             )
         var rt = SessionTimeline.start(wavePlan, t0, wall).runtime
         rt = SessionTimeline.advanceDueTransitions(rt, t0 + 10_000 + 60_000 + 16_000).runtime
+        rt = SessionTimeline.recordTap(rt, t0 + 10_000 + 60_000 + 23_200).runtime
         val cursor = rt.cursor as RuntimeCursor.InStage
         assertThat(cursor.index).isEqualTo(1)
         assertThat(cursor.waveCyclesCounted).isEqualTo(2)
+        assertThat(cursor.lastManualTapActiveMs).isEqualTo(23_200L)
 
         val decoded = SessionRuntimeCodec.decode(SessionRuntimeCodec.encode(rt))
         assertThat(decoded).isEqualTo(rt)
@@ -133,10 +135,12 @@ class SessionNotificationModelAndCodecTest {
                 .replace(""","wave":null""", "")
                 .replace(""","autoCountFromWave":false""", "")
                 .replace(""","waveCyclesCounted":0""", "")
+                .replace(""","lastManualTapActiveMs":null""", "")
                 .replace(""","shortCount":null""", "")
                 .replace(""","deepCount":null""", "")
                 .replace(""","depth":"DAILY"""", "")
         assertThat(legacy).doesNotContain("wave")
+        assertThat(legacy).doesNotContain("lastManualTapActiveMs")
         assertThat(legacy).doesNotContain("Count\":null")
         assertThat(legacy).doesNotContain("depth")
         assertThat(SessionRuntimeCodec.decode(legacy)).isEqualTo(rt)

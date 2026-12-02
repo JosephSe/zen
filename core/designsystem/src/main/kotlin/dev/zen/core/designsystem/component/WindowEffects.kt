@@ -3,6 +3,7 @@ package dev.zen.core.designsystem.component
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.media.AudioManager
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -96,6 +97,8 @@ internal class WindowRequests {
     private val immersiveTokens = mutableSetOf<Any>()
     private val brightnessByToken = LinkedHashMap<Any, Float>()
     private var ownBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    private val volumeStreamByToken = LinkedHashMap<Any, Int>()
+    private var ownVolumeStream = AudioManager.USE_DEFAULT_STREAM_TYPE
 
     val keepScreenOn: Boolean get() = keepOnTokens.isNotEmpty()
     val immersive: Boolean get() = immersiveTokens.isNotEmpty()
@@ -120,6 +123,20 @@ internal class WindowRequests {
     fun releaseBrightness(token: Any): Float {
         brightnessByToken.remove(token)
         return brightnessByToken.values.lastOrNull() ?: ownBrightness
+    }
+
+    /** Adds [token]'s [stream] as the newest request; [current] is kept as the activity's own on the first. */
+    fun requestVolumeStream(token: Any, stream: Int, current: Int): Int {
+        if (volumeStreamByToken.isEmpty()) ownVolumeStream = current
+        volumeStreamByToken.remove(token)
+        volumeStreamByToken[token] = stream
+        return stream
+    }
+
+    /** Drops [token]'s request and returns what the activity should use now. */
+    fun releaseVolumeStream(token: Any): Int {
+        volumeStreamByToken.remove(token)
+        return volumeStreamByToken.values.lastOrNull() ?: ownVolumeStream
     }
 
     companion object {

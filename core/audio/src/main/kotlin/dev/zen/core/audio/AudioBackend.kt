@@ -50,6 +50,9 @@ interface AudioBackend {
     /** Requests `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`; the returned handle abandons it. [onChange] hears later losses and gains. */
     fun requestTransientFocus(output: AudioOutput, onChange: (FocusChange) -> Unit = {}): Releasable
 
+    /** Requests `AUDIOFOCUS_GAIN` for long continuous playback; `null` if refused. */
+    fun requestContinuousFocus(output: AudioOutput, onChange: (FocusChange) -> Unit = {}): Releasable?
+
     fun acquireWakeLock(timeoutMs: Long): Releasable
 
     /** Prepares a new player (blocking; call off the main thread). `null` if the resource cannot be played. */
@@ -91,15 +94,22 @@ constructor(
     override fun streamVolume(output: AudioOutput): Int = audioManager.getStreamVolume(output.streamType())
 
     override fun requestTransientFocus(output: AudioOutput, onChange: (FocusChange) -> Unit): Releasable {
-        val request =
-            AudioFocusRequest
-                .Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                .setAudioAttributes(output.audioAttributes())
-                .setOnAudioFocusChangeListener { change -> focusChangeOf(change)?.let(onChange) }
-                .build()
+        val request = buildFocusRequest(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK, output, onChange)
         audioManager.requestAudioFocus(request)
         return Releasable { audioManager.abandonAudioFocusRequest(request) }
     }
+
+    override fun requestContinuousFocus(output: AudioOutput, onChange: (FocusChange) -> Unit): Releasable? {
+        val request = buildFocusRequest(AudioManager.AUDIOFOCUS_GAIN, output, onChange)
+        if (audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return null
+        return Releasable { audioManager.abandonAudioFocusRequest(request) }
+    }
+
+    private fun buildFocusRequest(focusGain: Int, output: AudioOutput, onChange: (FocusChange) -> Unit): AudioFocusRequest = AudioFocusRequest
+        .Builder(focusGain)
+        .setAudioAttributes(output.audioAttributes())
+        .setOnAudioFocusChangeListener { change -> focusChangeOf(change)?.let(onChange) }
+        .build()
 
     override fun acquireWakeLock(timeoutMs: Long): Releasable {
         val wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
