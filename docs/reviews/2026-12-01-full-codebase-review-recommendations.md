@@ -13,6 +13,7 @@
 | **Tier 2** | High Impact | `#9`–`#30` | Overnight reliability, eyes-closed / dark-room safety, core audio & scheduling integrity, Wear night robustness |
 | **Tier 3** | Medium Impact | `#31`–`#52` | State races, deletion/Health Connect edge cases, TalkBack gaps, 200% font scaling, discoverability |
 | **Tier 4** | Low Impact | `#53`–`#60` | Edge-case bounds, rounding/formatting consistency, UI/haptic polish, regression test coverage |
+| **Batch 4** | Follow-ups | `#61`–`#67` | Minors deferred while fixing Batches 1–3, ordered by impact |
 
 ---
 
@@ -558,6 +559,71 @@
 
 ---
 
+## Batch 4 — Follow-ups Deferred From Batches 1–3 (`#61`–`#67`)
+
+Found while fixing Batches 1–3 and set aside as minor. Ordered by impact.
+
+### 61. A Start in a fresh process, before the restore initializer runs, overwrites the saved practice
+- **Impact / Area:** Medium — Data Loss (`:feature:sequences`, `:feature:liminal`)
+- **Status:** Open
+- **Files:**
+  - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/session/SessionControllerImpl.kt`
+  - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/session/LiminalControllerImpl.kt`
+- **Problem:** The coordinator hydrates the saved practice's claim from disk, so a `start()` of the same type before `restoreIfNeeded()` passes `tryAcquire`, sees no session in memory and commits a new one over the snapshot. The saved sit or night is never logged, and a night's orphan-memo sweep deletes its voice memos.
+- **Recommendation:** Restore before starting, as `onAlarm` already does.
+
+### 62. The next stage's vibrating wave can replace the transition bell's *Jyoti-safe* swell
+- **Impact / Area:** Low — Eyes-Closed Haptics (`:feature:sequences`)
+- **Status:** Open
+- **Files:**
+  - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/session/SessionControllerImpl.kt`
+- **Problem:** Since `#39`, the outgoing wave is stopped before the bell rings, but `syncWave()` also starts the incoming stage's vibrating wave there, so its first pulse can cancel the bell's swell on the shared vibrator.
+- **Recommendation:** Hold the incoming wave's haptics until the bell's swell has played.
+
+### 63. A sequence saved over the 1,000-stage cap still plays in full
+- **Impact / Area:** Low — Input Bounds / Performance (`:feature:sequences`)
+- **Status:** Open
+- **Files:**
+  - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/session/SessionControllerImpl.kt`
+- **Problem:** `#53` stops the editor from growing a sit past `SequenceRules.PLAYED_STAGES_MAX`, but a sequence saved before then is unrolled in full at Start and its whole plan is re-encoded into the snapshot on every commit.
+- **Recommendation:** Refuse or truncate an over-cap plan at Start, and say so.
+
+### 64. A practice that starts and finishes during the previous one's wind-down skips its own
+- **Impact / Area:** Low — Theoretical Service Lifecycle (`:core:common`)
+- **Status:** Open
+- **Files:**
+  - `core/common/src/main/kotlin/dev/zen/core/common/PracticeServiceLifecycle.kt`
+- **Problem:** While a finished practice winds down, a second finished practice is ignored. If one started and finished between two collections, its closing sound is cut short when the first wind-down stops the service.
+- **Recommendation:** Restart the wind-down for a different finished practice.
+
+### 65. The phone's 15 s wrist-message wake-lock ceiling is untested
+- **Impact / Area:** Low — Test Coverage (`:app`)
+- **Status:** Open
+- **Files:**
+  - `app/src/main/kotlin/dev/zen/app/wrist/ZenWristListenerService.kt`
+- **Problem:** Nothing checks that a wrist message's handling holds its wake lock for at most `HANDLING_MAX_MS`.
+- **Recommendation:** Cover the ceiling with a test.
+
+### 66. Conditioning taps are guarded twice
+- **Impact / Area:** Low — Cleanup (`:feature:liminal`)
+- **Status:** Open
+- **Files:**
+  - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/night/NightViewModel.kt`
+- **Problem:** `NightViewModel.tap()` drops a tap during conditioning, which `LiminalTimeline.tap` already refuses since `#22`.
+- **Recommendation:** Keep the one guard in the timeline.
+
+### 67. Redundant `@param:` target warning in `StreamVolumes.kt`
+- **Impact / Area:** Low — Build Hygiene (`:core:audio`)
+- **Status:** Open
+- **Files:**
+  - `core/audio/src/main/kotlin/dev/zen/core/audio/StreamVolumes.kt`
+- **Problem:** The compiler warns that a `@param:` use-site target is redundant.
+- **Recommendation:** Drop it.
+
+Kept deferred, by ruling: an `AlarmManager` wake for the watch's disarm deadline (`#46`), a Hilt test harness to drive `MainActivity` (`#45`), and phone/watch version skew.
+
+---
+
 ## Suggested Execution Batches
 
 1. **Batch 1 — Critical Correctness & Data Safety (`#1`–`#8`, `#28`, `#31`, `#32`, `#52`, `#59`, plus core test additions from `#60`):**
@@ -579,3 +645,4 @@
    - Pre-bed stream-volume & live charging warnings, Acoustic Profile & Calibration live `STREAM_ALARM` step sync, profile delete confirmation
    - `NightSummary` tag/note race, sweet-spot clamp accuracy, Health Connect `ON_RESUME` refresh
    - Settings scope clarity, 200% font scaling, `DurationPicker` / `SettingsSwitchRow` / `HoldToConfirmButton` / `WindowEffects` fixes, Wear polish, and full `:app:assembleRelease` + `:wear:assembleRelease` R8 verification
+4. **Batch 4 — Follow-ups (`#61`–`#67`):** the minors deferred while fixing Batches 1–3.
