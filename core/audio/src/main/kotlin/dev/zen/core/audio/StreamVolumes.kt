@@ -36,7 +36,7 @@ interface StreamVolumes {
 class AndroidStreamVolumes
 @Inject
 constructor(
-    @param:ApplicationContext context: Context,
+    @ApplicationContext context: Context,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : StreamVolumes {
     private val audioManager: AudioManager = context.getSystemService(AudioManager::class.java)
