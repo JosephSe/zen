@@ -590,7 +590,7 @@ Found while fixing Batches 1–3 and set aside as minor. Ordered by impact.
 
 ### 64. A practice that starts and finishes during the previous one's wind-down skips its own
 - **Impact / Area:** Low — Theoretical Service Lifecycle (`:core:common`)
-- **Status:** Open
+- **Status:** ✅ Done in `efc7200`
 - **Files:**
   - `core/common/src/main/kotlin/dev/zen/core/common/PracticeServiceLifecycle.kt`
 - **Problem:** While a finished practice winds down, a second finished practice is ignored. If one started and finished between two collections, its closing sound is cut short when the first wind-down stops the service.
