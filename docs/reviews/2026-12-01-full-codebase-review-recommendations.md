@@ -606,7 +606,7 @@ Found while fixing Batches 1–3 and set aside as minor. Ordered by impact.
 
 ### 66. Conditioning taps are guarded twice
 - **Impact / Area:** Low — Cleanup (`:feature:liminal`)
-- **Status:** Open
+- **Status:** ✅ Done in `7d95feb`
 - **Files:**
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/ui/night/NightViewModel.kt`
 - **Problem:** `NightViewModel.tap()` drops a tap during conditioning, which `LiminalTimeline.tap` already refuses since `#22`.
