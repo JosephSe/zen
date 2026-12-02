@@ -80,9 +80,8 @@ constructor(
         }
     }
 
-    /** Blind tap anywhere: bookmarks, or acknowledges a ringing WBTB wake. Ignored while conditioning. */
+    /** Blind tap anywhere: bookmarks, or acknowledges a ringing WBTB wake. The night ignores it while conditioning. */
     fun tap() {
-        if (controller.night.value?.runtime?.phase == NightPhase.CONDITIONING) return
         viewModelScope.launch { controller.tap() }
     }
 

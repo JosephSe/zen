@@ -55,15 +55,15 @@ class NightViewModelTest {
         val vm = viewModel()
         assertThat(vm.uiState.value.model?.phase).isEqualTo(NightPhase.CONDITIONING)
 
+        // The night itself refuses a conditioning tap (LiminalTimeline.tap); the screen has no guard of its own.
         vm.tap()
         runCurrent()
-        assertThat(controller.taps).isEqualTo(0)
+        assertThat(controller.night.value?.runtime?.count(NightEventKind.USER_BOOKMARK)).isEqualTo(0)
 
         clock.advanceByMillis(181_000L)
         controller.onAlarm("", 0)
         vm.tap()
         runCurrent()
-        assertThat(controller.taps).isEqualTo(1)
         assertThat(controller.night.value?.runtime?.count(NightEventKind.USER_BOOKMARK)).isEqualTo(1)
     }
 
