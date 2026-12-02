@@ -61,6 +61,7 @@ class LiminalService : Service() {
                 show = { showForeground(ongoing(NightNotificationModel.from(it.runtime))) },
                 windDown = { fadeOut() },
                 stop = ::stopSelf,
+                identity = { it.token },
             )
         lifecycle.observe(wallClockEvents.shifts)
     }

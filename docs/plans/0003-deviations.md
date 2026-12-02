@@ -536,3 +536,7 @@ The phone has one vibrator, and each `vibrate()` replaces what is playing. When 
 ## Fix — A Sequence Saved Over the Stage Cap Still Started (#63)
 
 `#53` capped a sit at `SequenceRules.PLAYED_STAGES_MAX` (1,000) stages in the editor only, so a sequence saved over it before then still unrolled in full at Start and re-encoded that whole plan into the snapshot on every tap and alarm. `SessionControllerImpl.start` now answers `StartResult.TOO_LONG` for it before claiming anything, and the app says to shorten a Repeat block in the editor. It is refused rather than cut short, so a sit never silently loses its end; the editor already lets a Repeat block shrink.
+
+## Fix — A Practice Finished Unseen During a Wind-Down Lost Its Own (#64)
+
+`PracticeServiceLifecycle` ignored any finished practice while another's wind-down (a sit's ringing-out, a night's fade) was running or done. A practice that started and finished between two collections of the state, so that only its finished state was seen, was therefore never wound down itself: the first practice's wind-down stopped the service while the second's closing sound still played. The lifecycle now remembers whose wind-down it holds (`identity`, the practice's token in both services) and replaces it with a new one for a different finished practice; the same finished practice seen again, by a refresh, still never winds down twice.

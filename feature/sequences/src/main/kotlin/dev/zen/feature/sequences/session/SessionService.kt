@@ -57,6 +57,7 @@ class SessionService : Service() {
                 show = { showForeground(notifications.ongoing(model(it))) },
                 windDown = { ringOut(model(it)) },
                 stop = ::stopSelf,
+                identity = { it.token },
             )
         lifecycle.observe(wallClockEvents.shifts)
     }

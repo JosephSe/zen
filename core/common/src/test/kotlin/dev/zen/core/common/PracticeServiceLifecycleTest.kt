@@ -89,6 +89,22 @@ class PracticeServiceLifecycleTest {
         assertThat(stops).isEqualTo(1)
     }
 
+    // #64: B started and finished between two collections, so only its finished state was ever seen.
+    @Test
+    fun aPracticeFinishedUnseenDuringAWindDown_getsAWindDownOfItsOwn() = runTest {
+        practice.value = Practice("A", finished = true)
+        lifecycle().observe(refreshes)
+        advanceTimeBy(BELL_MS / 2)
+
+        practice.value = Practice("B", finished = true)
+        advanceTimeBy(BELL_MS / 2 + 1)
+        assertThat(stops).isEqualTo(0)
+        advanceTimeBy(BELL_MS / 2)
+
+        assertThat(woundDown).containsExactly("B")
+        assertThat(stops).isEqualTo(1)
+    }
+
     @Test
     fun dismissingOrRefreshingTheFinishedPractice_doesNotCutTheWindDownShortOrRepeatIt() = runTest {
         practice.value = Practice("A", finished = true)
