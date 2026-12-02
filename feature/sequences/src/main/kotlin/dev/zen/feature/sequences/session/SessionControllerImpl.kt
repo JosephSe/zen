@@ -22,6 +22,7 @@ import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionRuntime
 import dev.zen.feature.sequences.domain.SessionTimeline
@@ -29,6 +30,7 @@ import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.TapFeedback
 import dev.zen.feature.sequences.domain.WaveModality
 import dev.zen.feature.sequences.domain.loggedSeconds
+import dev.zen.feature.sequences.domain.playedStages
 import dev.zen.feature.sequences.domain.toCue
 import dev.zen.feature.sequences.domain.toSessionPlan
 import kotlinx.coroutines.CoroutineScope
@@ -76,6 +78,8 @@ constructor(
 
     override suspend fun start(sequenceId: SequenceId, depth: SadhanaDepth): StartResult {
         val sequence = repository.getSequence(sequenceId) ?: return StartResult.NOT_FOUND
+        // Saved before the editor capped it: unrolled, it would bloat every snapshot of the sit.
+        if (sequence.playedStages > SequenceRules.PLAYED_STAGES_MAX) return StartResult.TOO_LONG
         // A Start can beat the restore initializer in a fresh process: restore first, so a saved
         // sit is resumed (or logged as interrupted) rather than overwritten.
         if (_session.value == null) restoreIfNeeded()

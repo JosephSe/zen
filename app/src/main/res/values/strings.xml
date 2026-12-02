@@ -12,6 +12,7 @@
     <string name="cd_navigate_back">Back</string>
     <string name="session_busy">Another practice is already running.</string>
     <string name="session_not_found">This sequence no longer exists.</string>
+    <string name="session_too_long">This sequence plays more than %1$d steps, breaks and stages. Shorten a Repeat block in the editor to start it.</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_section_appearance">Appearance &amp; Night Hygiene</string>

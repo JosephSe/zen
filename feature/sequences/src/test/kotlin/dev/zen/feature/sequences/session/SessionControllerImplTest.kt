@@ -17,15 +17,18 @@ import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.MeditationSequence
 import dev.zen.feature.sequences.domain.PranicWaveConfig
+import dev.zen.feature.sequences.domain.RoundStep
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.Stage
 import dev.zen.feature.sequences.domain.StageId
 import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.TapFeedback
 import dev.zen.feature.sequences.domain.WaveModality
+import dev.zen.feature.sequences.domain.playedStages
 import dev.zen.feature.sequences.testing.FakeSequenceRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -212,6 +215,32 @@ class SessionControllerImplTest {
         assertThat(controller.start(SequenceId(1L))).isEqualTo(StartResult.BUSY)
         assertThat(controller.start(SequenceId(99L))).isEqualTo(StartResult.NOT_FOUND)
         assertThat(alarms.armed).isNull()
+    }
+
+    // #63: a sequence saved over the cap before the editor enforced it is refused, not unrolled into thousands of stages.
+    @Test
+    fun start_refusesASequenceThatPlaysMoreThanTheCap_andTouchesNothing() = runTest {
+        val block = StageSpec.Rounds(steps = List(8) { RoundStep("Step $it", 10.seconds) }, rounds = 108, restBetween = 5.seconds)
+        val controller = controller(sequence(block, block))
+
+        assertThat(controller.start(SequenceId(1L))).isEqualTo(StartResult.TOO_LONG)
+
+        assertThat(controller.session.value).isNull()
+        assertThat(snapshots.state.value).isNull()
+        assertThat(alarms.armed).isNull()
+        assertThat(serviceStarts).isEqualTo(0)
+        assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.NONE)
+    }
+
+    @Test
+    fun start_acceptsASequenceRightAtTheCap() = runTest {
+        // 8 x 108 = 864, plus 8 x 15 + 14 breaks = 134, plus two Timed stages: 1,000.
+        val long = StageSpec.Rounds(steps = List(8) { RoundStep("Step $it", 10.seconds) }, rounds = 108)
+        val short = StageSpec.Rounds(steps = List(8) { RoundStep("Step $it", 10.seconds) }, rounds = 15, restBetween = 5.seconds)
+        val specs = arrayOf(long, short, StageSpec.Timed(1.minutes), StageSpec.Timed(1.minutes))
+        assertThat(specs.sumOf { it.playedStages }).isEqualTo(SequenceRules.PLAYED_STAGES_MAX)
+
+        assertThat(controller(sequence(*specs)).start(SequenceId(1L))).isEqualTo(StartResult.STARTED)
     }
 
     @Test

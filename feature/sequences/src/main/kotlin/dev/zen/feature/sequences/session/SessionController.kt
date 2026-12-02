@@ -18,6 +18,9 @@ enum class StartResult {
 
     /** Another sit or a Liminal night is already active. */
     BUSY,
+
+    /** The sequence plays more than [dev.zen.feature.sequences.domain.SequenceRules.PLAYED_STAGES_MAX] stages; it was saved before the editor capped it. */
+    TOO_LONG,
 }
 
 /**

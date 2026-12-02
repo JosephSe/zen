@@ -532,3 +532,7 @@ The coordinator takes its claim from the saved snapshot as soon as the process s
 ## Fix — A Vibrating Wave Cut Off the Bell Beside It (#62)
 
 The phone has one vibrator, and each `vibrate()` replaces what is playing. When a stage with a vibrating Pranic Wave began with a bell (the start bell, or the bell of the stage before), the wave's first swell and the bell's *Jyoti-safe* swell or strike pulses were started together, and whichever came second cut the other off. `#39` only made the outgoing wave stop first. `PranicWavePlayer.start` now takes `hapticsAfterMs`: the wave's haptics stay off the vibrator for that much wave time (kept across a pause), then join the glide under way, while the tone and the count are untouched. The controller passes `BellCue.hapticSpanMs`: the swell (2 s), the last strike's pulse, or, for a bell with no swell, the 250 ms pulse that stands in for it during a call. A three-strike vibrating bell therefore holds the wave's haptics for 5.25 s.
+
+## Fix — A Sequence Saved Over the Stage Cap Still Started (#63)
+
+`#53` capped a sit at `SequenceRules.PLAYED_STAGES_MAX` (1,000) stages in the editor only, so a sequence saved over it before then still unrolled in full at Start and re-encoded that whole plan into the snapshot on every tap and alarm. `SessionControllerImpl.start` now answers `StartResult.TOO_LONG` for it before claiming anything, and the app says to shorten a Repeat block in the editor. It is refused rather than cut short, so a sit never silently loses its end; the editor already lets a Repeat block shrink.

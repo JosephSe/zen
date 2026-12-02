@@ -31,6 +31,7 @@ import dev.zen.feature.liminal.navigation.navigateToNightSetup
 import dev.zen.feature.liminal.session.EXTRA_OPEN_NIGHT
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.navigation.navigateToSession
 import dev.zen.feature.sequences.navigation.sequencesGraph
 import dev.zen.feature.sequences.session.EXTRA_OPEN_SESSION
@@ -158,6 +159,11 @@ class MainActivity : ComponentActivity() {
                 }
 
                 StartResult.NOT_FOUND -> Toast.makeText(this@MainActivity, R.string.session_not_found, Toast.LENGTH_LONG).show()
+
+                StartResult.TOO_LONG -> {
+                    val text = getString(R.string.session_too_long, SequenceRules.PLAYED_STAGES_MAX)
+                    Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }

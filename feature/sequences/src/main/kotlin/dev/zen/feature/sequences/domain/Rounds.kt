@@ -29,6 +29,10 @@ val StageSpec.playedStages: Int
         else -> 1
     }
 
+/** How many stages a sit of this sequence plays, at any depth: Repeat blocks play as saved. */
+val MeditationSequence.playedStages: Int
+    get() = stages.sumOf { it.spec.playedStages }
+
 /**
  * Unrolls Repeat blocks for one sit. Each step becomes a Timed stage named `"<step> r/N"` (just
  * `"<step>"` for a single round), each break a Timed stage named `"Break"`. Every change inside the
