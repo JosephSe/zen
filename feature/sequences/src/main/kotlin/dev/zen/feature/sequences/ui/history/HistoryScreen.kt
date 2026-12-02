@@ -36,6 +36,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.DurationFormatter
 import dev.zen.core.designsystem.component.DeletableRow
 import dev.zen.core.designsystem.component.DeletedRecordSnackbar
+import dev.zen.core.designsystem.component.InstrumentCard
+import dev.zen.core.designsystem.component.RecessedWell
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -118,18 +120,20 @@ fun HistoryScreen(
             }
             if (state.records.isNotEmpty()) {
                 item(key = "totals") {
-                    Text(
-                        text =
-                        pluralStringResource(
-                            R.plurals.history_totals,
-                            state.sitCount,
-                            state.sitCount,
-                            DurationFormatter.formatCompactMinutes(state.totalMeditatedMs.milliseconds),
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("history_totals"),
-                    )
+                    RecessedWell {
+                        Text(
+                            text =
+                            pluralStringResource(
+                                R.plurals.history_totals,
+                                state.sitCount,
+                                state.sitCount,
+                                DurationFormatter.formatCompactMinutes(state.totalMeditatedMs.milliseconds),
+                            ),
+                            style = ZenTheme.typographyTokens.labelMono,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("history_totals"),
+                        )
+                    }
                 }
             }
             items(items = state.records, key = { it.id }) { record ->
@@ -147,12 +151,9 @@ fun HistoryScreen(
 
 @Composable
 private fun HistoryRow(record: SessionRecord, startedText: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
+    InstrumentCard {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -164,8 +165,8 @@ private fun HistoryRow(record: SessionRecord, startedText: String) {
                 )
                 Text(
                     text = startedText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = ZenTheme.typographyTokens.labelMono,
+                    color = MaterialTheme.colorScheme.outline,
                 )
                 val details =
                     buildList {
@@ -188,7 +189,7 @@ private fun HistoryRow(record: SessionRecord, startedText: String) {
             Text(
                 text = DurationFormatter.formatTimer(record.meditatedMs.milliseconds),
                 style = ZenTheme.typographyTokens.timerCompact,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }

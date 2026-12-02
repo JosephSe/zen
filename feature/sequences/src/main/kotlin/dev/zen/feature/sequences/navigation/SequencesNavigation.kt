@@ -45,6 +45,7 @@ fun NavController.navigateToSession() {
 fun NavGraphBuilder.sequencesGraph(
     navController: NavHostController,
     onStartSession: (SequenceId, SadhanaDepth) -> Unit,
+    embeddedInShell: Boolean = false,
 ) {
     composable<SequencesListRoute> {
         SequencesListRouteScreen(
@@ -55,6 +56,7 @@ fun NavGraphBuilder.sequencesGraph(
             onStartSequence = onStartSession,
             onOpenHistory = { navController.navigate(HistoryRoute) },
             onReturnToSession = { navController.navigateToSession() },
+            embeddedInShell = embeddedInShell,
         )
     }
     composable<SequenceEditorRoute> {

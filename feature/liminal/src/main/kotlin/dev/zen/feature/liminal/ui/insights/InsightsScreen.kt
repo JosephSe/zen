@@ -2,23 +2,28 @@ package dev.zen.feature.liminal.ui.insights
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,7 +41,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zen.core.designsystem.component.InstrumentCard
+import dev.zen.core.designsystem.component.InstrumentGhostButton
+import dev.zen.core.designsystem.component.InstrumentPrimaryButton
+import dev.zen.core.designsystem.component.RecessedWell
+import dev.zen.core.designsystem.component.SectionEyebrow
+import dev.zen.core.designsystem.component.StatusBadge
 import dev.zen.core.designsystem.theme.ZenDimens
+import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.data.HealthAccess
@@ -44,6 +56,7 @@ import dev.zen.feature.liminal.domain.OutcomeRates
 import dev.zen.feature.liminal.domain.PracticeInsights
 import dev.zen.feature.liminal.domain.RemHitRate
 import dev.zen.feature.liminal.domain.RemWindowAdvisor
+import dev.zen.feature.liminal.ui.components.HypnogramChart
 import dev.zen.feature.liminal.ui.formatDb
 import dev.zen.feature.liminal.ui.openHealthConnectSettings
 import dev.zen.feature.liminal.ui.rememberHealthPermissionRequest
@@ -53,6 +66,7 @@ import kotlin.math.roundToInt
 fun InsightsRouteScreen(
     viewModel: InsightsViewModel,
     onBack: () -> Unit,
+    embeddedInShell: Boolean = false,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -65,6 +79,7 @@ fun InsightsRouteScreen(
         onOpenHealthConnect = { openHealthConnectSettings(context) },
         onTuneGate = viewModel::tuneGate,
         onResetGate = viewModel::resetGate,
+        embeddedInShell = embeddedInShell,
     )
 }
 
@@ -78,19 +93,22 @@ fun InsightsScreen(
     onOpenHealthConnect: () -> Unit = {},
     onTuneGate: () -> Unit = {},
     onResetGate: () -> Unit = {},
+    embeddedInShell: Boolean = false,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.insights_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
+            if (!embeddedInShell) {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.insights_title)) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                )
+            }
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
@@ -100,76 +118,229 @@ fun InsightsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = ZenDimens.ScreenPadding, vertical = 16.dp)
+                .padding(horizontal = ZenDimens.ScreenPadding, vertical = 14.dp)
                 .testTag("insights_list"),
-            verticalArrangement = Arrangement.spacedBy(ZenDimens.CardSpacing),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                text = stringResource(R.string.insights_private),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // 1. Neural Correlation Engine Hero Eyebrow + 2-Column KPI Cards
+            SectionEyebrow(
+                label = stringResource(R.string.insights_neural_engine),
+                trailing = stringResource(R.string.insights_offline_computed),
+                dotColor = MaterialTheme.colorScheme.primary,
+                labelColor = MaterialTheme.colorScheme.primary,
             )
+
+            HeroKpiRow(state = state)
+
             val practice = state.practice
             if (!state.loading && state.nights == 0) {
-                Text(
-                    text = stringResource(R.string.insights_empty),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("insights_empty"),
-                )
+                InstrumentCard {
+                    Text(
+                        text = stringResource(R.string.insights_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("insights_empty"),
+                    )
+                }
             } else if (practice != null) {
-                PracticeCard(practice)
+                // 2. Kriya Sadhana Matrix
+                PracticeCard(practice, state.nights)
+                // 3. Sweet Spot Calibration Card
                 SweetSpotCard(practice)
             }
+
+            // 4. Hypnogram Architecture + Wearable REM / Dynamic Gate Tuning
             RemCard(state, onSyncWearable, onOpenHealthConnect, onTuneGate, onResetGate)
+
+            // 5. Zero-Telemetry Security Footer
+            ZeroTelemetryCard()
         }
     }
 }
 
 @Composable
-private fun InsightCard(title: String, tag: String, content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().testTag(tag),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+private fun HeroKpiRow(state: InsightsUiState) {
+    val remPct = state.rem?.hitRate?.pct?.roundToInt()
+    val practice = state.practice
+    val withRate = practice?.withSadhana?.rate(practice.withSadhana.breakthrough)
+    val withoutRate = practice?.withoutSadhana?.rate(practice.withoutSadhana.breakthrough)
+    val boostDelta =
+        if (withRate != null && withoutRate != null) {
+            (withRate - withoutRate).roundToInt()
+        } else {
+            null
+        }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            content()
-        }
+        KpiTile(
+            label = stringResource(R.string.insights_kpi_rem_hit),
+            value = remPct?.let { "$it%" } ?: "—",
+            caption = stringResource(R.string.insights_kpi_rem_sub),
+            icon = Icons.Rounded.RadioButtonChecked,
+            modifier = Modifier.weight(1f),
+        )
+        KpiTile(
+            label = stringResource(R.string.insights_kpi_boost),
+            value =
+            boostDelta?.let {
+                if (it >= 0) "+$it%" else "$it%"
+            } ?: "—",
+            caption = stringResource(R.string.insights_kpi_boost_sub),
+            icon = Icons.Rounded.Bolt,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
 @Composable
-private fun PracticeCard(practice: PracticeInsights) {
-    InsightCard(stringResource(R.string.insights_practice_title), "insights_practice") {
+private fun KpiTile(
+    label: String,
+    value: String,
+    caption: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+) {
+    InstrumentCard(
+        modifier = modifier,
+        contentPadding = PaddingValues(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = ZenTheme.typographyTokens.labelStatus,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+        }
         Text(
-            text = stringResource(R.string.insights_practice_body),
-            style = MaterialTheme.typography.bodyMedium,
+            text = value,
+            style = ZenTheme.typographyTokens.timerMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = caption,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val with = practice.withSadhana
-        val without = practice.withoutSadhana
-        CompareRow("", stringResource(R.string.insights_with_sit), stringResource(R.string.insights_without_sit), header = true)
-        CompareRow(stringResource(R.string.insights_row_nights), with.nights.toString(), without.nights.toString())
-        RateRow(stringResource(R.string.insights_row_breakthrough), with, without) { it.breakthrough }
-        RateRow(stringResource(R.string.tag_obe_exit), with, without) { it.obeExit }
-        RateRow(stringResource(R.string.tag_vibrations), with, without) { it.vibrations }
-        RateRow(stringResource(R.string.tag_lucid_dream), with, without) { it.lucid }
-        RateRow(stringResource(R.string.insights_row_bookmarked), with, without) { it.bookmarkedNights }
+    }
+}
+
+@Composable
+private fun PracticeCard(practice: PracticeInsights, nightsCount: Int) {
+    InstrumentCard(modifier = Modifier.testTag("insights_practice")) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ShowChart,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = stringResource(R.string.insights_practice_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            StatusBadge(text = "N=$nightsCount")
+        }
+
         val minutes = practice.obeMedianSitMinutes
         if (minutes != null) {
             val breaths = practice.obeMedianBreaths
-            Text(
-                text =
-                if (breaths != null) {
-                    stringResource(R.string.insights_obe_sits_breaths, minutes, breaths)
-                } else {
-                    stringResource(R.string.insights_obe_sits, minutes)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.testTag("insights_obe_median"),
-            )
+            RecessedWell(contentPadding = PaddingValues(12.dp)) {
+                Text(
+                    text = stringResource(R.string.insights_median_calibration),
+                    style = ZenTheme.typographyTokens.labelStatus,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "$minutes",
+                        style = ZenTheme.typographyTokens.timerMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "MIN",
+                        style = ZenTheme.typographyTokens.labelMono,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(bottom = 5.dp),
+                    )
+                    if (breaths != null) {
+                        Text(
+                            text = "/",
+                            style = ZenTheme.typographyTokens.cadenceMetric,
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.padding(bottom = 2.dp),
+                        )
+                        Text(
+                            text = "$breaths",
+                            style = ZenTheme.typographyTokens.timerMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "BREATHS",
+                            style = ZenTheme.typographyTokens.labelMono,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(bottom = 5.dp),
+                        )
+                    }
+                }
+                Text(
+                    text =
+                    if (breaths != null) {
+                        stringResource(R.string.insights_obe_sits_breaths, minutes, breaths)
+                    } else {
+                        stringResource(R.string.insights_obe_sits, minutes)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("insights_obe_median"),
+                )
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.insights_practice_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        val with = practice.withSadhana
+        val without = practice.withoutSadhana
+        RecessedWell(contentPadding = PaddingValues(12.dp)) {
+            CompareRow("", stringResource(R.string.insights_with_sit), stringResource(R.string.insights_without_sit), header = true)
+            HorizontalDivider(thickness = 1.dp, color = ZenTheme.colors.cardBorder.copy(alpha = 0.6f))
+            CompareRow(stringResource(R.string.insights_row_nights), with.nights.toString(), without.nights.toString())
+            RateRow(stringResource(R.string.insights_row_breakthrough), with, without) { it.breakthrough }
+            RateRow(stringResource(R.string.tag_obe_exit), with, without) { it.obeExit }
+            RateRow(stringResource(R.string.tag_vibrations), with, without) { it.vibrations }
+            RateRow(stringResource(R.string.tag_lucid_dream), with, without) { it.lucid }
+            RateRow(stringResource(R.string.insights_row_bookmarked), with, without) { it.bookmarkedNights }
         }
     }
 }
@@ -187,17 +358,43 @@ private fun rateText(group: OutcomeRates, count: Int): String {
 
 @Composable
 private fun CompareRow(label: String, with: String, without: String, header: Boolean = false) {
-    val style = if (header) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(with, style = style, textAlign = TextAlign.End, modifier = Modifier.width(VALUE_WIDTH))
-        Text(without, style = style, textAlign = TextAlign.End, modifier = Modifier.width(VALUE_WIDTH))
+    val labelStyle = if (header) ZenTheme.typographyTokens.labelStatus else MaterialTheme.typography.bodySmall
+    val valStyle = if (header) ZenTheme.typographyTokens.labelStatus else ZenTheme.typographyTokens.labelMono
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = labelStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = with,
+            style = valStyle,
+            color = if (header) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(VALUE_WIDTH),
+        )
+        Text(
+            text = without,
+            style = valStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(VALUE_WIDTH),
+        )
     }
 }
 
 @Composable
 private fun SweetSpotCard(practice: PracticeInsights) {
-    InsightCard(stringResource(R.string.insights_sweet_title), "insights_sweet_spot") {
+    InstrumentCard(modifier = Modifier.testTag("insights_sweet_spot")) {
+        SectionEyebrow(
+            label = stringResource(R.string.insights_sweet_title),
+            trailing = if (practice.sweetSpots > 0) "${practice.sweetSpots} LOCKED" else null,
+            trailingColor = MaterialTheme.colorScheme.primary,
+        )
         val offset = practice.sweetSpotOffsetMs
         val level = practice.sweetSpotLevelDb
         Text(
@@ -208,6 +405,7 @@ private fun SweetSpotCard(practice: PracticeInsights) {
                 stringResource(R.string.insights_sweet_none)
             },
             style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -220,16 +418,62 @@ private fun RemCard(
     onTuneGate: () -> Unit,
     onResetGate: () -> Unit,
 ) {
-    InsightCard(stringResource(R.string.insights_rem_title), "insights_rem") {
+    InstrumentCard(
+        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f),
+        modifier = Modifier.testTag("insights_rem"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.insights_hypnogram_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.insights_hypnogram_sub),
+                    style = ZenTheme.typographyTokens.labelMono,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            }
+            StatusBadge(
+                text =
+                when (state.health) {
+                    HealthAccess.GRANTED -> "SYNCED"
+                    HealthAccess.NOT_GRANTED -> "OPT-IN"
+                    HealthAccess.UNAVAILABLE -> "OFFLINE"
+                },
+                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                contentColor = MaterialTheme.colorScheme.secondary,
+            )
+        }
+
+        val latest = state.latestNight
+        val stages = state.rem?.latestSyncedStages.orEmpty()
+        if (latest != null && (stages.isNotEmpty() || latest.events.isNotEmpty())) {
+            HypnogramChart(
+                record = latest,
+                spots = state.latestSweetSpots,
+                stages = stages,
+                canvasTestTag = "insights_hypnogram_canvas",
+            )
+        }
+
+        GateLine(state, onResetGate)
         val body = MaterialTheme.typography.bodyMedium
         when (state.health) {
-            HealthAccess.UNAVAILABLE -> Text(stringResource(R.string.health_unavailable), style = body)
+            HealthAccess.UNAVAILABLE -> Text(stringResource(R.string.health_unavailable), style = body, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             HealthAccess.NOT_GRANTED -> {
                 Text(stringResource(R.string.health_explain), style = body, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = onSyncWearable, modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("insights_health_sync")) {
-                    Text(stringResource(R.string.health_sync))
-                }
+                InstrumentPrimaryButton(
+                    text = stringResource(R.string.health_sync),
+                    onClick = onSyncWearable,
+                    modifier = Modifier.fillMaxWidth().testTag("insights_health_sync"),
+                )
                 if (state.healthDenied) HealthDenied(onOpenHealthConnect, "insights_health_settings")
             }
 
@@ -238,13 +482,24 @@ private fun RemCard(
                 if (rem == null) {
                     Text(stringResource(R.string.health_reading), style = body, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    Text(stringResource(R.string.insights_rem_synced, rem.syncedNights), style = body, modifier = Modifier.testTag("insights_rem_synced"))
-                    Text(hitRateText(rem.hitRate), style = body, modifier = Modifier.testTag("insights_rem_hit_rate"))
+                    RecessedWell(contentPadding = PaddingValues(12.dp)) {
+                        Text(
+                            text = stringResource(R.string.insights_rem_synced, rem.syncedNights),
+                            style = ZenTheme.typographyTokens.labelMono,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("insights_rem_synced"),
+                        )
+                        Text(
+                            text = hitRateText(rem.hitRate),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("insights_rem_hit_rate"),
+                        )
+                    }
                     GateAdviceBlock(state, rem, onTuneGate)
                 }
             }
         }
-        GateLine(state, onResetGate)
     }
 }
 
@@ -255,28 +510,58 @@ private fun GateAdviceBlock(state: InsightsUiState, rem: RemOverview, onTuneGate
     if (advice == null || minutes == null) {
         Text(
             text = stringResource(R.string.insights_gate_needs_nights, RemWindowAdvisor.MIN_NIGHTS),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         return
     }
-    Text(
-        text = stringResource(R.string.insights_rem_onset, offsetText(advice.medianOnsetMs), advice.nights),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.testTag("insights_rem_onset"),
-    )
-    Button(
-        onClick = onTuneGate,
-        enabled = !state.adviceApplied,
-        modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("insights_tune_gate"),
+    RecessedWell(
+        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
+        contentPadding = PaddingValues(12.dp),
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Watch,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.insights_rem_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            StatusBadge(
+                text = "DYNAMIC GATE",
+                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                contentColor = MaterialTheme.colorScheme.secondary,
+            )
+        }
         Text(
+            text = stringResource(R.string.insights_rem_onset, offsetText(advice.medianOnsetMs), advice.nights),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.testTag("insights_rem_onset"),
+        )
+        InstrumentPrimaryButton(
+            text =
             if (state.adviceApplied) {
                 stringResource(R.string.insights_gate_applied)
             } else {
                 stringResource(R.string.insights_tune_gate, minutes / 60, minutes % 60)
             },
+            onClick = onTuneGate,
+            enabled = !state.adviceApplied,
+            modifier = Modifier.fillMaxWidth().testTag("insights_tune_gate"),
         )
     }
 }
@@ -293,7 +578,7 @@ private fun GateLine(state: InsightsUiState, onResetGate: () -> Unit) {
                 shown / 60,
                 shown % 60,
             ),
-            style = MaterialTheme.typography.bodyMedium,
+            style = ZenTheme.typographyTokens.labelMono,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f).testTag("insights_gate_current"),
         )
@@ -305,6 +590,43 @@ private fun GateLine(state: InsightsUiState, onResetGate: () -> Unit) {
     }
 }
 
+@Composable
+private fun ZeroTelemetryCard() {
+    InstrumentCard(contentPadding = PaddingValues(14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = stringResource(R.string.insights_zero_telemetry_title),
+                    style = ZenTheme.typographyTokens.labelStatus,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            StatusBadge(
+                text = stringResource(R.string.insights_local_sqlite_badge),
+                contentColor = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Text(
+            text = stringResource(R.string.insights_private),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /** Shown after a refused request; Android does not ask twice, so Health Connect is where to allow it. */
 @Composable
 internal fun HealthDenied(onOpenHealthConnect: () -> Unit, tag: String) {
@@ -313,9 +635,11 @@ internal fun HealthDenied(onOpenHealthConnect: () -> Unit, tag: String) {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
     )
-    OutlinedButton(onClick = onOpenHealthConnect, modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag(tag)) {
-        Text(stringResource(R.string.health_open_settings))
-    }
+    InstrumentGhostButton(
+        text = stringResource(R.string.health_open_settings),
+        onClick = onOpenHealthConnect,
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+    )
 }
 
 @Composable
@@ -330,4 +654,4 @@ internal fun offsetText(ms: Long): String {
     return stringResource(R.string.insights_offset, minutes / 60, minutes % 60)
 }
 
-private val VALUE_WIDTH = 88.dp
+private val VALUE_WIDTH = 92.dp

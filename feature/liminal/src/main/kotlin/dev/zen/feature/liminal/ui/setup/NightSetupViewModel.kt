@@ -13,6 +13,7 @@ import dev.zen.feature.liminal.data.MicPermission
 import dev.zen.feature.liminal.data.NightHistoryRepository
 import dev.zen.feature.liminal.data.PowerState
 import dev.zen.feature.liminal.data.PowerStatus
+import dev.zen.feature.liminal.data.TotemAudition
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.CueKind
 import dev.zen.feature.liminal.domain.LiminalConfig
@@ -75,6 +76,8 @@ data class NightSetupUiState(
     val watchReachable: Boolean? = null,
     /** The live step of the chosen profile's stream; `null` until read. */
     val streamStep: StreamStep? = null,
+    /** A Liminal night is already running (offer returning to it). */
+    val nightRunning: Boolean = false,
 ) {
     /** The chosen profile's stream is off: every chime tonight would be silent. */
     val streamMuted: Boolean get() = streamStep != null && streamStep.max > 0 && streamStep.current == 0
@@ -109,10 +112,8 @@ data class NightSetupUiState(
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class NightSetupViewModel
-@Inject
-constructor(
-    profiles: AcousticProfileRepository,
+class NightSetupViewModel private constructor(
+    private val profiles: AcousticProfileRepository,
     private val history: NightHistoryRepository,
     private val controller: LiminalController,
     private val powerStatus: PowerStatus,
@@ -121,7 +122,35 @@ constructor(
     private val mic: MicPermission,
     private val wrist: WristLink,
     private val streamVolumes: StreamVolumes,
+    private val totemAudition: TotemAudition?,
+    @Suppress("UNUSED_PARAMETER") marker: Int,
 ) : ViewModel() {
+    @Inject
+    constructor(
+        profiles: AcousticProfileRepository,
+        history: NightHistoryRepository,
+        controller: LiminalController,
+        powerStatus: PowerStatus,
+        clock: Clock,
+        settings: SettingsRepository,
+        mic: MicPermission,
+        wrist: WristLink,
+        streamVolumes: StreamVolumes,
+        totemAudition: TotemAudition,
+    ) : this(profiles, history, controller, powerStatus, clock, settings, mic, wrist, streamVolumes, totemAudition, 0)
+
+    /** 9-argument constructor preserved for existing unit tests. */
+    constructor(
+        profiles: AcousticProfileRepository,
+        history: NightHistoryRepository,
+        controller: LiminalController,
+        powerStatus: PowerStatus,
+        clock: Clock,
+        settings: SettingsRepository,
+        mic: MicPermission,
+        wrist: WristLink,
+        streamVolumes: StreamVolumes,
+    ) : this(profiles, history, controller, powerStatus, clock, settings, mic, wrist, streamVolumes, null, 1)
     private val choices = MutableStateFlow<NightChoices?>(null)
 
     /** Live, so plugging in or unplugging on this screen updates the bedding warning at once. */
@@ -137,9 +166,23 @@ constructor(
             .flatMapLatest { output -> output?.let(streamVolumes::observe) ?: flowOf(null) }
 
     val uiState: StateFlow<NightSetupUiState> =
-        combine(profiles.observeProfiles(), choices, power, flags, combine(micGranted, watchReachable, streamStep, ::Triple)) { list, chosen, powerState, flag, (granted, watch, step) ->
+        combine(
+            profiles.observeProfiles(),
+            choices,
+            power,
+            flags,
+            combine(micGranted, watchReachable, streamStep, controller.night) { granted, watch, step, active ->
+                EnvStatus(granted, watch, step, active?.runtime?.isFinished == false)
+            },
+        ) { list, chosen, powerState, flag, env ->
             if (chosen == null) {
-                NightSetupUiState(power = powerState, micGranted = granted, watchReachable = watch, streamStep = step)
+                NightSetupUiState(
+                    power = powerState,
+                    micGranted = env.micGranted,
+                    watchReachable = env.watchReachable,
+                    streamStep = env.streamStep,
+                    nightRunning = env.nightRunning,
+                )
             } else {
                 val state =
                     NightSetupUiState(
@@ -149,12 +192,13 @@ constructor(
                         power = powerState,
                         busy = flag.busy,
                         starting = flag.starting,
-                        micGranted = granted,
+                        micGranted = env.micGranted,
                         micDenied = flag.micDenied,
-                        watchReachable = watch,
-                        streamStep = step,
+                        watchReachable = env.watchReachable,
+                        streamStep = env.streamStep,
+                        nightRunning = env.nightRunning,
                     )
-                state.copy(preview = state.profile?.let { preview(config(chosen, it, granted)) })
+                state.copy(preview = state.profile?.let { preview(config(chosen, it, env.micGranted)) })
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), NightSetupUiState())
 
@@ -188,6 +232,28 @@ constructor(
     fun onPlacementSelected(placement: PlacementMode) = edit { it.copy(placement = placement) }
 
     fun onProfileSelected(id: Long) = edit { it.copy(profileId = id) }
+
+    fun onTotemSelected(totemSoundId: String) {
+        val current = uiState.value.profile ?: return
+        viewModelScope.launch {
+            if (current.totemSoundId != totemSoundId) {
+                profiles.update(current.copy(totemSoundId = totemSoundId))
+            }
+            totemAudition?.play(totemSoundId, current.audioOutput, current.cueLevelDb)
+        }
+    }
+
+    fun createProfile(name: String, onCreated: (Long) -> Unit) {
+        viewModelScope.launch {
+            val id = profiles.create(name)
+            onProfileSelected(id)
+            onCreated(id)
+        }
+    }
+
+    override fun onCleared() {
+        totemAudition?.stop()
+    }
 
     fun onConditioningChanged(enabled: Boolean) = edit { it.copy(conditioning = enabled) }
 
@@ -262,6 +328,13 @@ constructor(
         val busy: Boolean = false,
         val starting: Boolean = false,
         val micDenied: Boolean = false,
+    )
+
+    private data class EnvStatus(
+        val micGranted: Boolean,
+        val watchReachable: Boolean?,
+        val streamStep: StreamStep?,
+        val nightRunning: Boolean,
     )
 
     companion object {

@@ -202,7 +202,7 @@ private fun DriftingStatus(model: NightScreenModel) {
         }
     Text(
         text = text,
-        style = MaterialTheme.typography.bodyMedium,
+        style = ZenTheme.typographyTokens.labelMono,
         color = ZenTheme.colors.veilContent,
         textAlign = TextAlign.Center,
         modifier =

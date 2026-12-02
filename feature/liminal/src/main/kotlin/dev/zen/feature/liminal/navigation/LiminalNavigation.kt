@@ -57,17 +57,34 @@ fun NavController.navigateToInsights() {
 }
 
 /** Registers the Liminal Lab screens. */
-fun NavGraphBuilder.liminalGraph(navController: NavHostController) {
+fun NavGraphBuilder.liminalGraph(
+    navController: NavHostController,
+    embeddedInShell: Boolean = false,
+) {
     composable<LiminalHomeRoute> {
-        LiminalHomeRouteScreen(
-            viewModel = hiltViewModel(),
-            onBack = { navController.popBackStack() },
-            onOpenProfile = { id -> navController.navigate(AcousticProfileRoute(id)) },
-            onPlanNight = { navController.navigate(NightSetupRoute) },
-            onOpenNight = { navController.navigateToNight() },
-            onOpenHistory = { navController.navigate(NightHistoryRoute) },
-            onOpenInsights = { navController.navigateToInsights() },
-        )
+        if (embeddedInShell) {
+            NightSetupRouteScreen(
+                viewModel = hiltViewModel(),
+                onBack = { navController.popBackStack() },
+                onStarted = { navController.navigateToNight() },
+                onOpenProfile = { id -> navController.navigate(AcousticProfileRoute(id)) },
+                onCalibrate = { id -> navController.navigate(CalibrationRoute(id)) },
+                onOpenNight = { navController.navigateToNight() },
+                embeddedInShell = true,
+            )
+        } else {
+            LiminalHomeRouteScreen(
+                viewModel = hiltViewModel(),
+                onBack = { navController.popBackStack() },
+                onOpenProfile = { id -> navController.navigate(AcousticProfileRoute(id)) },
+                onCalibrate = { id -> navController.navigate(CalibrationRoute(id)) },
+                onPlanNight = { navController.navigate(NightSetupRoute) },
+                onOpenNight = { navController.navigateToNight() },
+                onOpenHistory = { navController.navigate(NightHistoryRoute) },
+                onOpenInsights = { navController.navigateToInsights() },
+                embeddedInShell = false,
+            )
+        }
     }
     composable<AcousticProfileRoute> {
         AcousticProfileRouteScreen(
@@ -92,6 +109,9 @@ fun NavGraphBuilder.liminalGraph(navController: NavHostController) {
                     launchSingleTop = true
                 }
             },
+            onOpenProfile = { id -> navController.navigate(AcousticProfileRoute(id)) },
+            onCalibrate = { id -> navController.navigate(CalibrationRoute(id)) },
+            onOpenNight = { navController.navigateToNight() },
         )
     }
     composable<NightRoute> {
@@ -116,6 +136,7 @@ fun NavGraphBuilder.liminalGraph(navController: NavHostController) {
         InsightsRouteScreen(
             viewModel = hiltViewModel(),
             onBack = { navController.popBackStack() },
+            embeddedInShell = embeddedInShell,
         )
     }
     composable<NightHistoryRoute> {

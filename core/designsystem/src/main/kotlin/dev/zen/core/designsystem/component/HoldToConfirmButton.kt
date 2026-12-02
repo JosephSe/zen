@@ -2,6 +2,7 @@ package dev.zen.core.designsystem.component
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -82,12 +83,18 @@ fun HoldToConfirmButton(
     val idleState = stringResource(R.string.hold_to_confirm_state_idle, holdSecondsText)
     val holdingState = stringResource(R.string.hold_to_confirm_state_holding)
 
+    val shape = RoundedCornerShape(8.dp)
     Box(
         modifier =
         modifier
             .zenMinTouchTarget()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(shape)
             .background(effectiveContainer)
+            .border(
+                width = 1.dp,
+                color = if (holding) progressColor else effectiveContent.copy(alpha = 0.25f),
+                shape = shape,
+            )
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 // One state change per hold (not per frame), so TalkBack never chatters mid-sit.

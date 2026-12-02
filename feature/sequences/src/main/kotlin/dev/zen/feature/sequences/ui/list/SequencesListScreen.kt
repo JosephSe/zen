@@ -1,45 +1,61 @@
 package dev.zen.feature.sequences.ui.list
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,19 +63,32 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.designsystem.component.DeletedRecordSnackbar
-import dev.zen.core.designsystem.component.StageStrip
+import dev.zen.core.designsystem.component.InstrumentCard
+import dev.zen.core.designsystem.component.InstrumentGhostButton
+import dev.zen.core.designsystem.component.InstrumentIconSquare
+import dev.zen.core.designsystem.component.InstrumentPrimaryButton
+import dev.zen.core.designsystem.component.InstrumentProgressRail
+import dev.zen.core.designsystem.component.RecessedWell
+import dev.zen.core.designsystem.component.SectionEyebrow
+import dev.zen.core.designsystem.component.SegmentedInstrumentBar
+import dev.zen.core.designsystem.component.StatusBadge
 import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.theme.ZenDimens
+import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.ui.MutedOutputWarning
 import dev.zen.feature.sequences.ui.start.StartDepthSheet
 
@@ -72,6 +101,7 @@ fun SequencesListRouteScreen(
     onStartSequence: (SequenceId, SadhanaDepth) -> Unit,
     onOpenHistory: () -> Unit,
     onReturnToSession: () -> Unit = {},
+    embeddedInShell: Boolean = false,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val copySuffix = stringResource(R.string.sequences_copy_suffix)
@@ -108,6 +138,9 @@ fun SequencesListRouteScreen(
             viewModel.onLeave()
             onReturnToSession()
         },
+        onToggleHarmonicProgression = viewModel::toggleHarmonicProgression,
+        onToggleAutoCountFromWave = viewModel::toggleAutoCountFromWave,
+        embeddedInShell = embeddedInShell,
     )
 }
 
@@ -127,10 +160,21 @@ fun SequencesListScreen(
     modifier: Modifier = Modifier,
     onOpenHistory: () -> Unit = {},
     onReturnToSession: () -> Unit = {},
+    onToggleHarmonicProgression: (SequenceId, Boolean) -> Unit = { _, _ -> },
+    onToggleAutoCountFromWave: (SequenceId, Boolean) -> Unit = { _, _ -> },
+    embeddedInShell: Boolean = false,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    var selectedSequenceId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedDepth by rememberSaveable { mutableStateOf(SadhanaDepth.DAILY) }
     var renameTarget by remember { mutableStateOf<SequenceCardUi?>(null) }
     var depthTarget by remember { mutableStateOf<SequenceCardUi?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+
+    val activeCard =
+        remember(uiState.cards, selectedSequenceId) {
+            uiState.cards.firstOrNull { it.id.value == selectedSequenceId } ?: uiState.cards.firstOrNull()
+        }
 
     val deleted = uiState.recentlyDeleted
     val untitled = stringResource(R.string.sequences_untitled)
@@ -145,60 +189,269 @@ fun SequencesListScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.sequences_list_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onOpenHistory,
-                        modifier = Modifier.zenMinTouchTarget().testTag("sequences_history_button"),
-                    ) {
-                        Icon(Icons.Rounded.History, contentDescription = stringResource(R.string.cd_open_history))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onNewSequence,
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.sequences_new)) },
-                modifier = Modifier.testTag("sequences_new_fab"),
-            )
+            if (!embeddedInShell) {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.sequences_list_title)) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = onOpenHistory,
+                            modifier = Modifier.zenMinTouchTarget().testTag("sequences_history_button"),
+                        ) {
+                            Icon(Icons.Rounded.History, contentDescription = stringResource(R.string.cd_open_history))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            if (activeCard != null && (uiState.cards.isNotEmpty() || uiState.sitRunning)) {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    tonalElevation = 0.dp,
+                ) {
+                    Column(
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ZenDimens.ScreenPadding, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        InstrumentPrimaryButton(
+                            text = stringResource(R.string.sadhana_begin_cta),
+                            icon = Icons.Rounded.SelfImprovement,
+                            onClick = { onStartSequence(activeCard.id, selectedDepth) },
+                            modifier = Modifier.fillMaxWidth().testTag("sequence_start_${activeCard.id.value}"),
+                        )
+                    }
+                }
+            }
+        },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         if (!uiState.isLoading && uiState.cards.isEmpty() && !uiState.sitRunning) {
-            EmptyState(modifier = Modifier.padding(innerPadding))
+            EmptyState(onNewSequence = onNewSequence, modifier = Modifier.padding(innerPadding))
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
-                contentPadding = PaddingValues(start = ZenDimens.ScreenPadding, end = ZenDimens.ScreenPadding, top = 8.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(ZenDimens.CardSpacing),
+                contentPadding =
+                PaddingValues(
+                    start = ZenDimens.ScreenPadding,
+                    end = ZenDimens.ScreenPadding,
+                    top = 12.dp,
+                    bottom = 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                // Status header
+                item(key = "protocol_eyebrow") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionEyebrow(
+                            label = stringResource(R.string.sadhana_protocol_engine),
+                            trailing = stringResource(R.string.sadhana_resonance_590nm),
+                            dotColor = MaterialTheme.colorScheme.primary,
+                            labelColor = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (activeCard != null) {
+                            val activeName = activeCard.name.ifBlank { untitled }
+                            Spacer(Modifier.width(8.dp))
+                            InstrumentIconSquare(
+                                icon = Icons.Rounded.Tune,
+                                contentDescription = stringResource(R.string.cd_choose_depth, activeName),
+                                onClick = { depthTarget = activeCard },
+                                size = 36.dp,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.testTag("sequence_depth_${activeCard.id.value}"),
+                            )
+                        }
+                    }
+                }
+
                 if (uiState.sitRunning) {
                     item(key = "return_banner") { ReturnToSitBanner(onClick = onReturnToSession) }
                 }
+
                 uiState.mutedOutput?.let { muted ->
                     item(key = "muted_output") { MutedOutputWarning(muted, Modifier.testTag("sequences_muted_output")) }
                 }
-                items(uiState.cards, key = { it.id.value }) { card ->
-                    SequenceCard(
-                        card = card,
-                        onOpen = { onOpenSequence(card.id) },
-                        // ▶ is the one-tap bypass: Daily, exactly as saved (plan 0003 §2.1).
-                        onStart = { onStartSequence(card.id, SadhanaDepth.DAILY) },
-                        onChooseDepth = { depthTarget = card },
-                        onDuplicate = { onDuplicate(card.id) },
-                        onRename = { renameTarget = card },
-                        onDelete = { onDelete(card.id) },
-                    )
+
+                // Sequence Matrix Selector
+                if (activeCard != null) {
+                    val activeName = activeCard.name.ifBlank { untitled }
+                    item(key = "sequence_matrix") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.sadhana_sequence_matrix),
+                                    style = ZenTheme.typographyTokens.labelStatus,
+                                    color = MaterialTheme.colorScheme.outline,
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CompactMatrixAction(
+                                        icon = Icons.Rounded.ContentCopy,
+                                        label = stringResource(R.string.sequences_duplicate).uppercase(),
+                                        onClick = { onDuplicate(activeCard.id) },
+                                    )
+                                    CompactMatrixAction(
+                                        icon = Icons.Rounded.Add,
+                                        label = stringResource(R.string.sadhana_new_short),
+                                        onClick = onNewSequence,
+                                        modifier = Modifier.testTag("sequences_new_fab"),
+                                    )
+                                    Box {
+                                        InstrumentIconSquare(
+                                            icon = Icons.Rounded.MoreVert,
+                                            contentDescription = stringResource(R.string.cd_more_actions, activeName),
+                                            onClick = { menuOpen = true },
+                                            size = 34.dp,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        )
+                                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.editor_title_edit)) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    onOpenSequence(activeCard.id)
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.sequences_rename)) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    renameTarget = activeCard
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.sequences_delete)) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    onDelete(activeCard.id)
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(uiState.cards, key = { it.id.value }) { card ->
+                                    val isSelected = card.id == activeCard.id
+                                    val label = card.name.ifBlank { untitled }
+                                    SequenceChip(
+                                        name = label,
+                                        selected = isSelected,
+                                        onClick = { selectedSequenceId = card.id.value },
+                                        modifier = Modifier.testTag("sequence_card_${card.id.value}"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Depth Multiplier Card ("Transmission Scale")
+                    item(key = "depth_multiplier") {
+                        DepthMultiplierCard(
+                            card = activeCard,
+                            selectedDepth = selectedDepth,
+                            onSelectDepth = { selectedDepth = it },
+                        )
+                    }
+
+                    // Ascending Arc Stages Header
+                    val stages = activeCard.stagesByDepth[selectedDepth].orEmpty()
+                    item(key = "stages_header") {
+                        SectionEyebrow(
+                            label =
+                            stringResource(
+                                R.string.sadhana_ascending_arc,
+                                pluralStringResource(R.plurals.sequences_stage_count, stages.size, stages.size).uppercase(),
+                            ),
+                            trailing = stringResource(R.string.sadhana_tap_to_edit),
+                        )
+                    }
+
+                    // Stage Cards
+                    items(stages, key = { "${activeCard.id.value}-${selectedDepth.name}-${it.index}" }) { stage ->
+                        StageInstrumentCard(
+                            stage = stage,
+                            onClick = { onOpenSequence(activeCard.id) },
+                        )
+                    }
+
+                    // Acoustic & Pacer Tuning Card
+                    item(key = "acoustic_tuning") {
+                        AcousticAndPacerCard(
+                            card = activeCard,
+                            onToggleHarmonic = { onToggleHarmonicProgression(activeCard.id, it) },
+                            onToggleAutoCount = { onToggleAutoCountFromWave(activeCard.id, it) },
+                            onEditSequence = { onOpenSequence(activeCard.id) },
+                        )
+                    }
+
+                    // Footer links
+                    item(key = "sadhana_footer_links") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = { onOpenSequence(activeCard.id) },
+                                modifier = Modifier.zenMinTouchTarget(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.sadhana_edit_full),
+                                    style = ZenTheme.typographyTokens.labelMono,
+                                )
+                            }
+                            Text(
+                                text = "·",
+                                color = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                            TextButton(
+                                onClick = onOpenHistory,
+                                modifier = Modifier.zenMinTouchTarget(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.History,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.history_title),
+                                    style = ZenTheme.typographyTokens.labelMono,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -230,92 +483,182 @@ fun SequencesListScreen(
 }
 
 @Composable
-private fun SequenceCard(
-    card: SequenceCardUi,
-    onOpen: () -> Unit,
-    onStart: () -> Unit,
-    onChooseDepth: () -> Unit,
-    onDuplicate: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
+private fun CompactMatrixAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val displayName = card.name.ifBlank { stringResource(R.string.sequences_untitled) }
-    var menuOpen by remember { mutableStateOf(false) }
-    Card(
-        onClick = onOpen,
-        modifier = Modifier.fillMaxWidth().testTag("sequence_card_${card.id.value}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(34.dp),
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, ZenTheme.colors.cardBorder),
     ) {
-        Column(
-            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = label,
+                style = ZenTheme.typographyTokens.labelMono,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SequenceChip(
+    name: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Surface(
+        onClick = onClick,
+        modifier = modifier.zenMinTouchTarget(),
+        shape = shape,
+        color = if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+        border =
+        BorderStroke(
+            width = 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else ZenTheme.colors.cardBorder,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (selected) {
+                Box(
+                    modifier =
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
                 )
-                Box {
-                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.zenMinTouchTarget()) {
-                        Icon(
-                            Icons.Rounded.MoreVert,
-                            contentDescription = stringResource(R.string.cd_more_actions, displayName),
-                        )
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.sequences_duplicate)) },
-                            onClick = {
-                                menuOpen = false
-                                onDuplicate()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.sequences_rename)) },
-                            onClick = {
-                                menuOpen = false
-                                onRename()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.sequences_delete)) },
-                            onClick = {
-                                menuOpen = false
-                                onDelete()
-                            },
-                        )
-                    }
-                }
             }
             Text(
-                text =
-                stringResource(
-                    R.string.sequences_summary_line,
-                    card.summary.label(stringResource(R.string.sequences_open_suffix)),
-                    pluralStringResource(R.plurals.sequences_stage_count, card.summary.stageCount, card.summary.stageCount),
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = name,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Row(
-                modifier = Modifier.padding(end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                StageStrip(segments = card.segments, modifier = Modifier.weight(1f))
-                IconButton(
-                    onClick = onChooseDepth,
-                    modifier = Modifier.zenMinTouchTarget().testTag("sequence_depth_${card.id.value}"),
-                ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = stringResource(R.string.cd_choose_depth, displayName))
+        }
+    }
+}
+
+@Composable
+private fun DepthMultiplierCard(
+    card: SequenceCardUi,
+    selectedDepth: SadhanaDepth,
+    onSelectDepth: (SadhanaDepth) -> Unit,
+) {
+    val activePreview = card.depthPreviews.firstOrNull { it.depth == selectedDepth }
+    val openSuffix = stringResource(R.string.sequences_open_suffix)
+    val durationLabel = activePreview?.summary?.label(openSuffix) ?: card.summary.label(openSuffix)
+    val breaths = card.totalBreathsByDepth[selectedDepth] ?: 0
+    val scaleBadge =
+        when (selectedDepth) {
+            SadhanaDepth.SHORT -> stringResource(R.string.sadhana_scale_short_badge)
+            SadhanaDepth.DAILY -> stringResource(R.string.sadhana_scale_daily_badge)
+            SadhanaDepth.DEEP -> stringResource(R.string.sadhana_scale_deep_badge)
+        }
+
+    InstrumentCard(modifier = Modifier.testTag("sadhana_depth_card")) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.sadhana_depth_multiplier),
+                    style = ZenTheme.typographyTokens.labelStatus,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+                Text(
+                    text = stringResource(R.string.sadhana_transmission_scale),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            StatusBadge(
+                text = scaleBadge,
+                contentColor = MaterialTheme.colorScheme.primary,
+            )
+        }
+
+        SegmentedInstrumentBar(
+            options = SadhanaDepth.entries,
+            selected = selectedDepth,
+            onSelect = onSelectDepth,
+            label = { depth ->
+                when (depth) {
+                    SadhanaDepth.SHORT -> stringResource(R.string.depth_short)
+                    SadhanaDepth.DAILY -> stringResource(R.string.depth_daily)
+                    SadhanaDepth.DEEP -> stringResource(R.string.depth_deep)
                 }
-                FilledTonalButton(
-                    onClick = onStart,
-                    modifier = Modifier.zenMinTouchTarget().testTag("sequence_start_${card.id.value}"),
+            },
+            subtitle = { depth ->
+                when (depth) {
+                    SadhanaDepth.SHORT -> "0.65× · 12b+"
+                    SadhanaDepth.DAILY -> "1.0× · Core"
+                    SadhanaDepth.DEEP -> "1.5× · 2×b"
+                }
+            },
+            optionModifier = { Modifier.testTag("sadhana_depth_${it.name}") },
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.sadhana_estimated_label, durationLabel),
+                    style = ZenTheme.typographyTokens.labelMono,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            if (breaths > 0) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                    Text(stringResource(R.string.sequences_start), modifier = Modifier.padding(start = 6.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.Air,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.sadhana_breath_cadence, breaths),
+                        style = ZenTheme.typographyTokens.labelMono,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         }
@@ -323,10 +666,243 @@ private fun SequenceCard(
 }
 
 @Composable
-private fun EmptyState(modifier: Modifier = Modifier) {
+private fun StageInstrumentCard(
+    stage: StagePreviewUi,
+    onClick: () -> Unit,
+) {
+    val isOpen = stage.kind == StageKind.OPEN_HORIZON
+    val accent = if (isOpen) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+    val stageIcon =
+        when (stage.kind) {
+            StageKind.OPEN_HORIZON -> Icons.Rounded.AllInclusive
+            StageKind.COUNT -> if (stage.hasWave) Icons.Rounded.Waves else Icons.Rounded.NotificationsActive
+            StageKind.ROUNDS -> Icons.Rounded.Repeat
+            StageKind.TIMED -> if (stage.hasWave) Icons.Rounded.Waves else Icons.Rounded.Vibration
+        }
+
+    InstrumentCard(
+        onClick = onClick,
+        borderColor = if (isOpen) MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f) else ZenTheme.colors.cardBorder,
+        contentPadding = PaddingValues(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = String.format("%02d", stage.index + 1),
+                style = ZenTheme.typographyTokens.labelMono,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stage.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stage.detailLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            StatusBadge(
+                text = stage.frequencyBadge,
+                contentColor = accent,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            )
+            Icon(
+                imageVector = stageIcon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(18.dp).padding(top = 2.dp),
+            )
+        }
+
+        InstrumentProgressRail(
+            progress = stage.weightFraction,
+            color = accent,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stage.subNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stage.roleTag,
+                style = ZenTheme.typographyTokens.labelMono,
+                color = accent,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AcousticAndPacerCard(
+    card: SequenceCardUi,
+    onToggleHarmonic: (Boolean) -> Unit,
+    onToggleAutoCount: (Boolean) -> Unit,
+    onEditSequence: () -> Unit,
+) {
+    InstrumentCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = stringResource(R.string.sadhana_acoustic_tuning_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                text = stringResource(R.string.sadhana_cc0_harmonics),
+                style = ZenTheme.typographyTokens.labelMono,
+                color = MaterialTheme.colorScheme.outline,
+            )
+        }
+
+        TuningSwitchRow(
+            title = stringResource(R.string.sadhana_ladder_bowls_title),
+            subtitle = stringResource(R.string.sadhana_ladder_bowls_subtitle),
+            checked = card.harmonicProgression,
+            onCheckedChange = onToggleHarmonic,
+        )
+
+        if (card.hasAutoCountCapableStage) {
+            TuningSwitchRow(
+                title = stringResource(R.string.spec_wave_auto_count),
+                subtitle = stringResource(R.string.sadhana_wave_auto_count_short),
+                checked = card.autoCountFromWaveEnabled,
+                onCheckedChange = onToggleAutoCount,
+            )
+        }
+
+        card.waveSample?.let { wave ->
+            RecessedWell(contentPadding = PaddingValues(12.dp)) {
+                SectionEyebrow(
+                    label = stringResource(R.string.sadhana_pranic_wave_pacer),
+                    trailing = stringResource(R.string.sadhana_glide_spec),
+                    trailingColor = MaterialTheme.colorScheme.primary,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WaveMetricBox(
+                        label = stringResource(R.string.sadhana_inhale_crown),
+                        value = "${String.format("%02d", wave.inhaleMs / 1000)}s · ${String.format("%02d", wave.crownHoldMs / 1000)}s",
+                        modifier = Modifier.weight(1f),
+                    )
+                    WaveMetricBox(
+                        label = stringResource(R.string.sadhana_exhale_base),
+                        value = "${String.format("%02d", wave.exhaleMs / 1000)}s · ${String.format("%02d", wave.rootHoldMs / 1000)}s",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                InstrumentGhostButton(
+                    text = stringResource(R.string.sadhana_tune_wave_in_editor),
+                    icon = Icons.Rounded.Tune,
+                    onClick = onEditSequence,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TuningSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .zenMinTouchTarget()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun WaveMetricBox(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, ZenTheme.colors.cardBorder),
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = label,
+                style = ZenTheme.typographyTokens.labelStatus,
+                color = MaterialTheme.colorScheme.outline,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value,
+                style = ZenTheme.typographyTokens.timerCompact,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(
+    onNewSequence: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier.fillMaxSize().padding(ZenDimens.ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(stringResource(R.string.sequences_empty_title), style = MaterialTheme.typography.titleLarge)
@@ -334,6 +910,12 @@ private fun EmptyState(modifier: Modifier = Modifier) {
             stringResource(R.string.sequences_empty_body),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        InstrumentPrimaryButton(
+            text = stringResource(R.string.sequences_new),
+            icon = Icons.Rounded.Add,
+            onClick = onNewSequence,
+            modifier = Modifier.testTag("sequences_new_fab"),
         )
     }
 }
@@ -371,22 +953,27 @@ private fun RenameDialog(
 /** The sit started from here is still running: one tap goes back to it (a second sit would be refused). */
 @Composable
 private fun ReturnToSitBanner(onClick: () -> Unit) {
-    Card(
+    InstrumentCard(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("sequences_return_banner"),
-        colors =
-        CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ),
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.zenMinTouchTarget().testTag("sequences_return_banner"),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-            Text(stringResource(R.string.sequences_return_to_sit), style = MaterialTheme.typography.titleMedium)
+            Icon(
+                Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+                text = stringResource(R.string.sequences_return_to_sit),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
         }
     }
 }

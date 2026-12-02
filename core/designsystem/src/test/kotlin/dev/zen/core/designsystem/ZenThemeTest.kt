@@ -42,6 +42,14 @@ class ZenThemeTest {
                 NightAmberZenColors.stageCount,
                 NightAmberZenColors.stageOpenHorizon,
                 NightAmberZenColors.amberWarning,
+                NightAmberZenColors.cardBorder,
+                NightAmberZenColors.recessedWell,
+                NightAmberZenColors.amberAccent,
+                NightAmberZenColors.indigoAccent,
+                NightAmberZenColors.hypnoAwake,
+                NightAmberZenColors.hypnoRem,
+                NightAmberZenColors.hypnoLight,
+                NightAmberZenColors.hypnoDeep,
             )
 
         (schemeColors + zenColors).forEach { color ->

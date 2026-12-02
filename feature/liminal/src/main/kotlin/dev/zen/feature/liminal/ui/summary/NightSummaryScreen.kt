@@ -57,6 +57,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.DurationFormatter
 import dev.zen.core.designsystem.component.DeletedRecordSnackbar
+import dev.zen.core.designsystem.component.InstrumentCard
+import dev.zen.core.designsystem.component.InstrumentIconSquare
+import dev.zen.core.designsystem.component.InstrumentPrimaryButton
+import dev.zen.core.designsystem.component.RecessedWell
+import dev.zen.core.designsystem.component.TelemetryRow
+import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.data.HealthAccess
@@ -70,6 +76,7 @@ import dev.zen.feature.liminal.domain.SleepStage
 import dev.zen.feature.liminal.domain.SleepStageInterval
 import dev.zen.feature.liminal.domain.SweetSpot
 import dev.zen.feature.liminal.domain.SweetSpots
+import dev.zen.feature.liminal.ui.components.HypnogramChart
 import dev.zen.feature.liminal.ui.formatDb
 import dev.zen.feature.liminal.ui.formatPercent
 import dev.zen.feature.liminal.ui.insights.HealthDenied
@@ -169,7 +176,7 @@ fun NightSummaryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Stats(record, clock)
-                    TimelineStrip(record, state.sweetSpots, state.sleepStages.orEmpty())
+                    HypnogramChart(record, state.sweetSpots, state.sleepStages.orEmpty(), canvasTestTag = "summary_timeline")
                     WearableSection(state, onSyncWearable, onOpenHealthConnect)
                     SweetSpotSection(state, clock, onAdopt)
                     VoiceMemoSection(state, clock, onToggleMemo, onSeekMemo, onDeleteMemo)
@@ -182,9 +189,11 @@ fun NightSummaryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Button(onClick = onDone, modifier = Modifier.align(Alignment.CenterHorizontally).zenMinTouchTarget().testTag("summary_done")) {
-                    Text(stringResource(R.string.summary_done))
-                }
+                InstrumentPrimaryButton(
+                    text = stringResource(R.string.summary_done),
+                    onClick = onDone,
+                    modifier = Modifier.fillMaxWidth().testTag("summary_done"),
+                )
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).systemBarsPadding())
         }
@@ -193,82 +202,12 @@ fun NightSummaryScreen(
 
 @Composable
 private fun Stats(record: NightRecord, clock: (Long) -> String) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        StatRow(stringResource(R.string.summary_lights_out), clock(record.lightsOutWall))
-        StatRow(stringResource(R.string.summary_ended), clock(record.endedWall))
-        StatRow(stringResource(R.string.summary_chimes), record.cuesFired.toString())
-        if (record.cuesDeferred > 0) StatRow(stringResource(R.string.summary_deferred), record.cuesDeferred.toString())
-        StatRow(stringResource(R.string.summary_bookmarks), record.bookmarksCount.toString())
-    }
-}
-
-@Composable
-private fun StatRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-/** Lights-out → end, with cue ticks (taller = louder), sweet-spot cues and bookmarks highlighted. */
-@Composable
-private fun TimelineStrip(record: NightRecord, spots: List<SweetSpot>, stages: List<SleepStageInterval>) {
-    val stageColors = stageColors()
-    val track = MaterialTheme.colorScheme.outlineVariant
-    val cueColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val highlight = MaterialTheme.colorScheme.primary
-    val bookmarkColor = MaterialTheme.colorScheme.tertiary
-    val start = record.startedWall
-    val span = (record.endedWall - start).coerceAtLeast(1L)
-    val description =
-        stringResource(
-            R.string.summary_timeline_cd,
-            record.cuesFired,
-            record.bookmarksCount,
-            spots.size,
-        )
-    Canvas(
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .height(72.dp)
-            .testTag("summary_timeline")
-            .semantics { contentDescription = description },
-    ) {
-        fun x(wall: Long) = ((wall - start).toFloat() / span).coerceIn(0f, 1f) * size.width
-        val base = size.height * 0.8f
-        // Wearable sleep stages, behind the chimes and bookmarks.
-        stages.forEach { interval ->
-            val color = stageColors[interval.stage] ?: return@forEach
-            val left = x(interval.startWall)
-            val width = x(interval.endWall) - left
-            if (width > 0f) drawRect(color, Offset(left, 0f), Size(width, base))
-        }
-        drawLine(track, Offset(0f, base), Offset(size.width, base), strokeWidth = 2.dp.toPx())
-        val lightsOut = x(record.lightsOutWall)
-        drawLine(track, Offset(lightsOut, base - 10.dp.toPx()), Offset(lightsOut, base), strokeWidth = 2.dp.toPx())
-        val highlighted = spots.map { it.cue }.toSet()
-        record.events.forEach { event ->
-            val px = x(event.atWall)
-            when (event.kind) {
-                NightEventKind.CONDITIONING_PULSE -> drawCircle(track, 2.dp.toPx(), Offset(px, base))
-
-                NightEventKind.GHOST_CUE_FIRED, NightEventKind.WBTB_WAKE -> {
-                    val loud = ((event.levelDb ?: -54f) + 54f) / 54f
-                    val h = (12.dp.toPx() + loud * 30.dp.toPx()).coerceAtMost(base)
-                    val color = if (event in highlighted) highlight else cueColor
-                    drawLine(color, Offset(px, base), Offset(px, base - h), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-                }
-
-                NightEventKind.GHOST_CUE_DEFERRED -> drawCircle(cueColor, 3.dp.toPx(), Offset(px, base - 6.dp.toPx()))
-
-                NightEventKind.USER_BOOKMARK -> {
-                    drawLine(bookmarkColor, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-                    // A voice memo: a dot on top of its bookmark.
-                    if (event.audioMemo != null) drawCircle(bookmarkColor, 4.dp.toPx(), Offset(px, 4.dp.toPx()))
-                }
-            }
-        }
+    InstrumentCard {
+        TelemetryRow(stringResource(R.string.summary_lights_out), clock(record.lightsOutWall))
+        TelemetryRow(stringResource(R.string.summary_ended), clock(record.endedWall))
+        TelemetryRow(stringResource(R.string.summary_chimes), record.cuesFired.toString())
+        if (record.cuesDeferred > 0) TelemetryRow(stringResource(R.string.summary_deferred), record.cuesDeferred.toString())
+        TelemetryRow(stringResource(R.string.summary_bookmarks), record.bookmarksCount.toString(), valueColor = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -436,21 +375,25 @@ private fun VoiceMemoRow(
     val time = clock(memo.atWall)
     val deleteLabel = stringResource(R.string.summary_memo_delete, time)
     // No swipe-to-delete: it would take over the scrubber's horizontal drag.
-    Card(
-        modifier = Modifier.fillMaxWidth().testTag("summary_memo_${memo.atWall}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    InstrumentCard(
+        modifier = Modifier.testTag("summary_memo_${memo.atWall}"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val playing = playback?.playing == true
-            IconButton(onClick = { onToggle(memo.name) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_memo_play_${memo.atWall}")) {
-                Icon(
-                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(if (playing) R.string.summary_memo_pause else R.string.summary_memo_play, time),
-                )
-            }
+            InstrumentIconSquare(
+                icon = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(if (playing) R.string.summary_memo_pause else R.string.summary_memo_play, time),
+                onClick = { onToggle(memo.name) },
+                size = 48.dp,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                borderColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("summary_memo_play_${memo.atWall}"),
+            )
             Column(Modifier.weight(1f)) {
                 val length = memo.durationMs
                 val position = playback?.positionMs ?: 0L
@@ -461,7 +404,8 @@ private fun VoiceMemoRow(
                     } else {
                         stringResource(R.string.summary_memo_title_plain, time)
                     },
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = ZenTheme.typographyTokens.labelMono,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (length != null && length > 0L) {
                     Slider(
@@ -473,7 +417,7 @@ private fun VoiceMemoRow(
                 }
             }
             IconButton(onClick = { onDelete(memo.name) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_memo_delete_${memo.atWall}")) {
-                Icon(Icons.Rounded.Delete, contentDescription = deleteLabel)
+                Icon(Icons.Rounded.Delete, contentDescription = deleteLabel, tint = MaterialTheme.colorScheme.outline)
             }
         }
     }
