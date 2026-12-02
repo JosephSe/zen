@@ -27,6 +27,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.DurationFormatter
+import dev.zen.core.designsystem.component.InstrumentCard
+import dev.zen.core.designsystem.component.InstrumentGhostButton
+import dev.zen.core.designsystem.component.InstrumentPrimaryButton
+import dev.zen.core.designsystem.component.TelemetryRow
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
@@ -120,15 +124,17 @@ fun SessionSummaryScreen(
             ) {
                 val repeatId = record?.sequenceId
                 if (repeatId != null) {
-                    OutlinedButton(
+                    InstrumentGhostButton(
+                        text = stringResource(R.string.summary_repeat),
                         onClick = { onRepeat(repeatId, state.depth) },
-                        modifier = Modifier.zenMinTouchTarget().testTag("summary_repeat"),
-                    ) { Text(stringResource(R.string.summary_repeat)) }
+                        modifier = Modifier.weight(1f).testTag("summary_repeat"),
+                    )
                 }
-                Button(
+                InstrumentPrimaryButton(
+                    text = stringResource(R.string.summary_done),
                     onClick = onDone,
-                    modifier = Modifier.zenMinTouchTarget().testTag("summary_done"),
-                ) { Text(stringResource(R.string.summary_done)) }
+                    modifier = Modifier.weight(1f).testTag("summary_done"),
+                )
             }
         }
     }
@@ -136,31 +142,17 @@ fun SessionSummaryScreen(
 
 @Composable
 private fun SummaryStats(record: SessionRecord) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    InstrumentCard {
         if (record.totalBreathsCounted > 0) {
-            StatRow(stringResource(R.string.summary_breaths), record.totalBreathsCounted.toString())
+            TelemetryRow(stringResource(R.string.summary_breaths), record.totalBreathsCounted.toString())
         }
-        StatRow(
+        TelemetryRow(
             stringResource(R.string.summary_stages),
             stringResource(R.string.summary_stages_value, record.stagesCompleted, record.stagesPlanned),
         )
         if (record.stagesSkipped > 0) {
-            StatRow(stringResource(R.string.summary_skipped), record.stagesSkipped.toString())
+            TelemetryRow(stringResource(R.string.summary_skipped), record.stagesSkipped.toString())
         }
-    }
-}
-
-@Composable
-private fun StatRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onBackground)
     }
 }
 

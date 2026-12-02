@@ -2,6 +2,7 @@ package dev.zen.feature.sequences.ui.start
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,8 +33,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.zen.core.common.AudioOutput
-import dev.zen.core.designsystem.component.SingleChoiceRow
+import dev.zen.core.designsystem.component.InstrumentPrimaryButton
+import dev.zen.core.designsystem.component.RecessedWell
+import dev.zen.core.designsystem.component.SegmentedInstrumentBar
 import dev.zen.core.designsystem.component.ZenModalBottomSheet
+import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
 import dev.zen.feature.sequences.domain.DepthChange
@@ -91,20 +95,19 @@ fun StartDepthContent(
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
-                .padding(top = 8.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(top = 4.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             DepthBody(sequenceName = sequenceName, selected = selected, onSelect = { selected = it }, preview = preview)
         }
         // Next to Start, so it is seen just before a silent sit would begin.
-        if (mutedOutput != null) MutedOutputWarning(mutedOutput, Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp))
-        Button(
+        if (mutedOutput != null) MutedOutputWarning(mutedOutput, Modifier.padding(horizontal = 24.dp).padding(bottom = 10.dp))
+        InstrumentPrimaryButton(
+            text = stringResource(R.string.sequences_start),
+            icon = Icons.Rounded.PlayArrow,
             onClick = { onStart(selected) },
-            modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp).fillMaxWidth().zenMinTouchTarget().testTag("start_sheet_start"),
-        ) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-            Text(stringResource(R.string.sequences_start), modifier = Modifier.padding(start = 6.dp))
-        }
+            modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp).fillMaxWidth().testTag("start_sheet_start"),
+        )
     }
 }
 
@@ -123,7 +126,7 @@ private fun DepthBody(
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
-    SingleChoiceRow(
+    SegmentedInstrumentBar(
         options = SadhanaDepth.entries,
         selected = selected,
         onSelect = onSelect,
@@ -131,13 +134,14 @@ private fun DepthBody(
         optionModifier = { Modifier.testTag("depth_${it.name}") },
     )
     if (preview != null) {
-        Column(
+        RecessedWell(
+            contentPadding = PaddingValues(10.dp),
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 preview.summary.label(stringResource(R.string.sequences_open_suffix)),
-                style = MaterialTheme.typography.headlineSmall,
+                style = ZenTheme.typographyTokens.cadenceMetric,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.testTag("depth_total"),
             )
             Text(
@@ -167,7 +171,7 @@ private fun ChangeRow(change: DepthChange) {
         }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = ZenTheme.typographyTokens.labelMono, color = MaterialTheme.colorScheme.primary)
     }
 }
 

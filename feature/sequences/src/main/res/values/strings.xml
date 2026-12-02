@@ -27,6 +27,31 @@
     </plurals>
     <string name="cd_more_actions">More actions for %1$s</string>
     <string name="cd_back">Back</string>
+    <string name="sadhana_protocol_engine">KRIYA PROTOCOL ENGINE</string>
+    <string name="sadhana_resonance_590nm">RESONANCE: 590NM</string>
+    <string name="sadhana_sequence_matrix">SEQUENCE MATRIX</string>
+    <string name="sadhana_new_short">NEW</string>
+    <string name="sadhana_depth_multiplier">DEPTH MULTIPLIER</string>
+    <string name="sadhana_transmission_scale">Transmission Scale</string>
+    <string name="sadhana_scale_short_badge">0.65× · COMPACT</string>
+    <string name="sadhana_scale_daily_badge">1.0× · BALANCED</string>
+    <string name="sadhana_scale_deep_badge">1.5× · EXTENDED</string>
+    <string name="sadhana_estimated_label">ESTIMATED: %1$s</string>
+    <string name="sadhana_breath_cadence">BREATHS: %1$d CYCLES</string>
+    <string name="sadhana_ascending_arc">ASCENDING ARC · %1$s</string>
+    <string name="sadhana_tap_to_edit">TAP STAGE TO EDIT</string>
+    <string name="sadhana_acoustic_tuning_title">Acoustic &amp; Pacer Tuning</string>
+    <string name="sadhana_cc0_harmonics">CC0 HARMONICS</string>
+    <string name="sadhana_ladder_bowls_title">Ascending Ladder Bowls</string>
+    <string name="sadhana_ladder_bowls_subtitle">Harmonic acoustic markers: C3 → E♭3 → G3 → B♭3</string>
+    <string name="sadhana_wave_auto_count_short">Hands-free bead increments triggered by breath apex</string>
+    <string name="sadhana_pranic_wave_pacer">PRANIC WAVE PACER</string>
+    <string name="sadhana_glide_spec">GLIDE: 144Hz → 216Hz</string>
+    <string name="sadhana_inhale_crown">INHALE · CROWN HOLD</string>
+    <string name="sadhana_exhale_base">EXHALE · BASE HOLD</string>
+    <string name="sadhana_tune_wave_in_editor">TUNE WAVE &amp; STAGES IN EDITOR</string>
+    <string name="sadhana_begin_cta">Begin Sadhana</string>
+    <string name="sadhana_edit_full">Edit sequence</string>
 
     <!-- Editor -->
     <string name="editor_title_new">New sequence</string>
