@@ -614,7 +614,7 @@ Found while fixing Batches 1–3 and set aside as minor. Ordered by impact.
 
 ### 67. Redundant `@param:` target warning in `StreamVolumes.kt`
 - **Impact / Area:** Low — Build Hygiene (`:core:audio`)
-- **Status:** Open
+- **Status:** ✅ Done in `d9d7665`
 - **Files:**
   - `core/audio/src/main/kotlin/dev/zen/core/audio/StreamVolumes.kt`
 - **Problem:** The compiler warns that a `@param:` use-site target is redundant.
