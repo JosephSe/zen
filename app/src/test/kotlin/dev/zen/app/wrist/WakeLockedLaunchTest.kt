@@ -16,6 +16,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowPowerManager
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -38,6 +40,24 @@ class WakeLockedLaunchTest {
         dispatcher.scheduler.runCurrent()
 
         assertThat(held()).isFalse()
+    }
+
+    // #65: a wrist message whose handling hangs never keeps the phone awake past the ceiling.
+    @Test
+    fun aHungJob_holdsTheLockNoLongerThanTheCeiling() {
+        val job = scope.launchHoldingWakeLock(power, "zen:test", timeoutMs = 15_000L) { CompletableDeferred<Unit>().await() }
+        dispatcher.scheduler.runCurrent()
+        assertThat(held()).isTrue()
+
+        ShadowSystemClock.advanceBy(Duration.ofMillis(14_999L))
+        assertThat(held()).isTrue()
+        // Robolectric lets a timed lock go once its deadline has passed.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(2L))
+
+        assertThat(held()).isFalse()
+        assertThat(job.isActive).isTrue()
+        job.cancel()
+        dispatcher.scheduler.runCurrent()
     }
 
     @Test
