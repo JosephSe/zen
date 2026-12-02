@@ -83,6 +83,9 @@ constructor(
     private var micOpen = false
 
     override suspend fun start(config: LiminalConfig): NightStartResult {
+        // A Start can beat the restore initializer in a fresh process: restore first, so a saved
+        // night is resumed (or logged as interrupted) rather than overwritten, and its memos are not swept.
+        if (_night.value == null) restoreIfNeeded()
         if (_night.value?.runtime?.isFinished != false) sweepOrphanMemos()
         val started =
             mutex.withLock {

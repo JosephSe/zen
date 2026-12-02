@@ -75,6 +75,9 @@ constructor(
 
     override suspend fun start(sequenceId: SequenceId, depth: SadhanaDepth): StartResult {
         val sequence = repository.getSequence(sequenceId) ?: return StartResult.NOT_FOUND
+        // A Start can beat the restore initializer in a fresh process: restore first, so a saved
+        // sit is resumed (or logged as interrupted) rather than overwritten.
+        if (_session.value == null) restoreIfNeeded()
         var bell: Bell? = null
         val started =
             mutex.withLock {

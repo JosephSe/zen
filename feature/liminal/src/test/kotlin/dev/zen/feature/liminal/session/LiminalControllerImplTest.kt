@@ -360,6 +360,49 @@ class LiminalControllerImplTest {
         assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.SEQUENCE)
     }
 
+    // Batch 4: a night started in a fresh process before the restore initializer ran overwrote the saved night unlogged.
+    @Test
+    fun startInAFreshProcess_beforeRestore_resumesTheSavedNightInsteadOfOverwritingIt() = runTest {
+        controller().start(config())
+        val saved = snapshots.state.value
+
+        val revived = controller()
+        val result = revived.start(config())
+
+        assertThat(result).isEqualTo(NightStartResult.BUSY)
+        assertThat(revived.night.value?.token).isEqualTo(saved?.token)
+        assertThat(snapshots.state.value?.token).isEqualTo(saved?.token)
+        assertThat(db.liminalDao().observeSessions().first()).isEmpty()
+    }
+
+    @Test
+    fun startInAFreshProcess_beforeRestore_keepsTheSavedNightsMemos() = runTest {
+        val first = controller()
+        first.start(voiceConfig())
+        first.startVoiceMemo()
+        first.stopVoiceMemo()
+        val recorded = memoDir.list()?.toList().orEmpty()
+        assertThat(recorded).isNotEmpty()
+
+        controller().start(voiceConfig())
+
+        assertThat(memoDir.list()?.toList()).containsExactlyElementsIn(recorded)
+    }
+
+    @Test
+    fun startInAFreshProcess_afterAReboot_logsTheSavedNightThenStarts() = runTest {
+        controller().start(config())
+        val saved = snapshots.state.value
+        bootCount = 8
+
+        val revived = controller()
+        val result = revived.start(config())
+
+        assertThat(result).isEqualTo(NightStartResult.STARTED)
+        assertThat(db.liminalDao().observeSessions().first().map { it.outcome }).contains("INTERRUPTED")
+        assertThat(snapshots.state.value?.token).isNotEqualTo(saved?.token)
+    }
+
     @Test
     fun restoreAfterReboot_logsTheNightAsInterruptedAndReleases() = runTest {
         controller().start(config())

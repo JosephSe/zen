@@ -400,6 +400,37 @@ class SessionControllerImplTest {
         assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.LIMINAL)
     }
 
+    // Batch 4: a Start tapped in a fresh process before the restore initializer ran overwrote the saved sit unlogged.
+    @Test
+    fun startInAFreshProcess_beforeRestore_resumesTheSavedSitInsteadOfOverwritingIt() = runTest {
+        controller(sequence(StageSpec.Timed(1.minutes))).start(SequenceId(1L))
+        runCurrent()
+        val saved = snapshots.state.value
+
+        val fresh = controller(sequence(StageSpec.Timed(1.minutes)))
+        val result = fresh.start(SequenceId(1L))
+
+        assertThat(result).isEqualTo(StartResult.BUSY)
+        assertThat(fresh.session.value?.token).isEqualTo(saved?.token)
+        assertThat(snapshots.state.value?.token).isEqualTo(saved?.token)
+        assertThat(logDao.logs).isEmpty()
+    }
+
+    @Test
+    fun startInAFreshProcess_afterAReboot_logsTheSavedSitThenStarts() = runTest {
+        controller(sequence(StageSpec.Timed(1.minutes))).start(SequenceId(1L))
+        runCurrent()
+        val saved = snapshots.state.value
+        bootCount = 43
+
+        val fresh = controller(sequence(StageSpec.Timed(1.minutes)))
+        val result = fresh.start(SequenceId(1L))
+
+        assertThat(result).isEqualTo(StartResult.STARTED)
+        assertThat(logDao.logs.single().outcome).isEqualTo("INTERRUPTED")
+        assertThat(snapshots.state.value?.token).isNotEqualTo(saved?.token)
+    }
+
     @Test
     fun restore_afterReboot_logsInterruptedAndClears() = runTest {
         controller(sequence(StageSpec.Timed(1.minutes))).start(SequenceId(1L))

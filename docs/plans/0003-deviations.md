@@ -524,3 +524,7 @@ The editor's bell sheet is opened from a plain `remember` (it is not restored af
 ## Fix — The Repeat Editor's Lengths and Step Bell
 
 The Repeat sheet stepped every step and break length by 5 s on a 5 s grid, so a 2–4 s step could not be set and a long one took many taps, and `RoundsRules.STEP_PRESETS` and `REST_PRESETS` were never shown. The steppers now move by 1 s under 10 s (5 s for breaks), 5 s under a minute, 30 s under ten minutes and a minute beyond, snapping to the grid of the range they land in. Each step and the break have their preset chips, and the step bell has the same *Preview* button as the other bells, stopped when the stage sheet closes.
+
+## Fix — A Start Before the Restore Overwrote the Saved Practice (#61)
+
+The coordinator takes its claim from the saved snapshot as soon as the process starts, but the controllers only learn of the saved sit or night when the restore initializer runs. A Start tapped in between (same practice type) passed the claim, found nothing in memory and committed a new practice over the snapshot: the saved one was never logged, and for a night the orphan-memo sweep deleted its voice memos. `SessionControllerImpl.start` and `LiminalControllerImpl.start` now restore first, as `onAlarm` does, so a live saved practice is resumed and the Start answers *busy*, and a stale one is logged as interrupted before the new one begins.
