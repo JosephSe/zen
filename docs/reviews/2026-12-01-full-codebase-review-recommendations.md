@@ -582,7 +582,7 @@ Found while fixing Batches 1–3 and set aside as minor. Ordered by impact.
 
 ### 63. A sequence saved over the 1,000-stage cap still plays in full
 - **Impact / Area:** Low — Input Bounds / Performance (`:feature:sequences`)
-- **Status:** Open
+- **Status:** ✅ Done in `4b09867`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/session/SessionControllerImpl.kt`
 - **Problem:** `#53` stops the editor from growing a sit past `SequenceRules.PLAYED_STAGES_MAX`, but a sequence saved before then is unrolled in full at Start and its whole plan is re-encoded into the snapshot on every commit.
