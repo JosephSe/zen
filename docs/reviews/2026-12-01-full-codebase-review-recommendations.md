@@ -565,7 +565,7 @@ Found while fixing Batches 1–3 and set aside as minor. Ordered by impact.
 
 ### 61. A Start in a fresh process, before the restore initializer runs, overwrites the saved practice
 - **Impact / Area:** Medium — Data Loss (`:feature:sequences`, `:feature:liminal`)
-- **Status:** Open
+- **Status:** ✅ Done in `93065bd`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/session/SessionControllerImpl.kt`
   - `feature/liminal/src/main/kotlin/dev/zen/feature/liminal/session/LiminalControllerImpl.kt`
