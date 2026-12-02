@@ -18,14 +18,19 @@ class FakePranicWavePlayer : PranicWavePlayer {
     var lastSettings: BellPlaybackSettings? = null
         private set
 
+    /** The haptic hold the latest [start] asked for. */
+    var lastHapticsAfterMs: Long = 0L
+        private set
+
     private val _isPlaying = MutableStateFlow(false)
     override val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
-    override fun start(cue: PranicWaveCue, settings: BellPlaybackSettings, offsetMs: Long) {
+    override fun start(cue: PranicWaveCue, settings: BellPlaybackSettings, offsetMs: Long, hapticsAfterMs: Long) {
         calls += "start@$offsetMs"
         onCall?.invoke("start@$offsetMs")
         lastCue = cue
         lastSettings = settings
+        lastHapticsAfterMs = hapticsAfterMs
         _isPlaying.value = true
     }
 

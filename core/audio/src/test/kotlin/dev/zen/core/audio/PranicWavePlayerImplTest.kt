@@ -255,6 +255,40 @@ class PranicWavePlayerImplTest {
         assertThat(backend.focusRequests).isEqualTo(0)
     }
 
+    // #62: started with a bell, the wave keeps off the vibrator until the bell's haptics have played.
+    @Test
+    fun hapticsHeldForABell_startOnlyAfterTheHold_withWhatIsLeftOfTheGlide() = runTest {
+        val player = player(this)
+        player.start(PranicWaveCue(timing, tone = false, haptics = true), settings, hapticsAfterMs = 2_000L)
+        runCurrent()
+        assertThat(haptics.calls).isEmpty()
+
+        passTime(1_999L)
+        assertThat(haptics.calls).isEmpty()
+        passTime(1L)
+        assertThat(haptics.calls).containsExactly("up:8000")
+
+        passTime(8_000L + 2_000L)
+        assertThat(haptics.calls).containsExactly("up:8000", "down:10000").inOrder()
+        player.stop()
+    }
+
+    @Test
+    fun aHapticHold_survivesAPauseInsideIt() = runTest {
+        val player = player(this)
+        player.start(PranicWaveCue(timing, tone = false, haptics = true), settings, hapticsAfterMs = 2_000L)
+        runCurrent()
+        passTime(500L)
+        player.pause()
+        player.resume()
+        runCurrent()
+        assertThat(haptics.calls).containsExactly("cancel")
+
+        passTime(1_500L)
+        assertThat(haptics.calls).containsExactly("cancel", "up:8000").inOrder()
+        player.stop()
+    }
+
     @Test
     fun hapticsResumedMidGlide_swellOnlyForWhatIsLeft() = runTest {
         val player = player(this)

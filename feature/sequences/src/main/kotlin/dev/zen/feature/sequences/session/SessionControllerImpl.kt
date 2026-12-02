@@ -4,6 +4,7 @@ import android.util.Log
 import dev.zen.core.audio.BellPlayer
 import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.audio.PranicWavePlayer
+import dev.zen.core.audio.hapticSpanMs
 import dev.zen.core.common.ActivePracticeCoordinator
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.ApplicationScope
@@ -91,7 +92,7 @@ constructor(
         if (!started) return StartResult.BUSY
         startService()
         ring(bell)
-        syncWave()
+        syncWave(beside = bell)
         return StartResult.STARTED
     }
 
@@ -117,7 +118,7 @@ constructor(
             SessionTimeline.skip(active.runtime, clock.elapsedRealtime()).also { bell = it.bell }.runtime
         }
         ring(bell)
-        syncWave()
+        syncWave(beside = bell)
     }
 
     override suspend fun end() {
@@ -148,7 +149,7 @@ constructor(
 
             TapFeedback.StageComplete -> {
                 // The outgoing wave is stopped first: stopping it cancels the vibrator the bell's swell is on.
-                syncWave()
+                syncWave(beside = bell)
                 ring(bell)
             }
 
@@ -180,7 +181,7 @@ constructor(
         if (!handled) return
         startService()
         // The outgoing wave is stopped first: stopping it cancels the vibrator the bell's swell is on.
-        syncWave()
+        syncWave(beside = bell)
         ring(bell)
         // A wave-counted bead is felt as a tick, unless the wave's own swell is on the actuator.
         if (!waveHaptics) {
@@ -338,9 +339,10 @@ constructor(
     /**
      * Makes the Pranic Wave match the committed session: playing the current stage's wave from its
      * active stage time, halted while paused, silent elsewhere. Runs after every transition,
-     * outside [mutex]; player calls only signal its own thread.
+     * outside [mutex]; player calls only signal its own thread. A wave starting [beside] a bell keeps
+     * its haptics off the vibrator until the bell's have played.
      */
-    private suspend fun syncWave() {
+    private suspend fun syncWave(beside: Bell? = null) {
         waveMutex.withLock {
             val active = _session.value
             val runtime = active?.runtime
@@ -364,8 +366,10 @@ constructor(
             }
             if (waveState?.running == true) return@withLock
             val playback = settingsRepository.settings.first().toBellPlayback()
+            val cue = wave.toCue()
+            val hapticsAfterMs = if (cue.haptics) beside?.toCue()?.hapticSpanMs(playback) ?: 0L else 0L
             // Restart at the exact active stage time so the tone and autoCountFromWave never drift apart.
-            wavePlayer.start(wave.toCue(), playback, SessionTimeline.activeElapsedInCursor(runtime, clock.elapsedRealtime()))
+            wavePlayer.start(cue, playback, SessionTimeline.activeElapsedInCursor(runtime, clock.elapsedRealtime()), hapticsAfterMs)
             waveState = WaveState(key, running = true)
         }
     }

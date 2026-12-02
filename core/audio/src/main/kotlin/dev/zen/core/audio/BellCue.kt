@@ -24,3 +24,21 @@ data class BellPlaybackSettings(
     /** Software raised-cosine fade-in per strike; `0` keeps the synthesized attack. */
     val fadeInMs: Long = 0L,
 )
+
+/**
+ * How long ringing this cue keeps the shared vibrator busy under [settings]: the Jyoti-safe swell,
+ * the pulse with each strike, or, for a cue without a swell, the pulse that stands in for the bell
+ * during a call. Other haptics wait this long so they never replace the bell's.
+ */
+fun BellCue.hapticSpanMs(settings: BellPlaybackSettings): Long {
+    val strikes = strikes.coerceIn(1, BellPlayerImpl.MAX_STRIKES)
+    val swell = if (earsSealed) HapticPatterns.JYOTI_SWELL_MS else 0L
+    // The first strike's pulse gives way to the swell; the in-call stand-in pulse never plays with one.
+    val lastPulse =
+        when {
+            vibrate || settings.vibrateWithBell -> if (earsSealed && strikes == 1) 0L else (strikes - 1) * BellPlayerImpl.STRIKE_SPACING_MS + HapticPatterns.BELL_PULSE_MS
+            earsSealed -> 0L
+            else -> HapticPatterns.BELL_PULSE_MS
+        }
+    return maxOf(swell, lastPulse)
+}

@@ -30,8 +30,12 @@ data class PranicWaveCue(
 interface PranicWavePlayer {
     val isPlaying: StateFlow<Boolean>
 
-    /** Plays [cue] from [offsetMs] into its wave timeline, replacing any running or paused wave. */
-    fun start(cue: PranicWaveCue, settings: BellPlaybackSettings, offsetMs: Long = 0L)
+    /**
+     * Plays [cue] from [offsetMs] into its wave timeline, replacing any running or paused wave. Its
+     * haptics keep off the vibrator for the first [hapticsAfterMs] of wave time (a bell's swell is
+     * playing there), then join the glide already under way.
+     */
+    fun start(cue: PranicWaveCue, settings: BellPlaybackSettings, offsetMs: Long = 0L, hapticsAfterMs: Long = 0L)
 
     /** Halts now and remembers the position for [resume]. */
     fun pause()
@@ -60,11 +64,12 @@ constructor(
     private val _isPlaying = MutableStateFlow(false)
     override val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
-    override fun start(cue: PranicWaveCue, settings: BellPlaybackSettings, offsetMs: Long) {
+    override fun start(cue: PranicWaveCue, settings: BellPlaybackSettings, offsetMs: Long, hapticsAfterMs: Long) {
         synchronized(lock) {
             current?.halt()
             paused = null
-            begin(Playback(cue, settings, offsetMs.coerceAtLeast(0L)))
+            val from = offsetMs.coerceAtLeast(0L)
+            begin(Playback(cue, settings, from, hapticsFromMs = from + hapticsAfterMs.coerceAtLeast(0L)))
         }
     }
 
@@ -72,7 +77,7 @@ constructor(
         synchronized(lock) {
             val playing = current ?: return
             playing.halt()
-            paused = Playback(playing.cue, playing.settings, playing.positionMs())
+            paused = Playback(playing.cue, playing.settings, playing.positionMs(), playing.hapticsFromMs)
             current = null
             _isPlaying.value = false
         }
@@ -120,6 +125,8 @@ constructor(
         val cue: PranicWaveCue,
         val settings: BellPlaybackSettings,
         private val offsetMs: Long,
+        /** Wave time before which the haptics stay off the vibrator. */
+        val hapticsFromMs: Long = offsetMs,
     ) {
         private var anchorElapsed = 0L
 
@@ -206,7 +213,9 @@ constructor(
          * measured from [positionMs], so a late timer shortens the next swell instead of adding up.
          */
         private suspend fun pulseHaptics() {
-            var boundaryMs = offsetMs
+            val held = hapticsFromMs - positionMs()
+            if (held > 0L) delay(held)
+            var boundaryMs = maxOf(offsetMs, hapticsFromMs)
             while (true) {
                 // A timer that fires a moment early still belongs to the phase it was waiting for.
                 val waveMs = maxOf(positionMs(), boundaryMs)

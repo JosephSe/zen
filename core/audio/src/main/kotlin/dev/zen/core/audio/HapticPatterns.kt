@@ -47,8 +47,13 @@ object HapticPatterns {
             },
         )
 
+    /** How long [jyotiSwell] plays. */
+    const val JYOTI_SWELL_MS = SWELL_STEPS * SWELL_STEP_MS
+
+    const val BELL_PULSE_MS = 250L
+
     /** Gentle 250 ms bell pulse. */
-    val bellPulse: Waveform = Waveform(longArrayOf(250L), intArrayOf(110))
+    val bellPulse: Waveform = Waveform(longArrayOf(BELL_PULSE_MS), intArrayOf(110))
 
     /** Fallback for `PRIMITIVE_LOW_TICK` bead clicks: a 6 ms tap. */
     val beadTickFallback: Waveform = Waveform(longArrayOf(6L), intArrayOf(140))

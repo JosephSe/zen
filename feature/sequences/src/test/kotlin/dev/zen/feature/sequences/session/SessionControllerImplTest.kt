@@ -544,6 +544,48 @@ class SessionControllerImplTest {
         assertThat(bellPlayer.played.size).isEqualTo(bellsBefore + 1)
     }
 
+    // #62: the incoming wave's first swell would replace the transition bell's on the shared vibrator.
+    @Test
+    fun aStageChangeIntoAVibratingWave_holdsTheWavesHapticsForTheBellsSwell() = runTest {
+        val plan = sequence(StageSpec.Timed(1.minutes), StageSpec.Timed(1.minutes, wave = pacer.copy(modality = WaveModality.HAPTIC)))
+        val sealed = plan.copy(stages = plan.stages.mapIndexed { i, stage -> if (i == 0) stage.copy(endBell = chime.copy(earsSealed = true)) else stage })
+        val controller = controller(sealed)
+        controller.start(SequenceId(1L))
+
+        clock.advanceByMillis(60_000L)
+        controller.onAlarm(token, 0)
+
+        assertThat(wave.calls).containsExactly("start@0")
+        assertThat(wave.lastHapticsAfterMs).isEqualTo(2_000L)
+    }
+
+    @Test
+    fun aStartIntoAVibratingWave_holdsTheWavesHapticsForTheStartBell() = runTest {
+        val plan = sequence(StageSpec.Timed(1.minutes, wave = pacer.copy(modality = WaveModality.BOTH)))
+        val controller = controller(plan.copy(startBell = startBell.copy(strikes = 2, vibrate = true)))
+
+        controller.start(SequenceId(1L))
+
+        assertThat(wave.calls).containsExactly("start@0")
+        assertThat(wave.lastHapticsAfterMs).isEqualTo(2_750L)
+    }
+
+    @Test
+    fun aToneOnlyWave_isNotHeld() = runTest {
+        controller(sequence(StageSpec.Timed(1.minutes, wave = pacer)).copy(startBell = startBell.copy(earsSealed = true))).start(SequenceId(1L))
+
+        assertThat(wave.calls).containsExactly("start@0")
+        assertThat(wave.lastHapticsAfterMs).isEqualTo(0L)
+    }
+
+    @Test
+    fun aVibratingWaveWithNoBellBesideIt_isNotHeld() = runTest {
+        controller(sequence(StageSpec.Timed(1.minutes, wave = pacer.copy(modality = WaveModality.HAPTIC))).copy(startBell = null)).start(SequenceId(1L))
+
+        assertThat(wave.calls).containsExactly("start@0")
+        assertThat(wave.lastHapticsAfterMs).isEqualTo(0L)
+    }
+
     // After Doze the alarm crossed into a vibrating wave stage: its first bead must not tick over the swell.
     @Test
     fun anOverdueAlarmIntoAHapticWaveStage_judgesTheBeadTickByTheNewStage() = runTest {
