@@ -82,6 +82,10 @@ fun ZenTheme(
                     stageTimed = targetColorScheme.primary,
                     stageCount = targetColorScheme.secondary,
                     stageOpenHorizon = targetColorScheme.tertiary,
+                    cardBorder = targetColorScheme.outlineVariant,
+                    recessedWell = targetColorScheme.surfaceContainerLowest,
+                    amberAccent = targetColorScheme.primary,
+                    indigoAccent = targetColorScheme.secondary,
                 )
 
             EffectiveTheme.DYNAMIC_LIGHT ->
@@ -92,6 +96,10 @@ fun ZenTheme(
                     stageTimed = targetColorScheme.primary,
                     stageCount = targetColorScheme.secondary,
                     stageOpenHorizon = targetColorScheme.tertiary,
+                    cardBorder = targetColorScheme.outlineVariant,
+                    recessedWell = targetColorScheme.surfaceContainerLowest,
+                    amberAccent = targetColorScheme.primary,
+                    indigoAccent = targetColorScheme.secondary,
                 )
         }
 
@@ -105,6 +113,7 @@ fun ZenTheme(
         MaterialTheme(
             colorScheme = animatedColorScheme,
             typography = ZenTypography,
+            shapes = ZenShapes,
             content = content,
         )
     }
@@ -215,4 +224,12 @@ private fun animateZenColors(target: ZenColors): ZenColors = target.copy(
     stageCount = animateThemeColor(target.stageCount),
     stageOpenHorizon = animateThemeColor(target.stageOpenHorizon),
     amberWarning = animateThemeColor(target.amberWarning),
+    cardBorder = animateThemeColor(target.cardBorder),
+    recessedWell = animateThemeColor(target.recessedWell),
+    amberAccent = animateThemeColor(target.amberAccent),
+    indigoAccent = animateThemeColor(target.indigoAccent),
+    hypnoAwake = animateThemeColor(target.hypnoAwake),
+    hypnoRem = animateThemeColor(target.hypnoRem),
+    hypnoLight = animateThemeColor(target.hypnoLight),
+    hypnoDeep = animateThemeColor(target.hypnoDeep),
 )

@@ -147,6 +147,30 @@ fun TimerRing(
                     style = Stroke(width = innerStrokePx, cap = StrokeCap.Round),
                 )
             }
+
+            // Subtle 12-hour instrument calibration ticks inside the dial ring
+            val tickOuterR = innerDiameter / 2f - innerStrokePx * 0.9f
+            val tickInnerMajorR = tickOuterR - 6.dp.toPx()
+            val tickInnerMinorR = tickOuterR - 3.dp.toPx()
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            if (tickInnerMajorR > 0f) {
+                val tickStroke = 1.dp.toPx()
+                val tickColor = trackColor.copy(alpha = 0.7f * dimMultiplier)
+                for (i in 0 until 12) {
+                    val angleRad = Math.toRadians(i * 30.0 - 90.0)
+                    val innerR = if (i % 3 == 0) tickInnerMajorR else tickInnerMinorR
+                    val cos = kotlin.math.cos(angleRad).toFloat()
+                    val sin = kotlin.math.sin(angleRad).toFloat()
+                    drawLine(
+                        color = tickColor,
+                        start = Offset(cx + cos * innerR, cy + sin * innerR),
+                        end = Offset(cx + cos * tickOuterR, cy + sin * tickOuterR),
+                        strokeWidth = tickStroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
         }
         content()
     }
