@@ -304,8 +304,8 @@ class NightScreensTest {
         }
         composeTestRule.onNodeWithTag("setup_mode_tlr").assertIsSelected()
         composeTestRule.onNodeWithTag("setup_charging_warning").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("setup_mode_wbtb").performClick()
-        composeTestRule.onNodeWithTag("setup_placement_nightstand").performClick()
+        composeTestRule.onNodeWithTag("setup_mode_wbtb").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("setup_placement_nightstand").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("setup_conditioning").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("setup_start").performScrollTo().performClick()
         assertThat(events).containsExactly("mode:WBTB_CANWILD", "placement:NIGHTSTAND", "conditioning:false", "start").inOrder()

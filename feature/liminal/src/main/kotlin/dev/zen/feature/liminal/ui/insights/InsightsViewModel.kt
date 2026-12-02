@@ -16,6 +16,9 @@ import dev.zen.feature.liminal.domain.PracticeInsights
 import dev.zen.feature.liminal.domain.RemHitRate
 import dev.zen.feature.liminal.domain.RemNight
 import dev.zen.feature.liminal.domain.RemWindowAdvisor
+import dev.zen.feature.liminal.domain.SleepStageInterval
+import dev.zen.feature.liminal.domain.SweetSpot
+import dev.zen.feature.liminal.domain.SweetSpots
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,12 +38,16 @@ data class RemOverview(
     val hitRate: RemHitRate,
     /** `null` below [RemWindowAdvisor.MIN_NIGHTS] nights with late REM. */
     val advice: GateAdvice?,
+    /** Latest synced night's sleep stages for the Hypnogram Architecture card. */
+    val latestSyncedStages: List<SleepStageInterval> = emptyList(),
 )
 
 data class InsightsUiState(
     val loading: Boolean = true,
     val practice: PracticeInsights? = null,
     val nights: Int = 0,
+    val latestNight: NightRecord? = null,
+    val latestSweetSpots: List<SweetSpot> = emptyList(),
     val health: HealthAccess = HealthAccess.UNAVAILABLE,
     /** The sleep read was just refused; Android will not ask again, so point to Health Connect. */
     val healthDenied: Boolean = false,
@@ -91,10 +98,13 @@ constructor(
 
     val uiState: StateFlow<InsightsUiState> =
         combine(practice, healthState, settings.settings.map { it.liminalSilenceGateMinutes }) { (list, insights), (access, denied, overview), gate ->
+            val latest = list.firstOrNull()
             InsightsUiState(
                 loading = false,
                 practice = insights,
                 nights = list.size,
+                latestNight = latest,
+                latestSweetSpots = latest?.let { SweetSpots.find(it.events) }.orEmpty(),
                 health = access,
                 healthDenied = denied && access != HealthAccess.GRANTED,
                 rem = overview,
@@ -135,6 +145,7 @@ constructor(
             syncedNights = synced.size,
             hitRate = synced.fold(RemHitRate.NONE) { total, (night, stages) -> total + RemWindowAdvisor.hitRate(night, stages) },
             advice = RemWindowAdvisor.advise(synced.map { (night, stages) -> RemNight(night.lightsOutWall, stages) }),
+            latestSyncedStages = synced.firstOrNull()?.second.orEmpty(),
         )
     }
 

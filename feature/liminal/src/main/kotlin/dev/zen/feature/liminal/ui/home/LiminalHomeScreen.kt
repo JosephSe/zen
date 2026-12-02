@@ -32,7 +32,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.audio.BellCatalog
+import dev.zen.core.designsystem.component.InstrumentCard
 import dev.zen.core.designsystem.theme.ZenDimens
+import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.AcousticProfile
@@ -47,6 +49,8 @@ fun LiminalHomeRouteScreen(
     onOpenNight: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenInsights: () -> Unit = {},
+    onCalibrate: (Long) -> Unit = {},
+    embeddedInShell: Boolean = false,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val newName = stringResource(R.string.liminal_new_profile_name)
@@ -59,6 +63,7 @@ fun LiminalHomeRouteScreen(
         onOpenNight = onOpenNight,
         onOpenHistory = onOpenHistory,
         onOpenInsights = onOpenInsights,
+        embeddedInShell = embeddedInShell,
     )
 }
 
@@ -74,19 +79,22 @@ fun LiminalHomeScreen(
     onOpenNight: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onOpenInsights: () -> Unit = {},
+    embeddedInShell: Boolean = false,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.liminal_feature_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
+            if (!embeddedInShell) {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.liminal_feature_title)) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                )
+            }
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -150,24 +158,21 @@ fun LiminalHomeScreen(
 
 @Composable
 private fun ProfileCard(profile: AcousticProfile, onClick: () -> Unit) {
-    Card(
+    InstrumentCard(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().testTag("liminal_profile_${profile.id}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.testTag("liminal_profile_${profile.id}"),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(text = profile.name, style = MaterialTheme.typography.titleMedium)
-            Text(
-                text =
-                stringResource(
-                    R.string.liminal_profile_summary,
-                    BellCatalog.displayName(profile.totemSoundId),
-                    formatDb(profile.whisperFloorDb),
-                    formatDb(profile.cueLevelDb),
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(text = profile.name, style = MaterialTheme.typography.titleMedium)
+        Text(
+            text =
+            stringResource(
+                R.string.liminal_profile_summary,
+                BellCatalog.displayName(profile.totemSoundId),
+                formatDb(profile.whisperFloorDb),
+                formatDb(profile.cueLevelDb),
+            ),
+            style = ZenTheme.typographyTokens.labelMono,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

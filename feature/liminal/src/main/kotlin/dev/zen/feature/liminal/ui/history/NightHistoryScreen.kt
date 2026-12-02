@@ -33,7 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.designsystem.component.DeletableRow
 import dev.zen.core.designsystem.component.DeletedRecordSnackbar
+import dev.zen.core.designsystem.component.InstrumentCard
+import dev.zen.core.designsystem.component.RecessedWell
 import dev.zen.core.designsystem.theme.ZenDimens
+import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.NightOutcome
@@ -121,14 +124,16 @@ fun NightHistoryScreen(
                 }
             } else if (state.nights.isNotEmpty()) {
                 item(key = "totals") {
-                    Text(
-                        text =
-                        pluralStringResource(R.plurals.night_history_totals, state.nightCount, state.nightCount) +
-                            " · " + pluralStringResource(R.plurals.night_bookmarks, state.bookmarkCount, state.bookmarkCount),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("night_history_totals"),
-                    )
+                    RecessedWell {
+                        Text(
+                            text =
+                            pluralStringResource(R.plurals.night_history_totals, state.nightCount, state.nightCount) +
+                                " · " + pluralStringResource(R.plurals.night_bookmarks, state.bookmarkCount, state.bookmarkCount),
+                            style = ZenTheme.typographyTokens.labelMono,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.testTag("night_history_totals"),
+                        )
+                    }
                 }
             }
             items(items = state.nights, key = { it.id }) { night ->
@@ -147,31 +152,26 @@ fun NightHistoryScreen(
 
 @Composable
 private fun NightRow(night: NightRecord, startedText: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(text = stringResource(modeName(night.mode)), style = MaterialTheme.typography.titleMedium)
-            Text(text = startedText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val details =
-                buildList {
-                    add(stringResource(outcomeTitle(night.outcome)))
-                    add(pluralStringResource(R.plurals.night_chimes, night.cuesFired, night.cuesFired))
-                    add(pluralStringResource(R.plurals.night_bookmarks, night.bookmarksCount, night.bookmarksCount))
-                }
-            Text(
-                text = details.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (night.outcome == NightOutcome.COMPLETED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (night.tags.isNotEmpty()) {
-                Text(
-                    text = night.tags.sortedBy { it.ordinal }.map { stringResource(tagLabel(it)) }.joinToString(", "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    InstrumentCard(borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)) {
+        Text(text = stringResource(modeName(night.mode)), style = MaterialTheme.typography.titleMedium)
+        Text(text = startedText, style = ZenTheme.typographyTokens.labelMono, color = MaterialTheme.colorScheme.outline)
+        val details =
+            buildList {
+                add(stringResource(outcomeTitle(night.outcome)))
+                add(pluralStringResource(R.plurals.night_chimes, night.cuesFired, night.cuesFired))
+                add(pluralStringResource(R.plurals.night_bookmarks, night.bookmarksCount, night.bookmarksCount))
             }
+        Text(
+            text = details.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (night.outcome == NightOutcome.COMPLETED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (night.tags.isNotEmpty()) {
+            Text(
+                text = night.tags.sortedBy { it.ordinal }.map { stringResource(tagLabel(it)) }.joinToString(", "),
+                style = ZenTheme.typographyTokens.labelMono,
+                color = MaterialTheme.colorScheme.secondary,
+            )
         }
     }
 }
