@@ -48,6 +48,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.app.R
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.ThemeMode
+import dev.zen.core.designsystem.component.InstrumentCard
+import dev.zen.core.designsystem.component.InstrumentGhostButton
+import dev.zen.core.designsystem.component.RecessedWell
+import dev.zen.core.designsystem.component.SectionEyebrow
+import dev.zen.core.designsystem.component.StatusBadge
 import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
@@ -165,281 +170,258 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "section_appearance") {
-                SectionHeader(text = stringResource(R.string.settings_section_appearance))
-            }
-
-            item(key = "theme_selector") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_theme_label),
-                        style = MaterialTheme.typography.titleMedium,
+            // Appearance & Night Hygiene Card
+            item(key = "card_appearance") {
+                InstrumentCard {
+                    SectionEyebrow(
+                        label = stringResource(R.string.settings_section_appearance),
+                        dotColor = MaterialTheme.colorScheme.primary,
+                        labelColor = MaterialTheme.colorScheme.primary,
                     )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ThemeMode.entries.forEach { mode ->
-                            val labelRes =
-                                when (mode) {
-                                    ThemeMode.CALM_DARK -> R.string.settings_theme_calm_dark
-                                    ThemeMode.NIGHT_AMBER -> R.string.settings_theme_night_amber
-                                    ThemeMode.SYSTEM -> R.string.settings_theme_system
-                                    ThemeMode.DYNAMIC -> R.string.settings_theme_dynamic
-                                }
-                            FilterChip(
-                                selected = settings.theme == mode,
-                                onClick = { onThemeSelected(mode) },
-                                modifier =
-                                Modifier
-                                    .zenMinTouchTarget()
-                                    .testTag("theme_mode_${mode.name}"),
-                                label = { Text(text = stringResource(labelRes)) },
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_theme_label),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemeMode.entries.forEach { mode ->
+                                val labelRes =
+                                    when (mode) {
+                                        ThemeMode.CALM_DARK -> R.string.settings_theme_calm_dark
+                                        ThemeMode.NIGHT_AMBER -> R.string.settings_theme_night_amber
+                                        ThemeMode.SYSTEM -> R.string.settings_theme_system
+                                        ThemeMode.DYNAMIC -> R.string.settings_theme_dynamic
+                                    }
+                                FilterChip(
+                                    selected = settings.theme == mode,
+                                    onClick = { onThemeSelected(mode) },
+                                    modifier =
+                                    Modifier
+                                        .zenMinTouchTarget()
+                                        .testTag("theme_mode_${mode.name}"),
+                                    label = { Text(text = stringResource(labelRes)) },
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = ZenTheme.colors.cardBorder.copy(alpha = 0.6f))
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_auto_night_amber_title),
+                        subtitle = stringResource(R.string.settings_auto_night_amber_subtitle),
+                        checked = settings.autoNightAmber,
+                        onCheckedChange = onAutoNightAmberChanged,
+                        switchTestTag = "auto_night_amber_switch",
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_keep_screen_on_title),
+                        subtitle = stringResource(R.string.settings_keep_screen_on_subtitle),
+                        checked = settings.keepScreenOn,
+                        onCheckedChange = onKeepScreenOnChanged,
+                        switchTestTag = "keep_screen_on_switch",
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_zero_photon_veil_title),
+                        subtitle = stringResource(R.string.settings_zero_photon_veil_subtitle),
+                        checked = settings.zeroPhotonVeil,
+                        onCheckedChange = onZeroPhotonVeilChanged,
+                        switchTestTag = "zero_photon_veil_switch",
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_dim_after_title),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            DimDelayOptionsSeconds.forEach { seconds ->
+                                FilterChip(
+                                    selected = settings.dimAfterSeconds == seconds,
+                                    onClick = { onDimAfterSecondsChanged(seconds) },
+                                    enabled = settings.zeroPhotonVeil,
+                                    modifier =
+                                    Modifier
+                                        .zenMinTouchTarget()
+                                        .testTag("dim_after_$seconds"),
+                                    label = {
+                                        Text(
+                                            text = "$seconds s",
+                                            style = ZenTheme.typographyTokens.timerCompact,
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            item(key = "auto_night_amber") {
-                SettingsSwitchRow(
-                    title = stringResource(R.string.settings_auto_night_amber_title),
-                    subtitle = stringResource(R.string.settings_auto_night_amber_subtitle),
-                    checked = settings.autoNightAmber,
-                    onCheckedChange = onAutoNightAmberChanged,
-                    switchTestTag = "auto_night_amber_switch",
-                )
-            }
-
-            item(key = "keep_screen_on") {
-                SettingsSwitchRow(
-                    title = stringResource(R.string.settings_keep_screen_on_title),
-                    subtitle = stringResource(R.string.settings_keep_screen_on_subtitle),
-                    checked = settings.keepScreenOn,
-                    onCheckedChange = onKeepScreenOnChanged,
-                    switchTestTag = "keep_screen_on_switch",
-                )
-            }
-
-            item(key = "zero_photon_veil") {
-                SettingsSwitchRow(
-                    title = stringResource(R.string.settings_zero_photon_veil_title),
-                    subtitle = stringResource(R.string.settings_zero_photon_veil_subtitle),
-                    checked = settings.zeroPhotonVeil,
-                    onCheckedChange = onZeroPhotonVeilChanged,
-                    switchTestTag = "zero_photon_veil_switch",
-                )
-            }
-
-            item(key = "dim_after_seconds") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_dim_after_title),
-                        style = MaterialTheme.typography.titleMedium,
+            // Audio & Haptics Card
+            item(key = "card_audio") {
+                InstrumentCard {
+                    SectionEyebrow(
+                        label = stringResource(R.string.settings_section_audio),
+                        labelColor = MaterialTheme.colorScheme.primary,
                     )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DimDelayOptionsSeconds.forEach { seconds ->
-                            FilterChip(
-                                selected = settings.dimAfterSeconds == seconds,
-                                onClick = { onDimAfterSecondsChanged(seconds) },
-                                // The delay is the veil's: with the veil off it changes nothing.
-                                enabled = settings.zeroPhotonVeil,
-                                modifier =
-                                Modifier
-                                    .zenMinTouchTarget()
-                                    .testTag("dim_after_$seconds"),
-                                label = {
-                                    Text(
-                                        text = "$seconds s",
-                                        style = ZenTheme.typographyTokens.timerCompact,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            item(key = "divider_audio") {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-
-            item(key = "section_audio") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SectionHeader(text = stringResource(R.string.settings_section_audio))
                     Text(
                         text = stringResource(R.string.settings_audio_scope),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("settings_audio_scope"),
                     )
-                }
-            }
-
-            item(key = "bell_volume") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_bell_volume_title),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            text = "${settings.bellVolumePct.roundToInt()}%",
-                            style = ZenTheme.typographyTokens.timerCompact,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    val volumeLabel = stringResource(R.string.settings_bell_volume_title)
-                    val volumeState = stringResource(R.string.settings_bell_volume_state, settings.bellVolumePct.roundToInt())
-                    Slider(
-                        value = settings.bellVolumePct.coerceIn(1f, 100f),
-                        onValueChange = onBellVolumeChanged,
-                        onValueChangeFinished = onBellVolumePreview,
-                        valueRange = 1f..100f,
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .zenMinTouchTarget()
-                            .semantics {
-                                contentDescription = volumeLabel
-                                stateDescription = volumeState
-                            }.testTag("bell_volume_slider"),
-                    )
-                }
-            }
-
-            if (uiState.isOutputMuted) {
-                item(key = "muted_output_warning") {
-                    MutedOutputBanner(output = settings.audioOutput)
-                }
-            }
-
-            item(key = "audio_output") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_audio_output_title),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AudioOutput.entries.forEach { output ->
-                            val labelRes =
-                                when (output) {
-                                    AudioOutput.ALARM -> R.string.settings_audio_output_alarm
-                                    AudioOutput.MEDIA -> R.string.settings_audio_output_media
-                                }
-                            FilterChip(
-                                selected = settings.audioOutput == output,
-                                onClick = { onAudioOutputChanged(output) },
-                                modifier =
-                                Modifier
-                                    .zenMinTouchTarget()
-                                    .testTag("audio_output_${output.name}"),
-                                label = { Text(text = stringResource(labelRes)) },
+                    RecessedWell {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_bell_volume_title),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = "${settings.bellVolumePct.roundToInt()}%",
+                                style = ZenTheme.typographyTokens.timerCompact,
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
+                        val volumeLabel = stringResource(R.string.settings_bell_volume_title)
+                        val volumeState = stringResource(R.string.settings_bell_volume_state, settings.bellVolumePct.roundToInt())
+                        Slider(
+                            value = settings.bellVolumePct.coerceIn(1f, 100f),
+                            onValueChange = onBellVolumeChanged,
+                            onValueChangeFinished = onBellVolumePreview,
+                            valueRange = 1f..100f,
+                            modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .zenMinTouchTarget()
+                                .semantics {
+                                    contentDescription = volumeLabel
+                                    stateDescription = volumeState
+                                }.testTag("bell_volume_slider"),
+                        )
                     }
+                    if (uiState.isOutputMuted) {
+                        MutedOutputBanner(output = settings.audioOutput)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_audio_output_title),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AudioOutput.entries.forEach { output ->
+                                val labelRes =
+                                    when (output) {
+                                        AudioOutput.ALARM -> R.string.settings_audio_output_alarm
+                                        AudioOutput.MEDIA -> R.string.settings_audio_output_media
+                                    }
+                                FilterChip(
+                                    selected = settings.audioOutput == output,
+                                    onClick = { onAudioOutputChanged(output) },
+                                    modifier =
+                                    Modifier
+                                        .zenMinTouchTarget()
+                                        .testTag("audio_output_${output.name}"),
+                                    label = { Text(text = stringResource(labelRes)) },
+                                )
+                            }
+                        }
+                    }
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_vibrate_with_bell_title),
+                        subtitle = stringResource(R.string.settings_vibrate_with_bell_subtitle),
+                        checked = settings.vibrateWithBell,
+                        onCheckedChange = onVibrateWithBellChanged,
+                        switchTestTag = "vibrate_with_bell_switch",
+                    )
                 }
             }
 
-            item(key = "vibrate_with_bell") {
-                SettingsSwitchRow(
-                    title = stringResource(R.string.settings_vibrate_with_bell_title),
-                    subtitle = stringResource(R.string.settings_vibrate_with_bell_subtitle),
-                    checked = settings.vibrateWithBell,
-                    onCheckedChange = onVibrateWithBellChanged,
-                    switchTestTag = "vibrate_with_bell_switch",
-                )
-            }
-
-            item(key = "divider_watch") {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-
-            // The watch serves both practices but is set up in tonight's plan; say so where everyone looks.
-            item(key = "section_watch") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(text = stringResource(R.string.settings_section_watch))
+            // Pixel Watch Card
+            item(key = "card_watch") {
+                InstrumentCard(borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)) {
+                    SectionEyebrow(
+                        label = stringResource(R.string.settings_section_watch),
+                        labelColor = MaterialTheme.colorScheme.secondary,
+                    )
                     Text(
                         text = stringResource(R.string.settings_watch_body),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedButton(
+                    InstrumentGhostButton(
+                        text = stringResource(R.string.settings_watch_setup),
                         onClick = onOpenWatchSetup,
-                        modifier = Modifier.zenMinTouchTarget().testTag("settings_watch_setup"),
-                    ) { Text(stringResource(R.string.settings_watch_setup)) }
+                        contentColor = MaterialTheme.colorScheme.secondary,
+                        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f),
+                        modifier = Modifier.fillMaxWidth().testTag("settings_watch_setup"),
+                    )
                 }
             }
 
-            item(key = "divider_notifications") {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            // Notifications Card
+            item(key = "card_notifications") {
+                InstrumentCard {
+                    SectionEyebrow(
+                        label = stringResource(R.string.settings_section_notifications),
+                        labelColor = MaterialTheme.colorScheme.primary,
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_completion_notification_title),
+                        subtitle = stringResource(R.string.settings_completion_notification_subtitle),
+                        checked = settings.showCompletionNotification,
+                        onCheckedChange = onShowCompletionNotificationChanged,
+                        switchTestTag = "completion_notification_switch",
+                    )
+                }
             }
 
-            item(key = "section_notifications") {
-                SectionHeader(text = stringResource(R.string.settings_section_notifications))
-            }
-
-            item(key = "completion_notification") {
-                SettingsSwitchRow(
-                    title = stringResource(R.string.settings_completion_notification_title),
-                    subtitle = stringResource(R.string.settings_completion_notification_subtitle),
-                    checked = settings.showCompletionNotification,
-                    onCheckedChange = onShowCompletionNotificationChanged,
-                    switchTestTag = "completion_notification_switch",
-                )
-            }
-
+            // Background Reliability Card
             uiState.reliability?.let { reliability ->
-                item(key = "divider_reliability") {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
-                item(key = "section_reliability") {
-                    SectionHeader(text = stringResource(R.string.settings_section_reliability))
-                }
-                item(key = "reliability_summary") {
-                    Text(
-                        text =
-                        stringResource(
-                            if (reliability.allGood) R.string.settings_reliability_all_good else R.string.settings_reliability_needs_attention,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                item(key = "reliability_exact_alarms") {
-                    ReliabilityRow(
-                        title = stringResource(R.string.settings_reliability_exact_alarms),
-                        ok = reliability.exactAlarmsAllowed,
-                        onFix = { onFixReliability(ReliabilityFix.EXACT_ALARMS) },
-                        testTag = "reliability_exact_alarms",
-                    )
-                }
-                item(key = "reliability_battery") {
-                    ReliabilityRow(
-                        title = stringResource(R.string.settings_reliability_battery),
-                        ok = reliability.ignoringBatteryOptimizations,
-                        onFix = { onFixReliability(ReliabilityFix.BATTERY_OPTIMIZATION) },
-                        testTag = "reliability_battery",
-                    )
-                }
-                item(key = "reliability_notifications") {
-                    ReliabilityRow(
-                        title = stringResource(R.string.settings_reliability_notifications),
-                        ok = reliability.notificationsEnabled,
-                        onFix = { onFixReliability(ReliabilityFix.NOTIFICATIONS) },
-                        testTag = "reliability_notifications",
-                    )
+                item(key = "card_reliability") {
+                    InstrumentCard {
+                        SectionEyebrow(
+                            label = stringResource(R.string.settings_section_reliability),
+                            trailing = if (reliability.allGood) "ALL READY" else "NEEDS FIX",
+                            dotColor = if (reliability.allGood) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            labelColor = MaterialTheme.colorScheme.primary,
+                            trailingColor = if (reliability.allGood) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text =
+                            stringResource(
+                                if (reliability.allGood) R.string.settings_reliability_all_good else R.string.settings_reliability_needs_attention,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        ReliabilityRow(
+                            title = stringResource(R.string.settings_reliability_exact_alarms),
+                            ok = reliability.exactAlarmsAllowed,
+                            onFix = { onFixReliability(ReliabilityFix.EXACT_ALARMS) },
+                            testTag = "reliability_exact_alarms",
+                        )
+                        ReliabilityRow(
+                            title = stringResource(R.string.settings_reliability_battery),
+                            ok = reliability.ignoringBatteryOptimizations,
+                            onFix = { onFixReliability(ReliabilityFix.BATTERY_OPTIMIZATION) },
+                            testTag = "reliability_battery",
+                        )
+                        ReliabilityRow(
+                            title = stringResource(R.string.settings_reliability_notifications),
+                            ok = reliability.notificationsEnabled,
+                            onFix = { onFixReliability(ReliabilityFix.NOTIFICATIONS) },
+                            testTag = "reliability_notifications",
+                        )
+                    }
                 }
             }
         }
@@ -479,6 +461,11 @@ private fun ReliabilityRow(
             TextButton(onClick = onFix, modifier = Modifier.zenMinTouchTarget()) {
                 Text(text = stringResource(R.string.settings_reliability_fix))
             }
+        } else {
+            StatusBadge(
+                text = "OK",
+                contentColor = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }
@@ -492,31 +479,24 @@ private fun MutedOutputBanner(output: AudioOutput) {
                 AudioOutput.MEDIA -> R.string.settings_audio_output_media
             },
         )
-    Row(
-        modifier = Modifier.fillMaxWidth().testTag("muted_output_warning"),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.VolumeOff,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
-        )
-        Text(
-            text = stringResource(R.string.settings_output_muted, streamName),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-        )
+    RecessedWell(borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.6f)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().testTag("muted_output_warning"),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.VolumeOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
+            Text(
+                text = stringResource(R.string.settings_output_muted, streamName),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
     }
-}
-
-@Composable
-private fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-    )
 }
 
 @Composable

@@ -24,6 +24,8 @@ import dev.zen.app.navigation.ZenNavHost
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.core.designsystem.theme.ZenTheme
+import dev.zen.feature.liminal.navigation.CalibrationRoute
+import dev.zen.feature.liminal.navigation.LiminalHomeRoute
 import dev.zen.feature.liminal.navigation.liminalGraph
 import dev.zen.feature.liminal.navigation.navigateToInsights
 import dev.zen.feature.liminal.navigation.navigateToNight
@@ -111,7 +113,14 @@ class MainActivity : ComponentActivity() {
                 ZenNavHost(
                     navController = navController,
                     featureEntries = featureEntries,
-                    onOpenWatchSetup = { navController.navigateToNightSetup() },
+                    onOpenWatchSetup = {
+                        navController.navigate(LiminalHomeRoute) { launchSingleTop = true }
+                    },
+                    onToggleNightAmber = mainViewModel::toggleNightAmber,
+                    onStartSequence = ::requestSessionStart,
+                    onCalibrateProfile = { profileId ->
+                        navController.navigate(CalibrationRoute(profileId)) { launchSingleTop = true }
+                    },
                     onReturnToActiveSession = { practice ->
                         when (practice) {
                             ActivePracticeType.SEQUENCE -> openSessionRequests.trySend(Unit)
@@ -123,8 +132,12 @@ class MainActivity : ComponentActivity() {
                         sequencesGraph(
                             navController = controller,
                             onStartSession = ::requestSessionStart,
+                            embeddedInShell = true,
                         )
-                        liminalGraph(navController = controller)
+                        liminalGraph(
+                            navController = controller,
+                            embeddedInShell = true,
+                        )
                     },
                 )
             }
