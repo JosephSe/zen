@@ -598,7 +598,7 @@ Found while fixing Batches 1–3 and set aside as minor. Ordered by impact.
 
 ### 65. The phone's 15 s wrist-message wake-lock ceiling is untested
 - **Impact / Area:** Low — Test Coverage (`:app`)
-- **Status:** Open
+- **Status:** ✅ Done in `15e5a14` (the helper's ceiling; the service's 15 s constant itself is not driven by a test)
 - **Files:**
   - `app/src/main/kotlin/dev/zen/app/wrist/ZenWristListenerService.kt`
 - **Problem:** Nothing checks that a wrist message's handling holds its wake lock for at most `HANDLING_MAX_MS`.
