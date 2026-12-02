@@ -574,7 +574,7 @@ Found while fixing Batches 1–3 and set aside as minor. Ordered by impact.
 
 ### 62. The next stage's vibrating wave can replace the transition bell's *Jyoti-safe* swell
 - **Impact / Area:** Low — Eyes-Closed Haptics (`:feature:sequences`)
-- **Status:** Open
+- **Status:** ✅ Done in `6ce0f9d`
 - **Files:**
   - `feature/sequences/src/main/kotlin/dev/zen/feature/sequences/session/SessionControllerImpl.kt`
 - **Problem:** Since `#39`, the outgoing wave is stopped before the bell rings, but `syncWave()` also starts the incoming stage's vibrating wave there, so its first pulse can cancel the bell's swell on the shared vibrator.
