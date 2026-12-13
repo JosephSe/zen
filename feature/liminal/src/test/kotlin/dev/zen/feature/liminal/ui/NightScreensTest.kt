@@ -15,6 +15,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -234,7 +235,12 @@ class NightScreensTest {
         twoFingerHold(holdMs = 600L)
 
         assertThat(events).isEmpty()
-        composeTestRule.onNodeWithTag("night_tap_area").assert(SemanticsMatcher.keyNotDefined(SemanticsActions.CustomActions))
+        composeTestRule.onNodeWithTag("night_tap_area").assert(
+            SemanticsMatcher("no voice memo custom action") { node ->
+                val actions = node.config.getOrElse(SemanticsActions.CustomActions) { emptyList() }
+                actions.none { it.label.contains("voice memo", ignoreCase = true) }
+            },
+        )
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -243,7 +249,10 @@ class NightScreensTest {
         val events = mutableListOf<String>()
         night(voiceNight(recording = true), events)
 
-        composeTestRule.onNodeWithTag("night_status").assertTextEquals("Listening · lift your fingers to finish")
+        composeTestRule.onNodeWithTag("night_status").assertDoesNotExist()
+        composeTestRule
+            .onNodeWithTag("night_tap_area")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Listening · lift your fingers to finish"))
         composeTestRule.onNodeWithTag("night_tap_area").performCustomAccessibilityActionWithLabel("Stop the voice memo")
 
         assertThat(events).containsExactly("memo_stop")
@@ -261,14 +270,57 @@ class NightScreensTest {
     }
 
     @Test
-    fun night_theWholeBlackScreenBookmarks() {
+    fun night_theWholeBlackScreenBookmarks_andHidesEndUntilRevealed() {
         val events = mutableListOf<String>()
         val bookmarked = LiminalTimeline.tap(LiminalTimeline.start(config.copy(runBedtimeConditioning = false), t0, 0L), t0 + 1L).runtime
         night(NightScreenModel.from(bookmarked, t0 + 2L), events)
         composeTestRule.onNodeWithTag("night_status").assertTextEquals("Sleep well · tap anywhere to bookmark · 1 bookmark")
+        composeTestRule.onNodeWithTag("night_end").assertDoesNotExist()
         composeTestRule.onNodeWithTag("night_tap_area").performClick()
-        composeTestRule.onNodeWithTag("night_end").performClick()
         assertThat(events).containsExactly("tap")
+    }
+
+    @Test
+    fun night_statusDisappearsAfter4Seconds_and900msHoldRevealsReleaseGatedEnd() {
+        val events = mutableListOf<String>()
+        composeTestRule.mainClock.autoAdvance = false
+        night(voiceNight(), events)
+
+        composeTestRule.onNodeWithTag("night_status").assertIsDisplayed()
+        composeTestRule.mainClock.advanceTimeBy(4_100L)
+        composeTestRule.onNodeWithTag("night_status").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("night_end").assertDoesNotExist()
+
+        // 900 ms hold reveals controls without bookmarking, and End stays disabled until release.
+        composeTestRule.onNodeWithTag("night_screen").performTouchInput {
+            down(0, center)
+            advanceEventTime(950L)
+            move()
+        }
+        composeTestRule.waitForIdle()
+        assertThat(events).isEmpty()
+        composeTestRule.onNodeWithTag("night_end").assertIsDisplayed().assertIsNotEnabled()
+
+        composeTestRule.onNodeWithTag("night_screen").performTouchInput { up(0) }
+        composeTestRule.mainClock.advanceTimeBy(100L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("night_end").assertIsDisplayed().assertIsEnabled()
+        composeTestRule.onNodeWithTag("night_return_darkness").performClick()
+        composeTestRule.mainClock.advanceTimeBy(100L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("night_end").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun night_talkBackShowControls_revealsEndAndHidesOnReturn() {
+        val events = mutableListOf<String>()
+        night(voiceNight(), events)
+
+        composeTestRule.onNodeWithTag("night_tap_area").performCustomAccessibilityActionWithLabel("Show controls")
+        composeTestRule.onNodeWithTag("night_end").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("night_return_darkness").performClick()
+        composeTestRule.onNodeWithTag("night_end").assertDoesNotExist()
     }
 
     @Test

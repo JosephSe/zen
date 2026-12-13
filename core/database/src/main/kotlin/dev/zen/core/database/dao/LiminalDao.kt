@@ -2,6 +2,7 @@ package dev.zen.core.database.dao
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
@@ -36,15 +37,28 @@ interface LiminalDao {
     @Insert
     suspend fun insertSession(session: LiminalSessionEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSessionOrIgnore(session: LiminalSessionEntity): Long
+
+    @Query("SELECT id FROM liminal_sessions WHERE practice_token = :token LIMIT 1")
+    suspend fun idByPracticeToken(token: String): Long?
+
     @Insert
     suspend fun insertEvents(events: List<LiminalEventEntity>)
 
-    /** Writes a finished night and its events in one transaction; returns the new session ID. */
+    /** Writes a finished night and its events idempotently by `practice_token`; returns the session ID. */
     @Transaction
     suspend fun insertSessionWithEvents(session: LiminalSessionEntity, events: List<LiminalEventEntity>): Long {
-        val id = insertSession(session)
-        insertEvents(events.map { it.copy(sessionId = id) })
-        return id
+        val token = session.practiceToken
+        if (token != null) {
+            idByPracticeToken(token)?.let { return it }
+        }
+        val id = insertSessionOrIgnore(session)
+        if (id > 0L) {
+            insertEvents(events.map { it.copy(sessionId = id) })
+            return id
+        }
+        return if (token != null) idByPracticeToken(token) ?: id else id
     }
 
     @Query("SELECT * FROM liminal_sessions ORDER BY started_at DESC, id DESC")

@@ -1,16 +1,14 @@
 package dev.zen.feature.liminal.ui.night
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ButtonDefaults
@@ -21,36 +19,40 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zen.core.common.BlindInputAction
+import dev.zen.core.common.BlindInputMode
 import dev.zen.core.common.ThemeMode
 import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.ImmersiveModeEffect
 import dev.zen.core.designsystem.component.KeepScreenOnEffect
 import dev.zen.core.designsystem.component.ScreenBrightnessEffect
+import dev.zen.core.designsystem.component.blindInputSurface
 import dev.zen.core.designsystem.component.immersiveSafe
+import dev.zen.core.designsystem.component.rememberBlindInputController
+import dev.zen.core.designsystem.component.trackRevealContact
+import dev.zen.core.designsystem.theme.NightSafeAccent
+import dev.zen.core.designsystem.theme.NightSafePrimaryText
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
@@ -82,10 +84,11 @@ fun NightRouteScreen(
 }
 
 /**
- * The overnight screen (plan 0002 §6): always `#000000` + 590 nm amber at 0.01 brightness. During
- * conditioning it guides the 3 minutes; afterwards the whole surface is the Blind 1-Tap Bookmark
- * (or acknowledges a ringing WBTB wake) and End Night needs a 1.5 s hold. A finished night stays
- * dark and lets the screen sleep: the bright summary opens only when asked, never at dawn by itself.
+ * The overnight screen (plan 0002 §6, updated for plan 0004 §2.3, §3.2, §6.4, U3.1):
+ * `#000000` + closed Night-safe amber. After the initial 4 s orientation line fades, **zero**
+ * app-owned pixels stay lit and no periodic timer runs. A single-finger 900 ms hold (or named
+ * accessibility action) reveals End (1.5 s hold, gated on finger release) and Return to darkness;
+ * hidden controls leave the semantics tree completely while black.
  */
 @Composable
 fun NightScreen(
@@ -125,74 +128,164 @@ private fun NightContent(
     onMemoStart: () -> Unit,
     onMemoStop: () -> Unit,
 ) {
-    val dim = ZenTheme.colors.veilContent
     val waking = model.phase == NightPhase.WBTB_WAKE
     val tapLabel = stringResource(if (waking) R.string.night_tap_wake else R.string.night_tap_bookmark)
+    val showControlsLabel = stringResource(R.string.night_show_controls)
     val memoLabel = stringResource(if (model.recordingMemo) R.string.night_memo_stop else R.string.night_memo_start)
+    val recordingStatus = stringResource(R.string.night_memo_recording)
     val memoAction = if (model.recordingMemo) onMemoStop else onMemoStart
     val voiceEnabled = model.voiceRecall && !waking
-    val tap by rememberUpdatedState(onTap)
-    val memoStart by rememberUpdatedState(onMemoStart)
-    val memoStop by rememberUpdatedState(onMemoStop)
+    val mode = if (waking) BlindInputMode.NIGHT_WBTB_WAKE else BlindInputMode.NIGHT_ACTIVE
+
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentMemoStart by rememberUpdatedState(onMemoStart)
+    val currentMemoStop by rememberUpdatedState(onMemoStop)
+
+    val blindController =
+        rememberBlindInputController(
+            mode = mode,
+            voiceEnabled = voiceEnabled,
+        ) { action ->
+            when (action) {
+                BlindInputAction.NIGHT_BOOKMARK, BlindInputAction.NIGHT_WAKE_ACK -> currentOnTap()
+
+                BlindInputAction.START_MEMO -> currentMemoStart()
+
+                BlindInputAction.STOP_MEMO -> currentMemoStop()
+
+                BlindInputAction.REVEAL_CONTROLS,
+                BlindInputAction.HIDE_CONTROLS,
+                BlindInputAction.COUNT_TAP,
+                BlindInputAction.NONE,
+                -> Unit
+            }
+        }
+    val blindState = blindController.state
+
+    // Status disappears after 4 s with zero drifting pixel or periodic frame invalidation afterwards.
+    var initialStatusVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(INITIAL_STATUS_VISIBLE_MS)
+        initialStatusVisible = false
+    }
+
     // A memo started from TalkBack has no fingers to lift: leaving the screen or the app ends it.
     if (model.voiceRecall) {
-        DisposableEffect(Unit) { onDispose { memoStop() } }
-        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { memoStop() }
+        DisposableEffect(Unit) { onDispose { currentMemoStop() } }
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { currentMemoStop() }
     }
-    Box(
-        modifier =
-        Modifier
-            .fillMaxSize()
-            .pointerInput(voiceEnabled) {
-                detectNightTouch(voiceEnabled) { action ->
-                    when (action) {
-                        NightTouchTracker.Action.TAP -> tap()
-                        NightTouchTracker.Action.START_MEMO -> memoStart()
-                        NightTouchTracker.Action.STOP_MEMO -> memoStop()
-                        NightTouchTracker.Action.NONE -> Unit
+
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        // BlindField stays mounted while revealed only so an in-progress reveal hold sees its pointer-up;
+        // semantics are active strictly while black, and hidden controls are not in the tree at all.
+        Box(
+            modifier =
+            Modifier
+                .fillMaxSize()
+                .blindInputSurface(blindController)
+                .then(
+                    if (!blindState.revealed) {
+                        Modifier
+                            .testTag("night_tap_area")
+                            .semantics {
+                                onClick(label = tapLabel) {
+                                    currentOnTap()
+                                    true
+                                }
+                                if (model.recordingMemo) {
+                                    stateDescription = recordingStatus
+                                }
+                                customActions =
+                                    buildList {
+                                        add(
+                                            CustomAccessibilityAction(showControlsLabel) {
+                                                blindController.showControls()
+                                                true
+                                            },
+                                        )
+                                        if (voiceEnabled || model.recordingMemo) {
+                                            add(
+                                                CustomAccessibilityAction(memoLabel) {
+                                                    memoAction()
+                                                    true
+                                                },
+                                            )
+                                        }
+                                    }
+                            }
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
+
+        if (!blindState.revealed && initialStatusVisible && !model.recordingMemo) {
+            Box(
+                modifier =
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.immersiveSafe)
+                    .padding(horizontal = 28.dp, vertical = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                NightStatusText(model)
+            }
+        }
+
+        if (blindState.revealed) {
+            Column(
+                modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .trackRevealContact(blindController)
+                    .onFocusChanged { blindController.updateRevealAccessibilityFocused(it.hasFocus) }
+                    .windowInsetsPadding(WindowInsets.immersiveSafe)
+                    .padding(horizontal = 28.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    NightStatusText(model)
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    HoldToConfirmButton(
+                        label = stringResource(R.string.night_hold_end),
+                        onConfirm = onEnd,
+                        enabled = !blindState.awaitingReleaseAfterReveal,
+                        onHoldStart = {
+                            blindController.noteRevealInteraction()
+                            onHoldStart()
+                        },
+                        onHoldCancel = {
+                            blindController.noteRevealInteraction()
+                            onHoldCancel()
+                        },
+                        containerColor = Color.Black,
+                        contentColor = NightSafePrimaryText,
+                        progressColor = NightSafeAccent,
+                        modifier = Modifier.fillMaxWidth().testTag("night_end"),
+                    )
+                    OutlinedButton(
+                        onClick = { blindController.hideControls() },
+                        border = BorderStroke(1.dp, NightSafeAccent),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black, contentColor = NightSafePrimaryText),
+                        modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("night_return_darkness"),
+                    ) {
+                        Text(stringResource(R.string.night_return_darkness))
                     }
                 }
-            }.semantics {
-                onClick(label = tapLabel) {
-                    onTap()
-                    true
-                }
-                if (voiceEnabled || model.recordingMemo) {
-                    customActions = listOf(CustomAccessibilityAction(memoLabel) { memoAction().let { true } })
-                }
-            }.testTag("night_tap_area"),
-    )
-    Column(
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.immersiveSafe).padding(horizontal = 24.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            DriftingStatus(model)
+            }
         }
-        HoldToConfirmButton(
-            label = stringResource(R.string.night_hold_end),
-            onConfirm = onEnd,
-            onHoldStart = onHoldStart,
-            onHoldCancel = onHoldCancel,
-            containerColor = Color.Black,
-            contentColor = dim,
-            progressColor = dim,
-            modifier = Modifier.fillMaxWidth().testTag("night_end"),
-        )
     }
 }
 
-/** One barely-lit line; it shifts a few pixels each minute so nothing burns into the OLED overnight. */
 @Composable
-private fun DriftingStatus(model: NightScreenModel) {
-    var minute by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(DRIFT_PERIOD_MS)
-            minute++
-        }
-    }
+private fun NightStatusText(model: NightScreenModel) {
     val phase = stringResource(if (model.recordingMemo) R.string.night_memo_recording else phaseLabel(model.phase))
     val text =
         if (model.bookmarks > 0 && !model.recordingMemo) {
@@ -203,76 +296,33 @@ private fun DriftingStatus(model: NightScreenModel) {
     Text(
         text = text,
         style = ZenTheme.typographyTokens.labelMono,
-        color = ZenTheme.colors.veilContent,
+        color = NightSafePrimaryText,
         textAlign = TextAlign.Center,
-        modifier =
-        Modifier
-            .offset { IntOffset((6.dp * ((minute % 5) - 2)).roundToPx(), (8.dp * ((minute % 7) - 3)).roundToPx()) }
-            .testTag("night_status")
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = Modifier.testTag("night_status"),
     )
 }
 
 @Composable
 private fun NightComplete(onOpenSummary: () -> Unit) {
-    val dim = ZenTheme.colors.veilContent
     Column(
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.immersiveSafe).padding(24.dp),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.immersiveSafe).padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         Text(
             text = stringResource(R.string.night_phase_finished),
             style = MaterialTheme.typography.titleMedium,
-            color = dim,
+            color = NightSafePrimaryText,
             modifier = Modifier.testTag("night_complete"),
         )
         OutlinedButton(
             onClick = onOpenSummary,
-            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black, contentColor = dim),
+            border = BorderStroke(1.dp, NightSafeAccent),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black, contentColor = NightSafePrimaryText),
             modifier = Modifier.zenMinTouchTarget().testTag("night_open_summary"),
         ) {
             Text(stringResource(R.string.night_open_summary))
         }
-    }
-}
-
-/**
- * The whole dark surface: one finger taps (bookmark / wake), two fingers held 400 ms record a voice
- * memo until every finger lifts. Leaving the screen mid-memo stops it.
- */
-private suspend fun PointerInputScope.detectNightTouch(
-    voiceEnabled: Boolean,
-    dispatch: (NightTouchTracker.Action) -> Unit,
-) {
-    val tracker = NightTouchTracker(voiceEnabled)
-    try {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            var now = down.uptimeMillis
-            dispatch(tracker.onPointers(1, now))
-            while (true) {
-                val deadline = tracker.deadlineMs
-                val event =
-                    if (deadline == null) {
-                        awaitPointerEvent()
-                    } else {
-                        withTimeoutOrNull((deadline - now).coerceAtLeast(0L)) { awaitPointerEvent() }
-                    }
-                if (event == null) {
-                    now = deadline ?: now
-                    dispatch(tracker.onTimeout(now))
-                    continue
-                }
-                now = event.changes.maxOf { it.uptimeMillis }
-                val pressed = event.changes.count { it.pressed }
-                event.changes.forEach { it.consume() }
-                dispatch(tracker.onPointers(pressed, now))
-                if (pressed == 0) break
-            }
-        }
-    } finally {
-        dispatch(tracker.cancel())
     }
 }
 
@@ -285,4 +335,4 @@ internal fun phaseLabel(phase: NightPhase): Int = when (phase) {
     NightPhase.FINISHED -> R.string.night_phase_finished
 }
 
-private const val DRIFT_PERIOD_MS = 60_000L
+private const val INITIAL_STATUS_VISIBLE_MS = 4_000L

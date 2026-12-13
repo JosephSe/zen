@@ -99,7 +99,19 @@ object ZenMigrations {
             }
         }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+    /** v7 adds nullable unique `practice_token` for idempotent finalization and `recall_status` (plan 0004 §7.2, U3.2). */
+    val MIGRATION_6_7: Migration =
+        object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `session_log` ADD COLUMN `practice_token` TEXT")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_session_log_practice_token` ON `session_log` (`practice_token`)")
+                db.execSQL("ALTER TABLE `liminal_sessions` ADD COLUMN `practice_token` TEXT")
+                db.execSQL("ALTER TABLE `liminal_sessions` ADD COLUMN `recall_status` TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_liminal_sessions_practice_token` ON `liminal_sessions` (`practice_token`)")
+            }
+        }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
     const val DEFAULT_PROFILE_NAME = "Next to Pillow (Quiet)"
     const val DEFAULT_TOTEM_SOUND_ID = "totem_theta_shimmer"

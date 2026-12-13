@@ -330,4 +330,21 @@ class WristNightServiceTest {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         assertThat(WristNightService.notificationsAllowed(app)).isTrue()
     }
+
+    @Test
+    fun manifest_declaresBackgroundHeartRatePermissions_andTracksPermissionState() {
+        val requested = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        assertThat(requested.toList()).contains(WristNightService.backgroundHeartRatePermission)
+
+        assertThat(WristNightService.backgroundHeartRateAllowed(app)).isFalse()
+        shadowOf(app).grantPermissions(WristNightService.backgroundHeartRatePermission)
+        assertThat(WristNightService.backgroundHeartRateAllowed(app)).isTrue()
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun manifest_declaresBodySensorsBackgroundOnApi35AndEarlier() {
+        val requested = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        assertThat(requested.toList()).contains(Manifest.permission.BODY_SENSORS_BACKGROUND)
+    }
 }

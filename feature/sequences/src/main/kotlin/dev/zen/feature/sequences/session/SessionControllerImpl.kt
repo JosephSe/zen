@@ -4,12 +4,20 @@ import android.util.Log
 import dev.zen.core.audio.BellPlayer
 import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.audio.PranicWavePlayer
+import dev.zen.core.audio.SensoryArbiter
+import dev.zen.core.audio.SensoryArbiterImpl
+import dev.zen.core.audio.SensoryPriority
 import dev.zen.core.audio.hapticSpanMs
 import dev.zen.core.common.ActivePracticeCoordinator
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.BootCountProvider
 import dev.zen.core.common.Clock
+import dev.zen.core.common.PracticeInput
+import dev.zen.core.common.PracticeInputKind
+import dev.zen.core.common.PracticeInputSource
+import dev.zen.core.common.PracticeReceipt
+import dev.zen.core.common.ReceiptStatus
 import dev.zen.core.database.dao.SessionLogDao
 import dev.zen.core.database.entity.SessionLogEntity
 import dev.zen.core.datastore.ActiveSessionDataStore
@@ -42,6 +50,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -63,7 +72,39 @@ constructor(
     private val serviceLauncher: SessionServiceLauncher,
     private val bootCountProvider: BootCountProvider,
     @param:ApplicationScope private val appScope: CoroutineScope,
+    private val sensoryArbiter: SensoryArbiter,
 ) : SessionController {
+    constructor(
+        clock: Clock,
+        repository: SequenceRepository,
+        sessionLogDao: SessionLogDao,
+        activeSessionDataStore: ActiveSessionDataStore,
+        alarms: SessionAlarms,
+        bellPlayer: BellPlayer,
+        haptics: HapticCuePlayer,
+        wavePlayer: PranicWavePlayer,
+        settingsRepository: SettingsRepository,
+        coordinator: ActivePracticeCoordinator,
+        serviceLauncher: SessionServiceLauncher,
+        bootCountProvider: BootCountProvider,
+        appScope: CoroutineScope,
+    ) : this(
+        clock = clock,
+        repository = repository,
+        sessionLogDao = sessionLogDao,
+        activeSessionDataStore = activeSessionDataStore,
+        alarms = alarms,
+        bellPlayer = bellPlayer,
+        haptics = haptics,
+        wavePlayer = wavePlayer,
+        settingsRepository = settingsRepository,
+        coordinator = coordinator,
+        serviceLauncher = serviceLauncher,
+        bootCountProvider = bootCountProvider,
+        appScope = appScope,
+        sensoryArbiter = SensoryArbiterImpl(haptics, clock),
+    )
+
     private val mutex = Mutex()
     private val _session = MutableStateFlow<ActiveSession?>(null)
     override val session: StateFlow<ActiveSession?> = _session.asStateFlow()
@@ -89,8 +130,17 @@ constructor(
                 if (_session.value?.runtime?.isFinished == false) return@withLock false
                 if (!coordinator.tryAcquire(ActivePracticeType.SEQUENCE)) return@withLock false
                 val transition = SessionTimeline.start(sequence.toSessionPlan(depth), clock.elapsedRealtime(), clock.currentTimeMillis())
+                val persistedRuntime =
+                    if (transition.bell != null) {
+                        transition.runtime.copy(claimedOutputSeq = transition.runtime.transitionSeq)
+                    } else {
+                        transition.runtime
+                    }
+                if (!commit(UUID.randomUUID().toString(), persistedRuntime)) {
+                    coordinator.release(ActivePracticeType.SEQUENCE)
+                    return@withLock false
+                }
                 bell = transition.bell
-                commit(UUID.randomUUID().toString(), transition.runtime)
                 true
             }
         if (!started) return StartResult.BUSY
@@ -103,24 +153,40 @@ constructor(
     override suspend fun pause() {
         stopBell()
         haltWave(forget = false)
-        val changed = mutate { active -> SessionTimeline.pause(active.runtime, clock.elapsedRealtime()) }
-        if (changed) haptics.milestoneTick()
+        sensoryArbiter.stopAll()
+        val now = clock.elapsedRealtime()
+        val changed = mutate { active -> SessionTimeline.pause(active.runtime, now) }
+        if (changed) {
+            sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = now) { it.milestoneTick() }
+        }
         syncWave()
     }
 
     override suspend fun resume() {
-        val changed = mutate { active -> SessionTimeline.resume(active.runtime, clock.elapsedRealtime()) }
-        if (changed) haptics.holdRamp()
+        val now = clock.elapsedRealtime()
+        val changed = mutate { active -> SessionTimeline.resume(active.runtime, now) }
+        if (changed) {
+            sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = now) { it.holdRamp() }
+        }
         syncWave()
     }
 
     override suspend fun skip() {
         stopBell()
         haltWave(forget = true)
+        sensoryArbiter.stopAll()
         var bell: Bell? = null
-        mutate { active ->
-            SessionTimeline.skip(active.runtime, clock.elapsedRealtime()).also { bell = it.bell }.runtime
-        }
+        val changed =
+            mutate { active ->
+                val transition = SessionTimeline.skip(active.runtime, clock.elapsedRealtime())
+                bell = transition.bell
+                if (transition.bell != null) {
+                    transition.runtime.copy(claimedOutputSeq = transition.runtime.transitionSeq)
+                } else {
+                    transition.runtime
+                }
+            }
+        if (!changed) return
         syncWave(beside = bell)
         ring(bell)
     }
@@ -128,28 +194,46 @@ constructor(
     override suspend fun end() {
         stopBell()
         haltWave(forget = true)
+        sensoryArbiter.stopAll()
         var bell: Bell? = null
-        mutate { active ->
-            SessionTimeline.end(active.runtime, clock.elapsedRealtime()).also { bell = it.bell }.runtime
-        }
+        val changed =
+            mutate { active ->
+                val transition = SessionTimeline.end(active.runtime, clock.elapsedRealtime())
+                bell = transition.bell
+                transition.runtime
+            }
+        if (!changed) return
         syncWave()
         ring(bell)
     }
 
     override suspend fun recordCountTap(feelOnPhone: Boolean): TapFeedback? {
+        val tapAt = clock.elapsedRealtime()
         var feedback: TapFeedback? = null
         var bell: Bell? = null
-        mutate { active ->
-            val result = SessionTimeline.recordTap(active.runtime, clock.elapsedRealtime())
-            feedback = result.feedback
-            bell = result.bell
-            result.runtime
-        }
+        val persisted =
+            mutate { active ->
+                val result = SessionTimeline.recordTap(active.runtime, tapAt)
+                feedback = result.feedback
+                bell = result.bell
+                if (result.bell != null) {
+                    result.runtime.copy(claimedOutputSeq = result.runtime.transitionSeq)
+                } else {
+                    result.runtime
+                }
+            }
+        if (!persisted) return null
         // A wrist bead is ticked on the watch; only the stage's bell is shared.
         when (feedback) {
-            TapFeedback.Bead -> if (feelOnPhone) haptics.beadTick()
+            TapFeedback.Bead ->
+                if (feelOnPhone) {
+                    sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = tapAt) { it.beadTick() }
+                }
 
-            TapFeedback.Milestone -> if (feelOnPhone) haptics.milestoneTick()
+            TapFeedback.Milestone ->
+                if (feelOnPhone) {
+                    sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = tapAt) { it.milestoneTick() }
+                }
 
             TapFeedback.StageComplete -> {
                 // The outgoing wave is stopped first: stopping it cancels the vibrator the bell's swell is on.
@@ -162,25 +246,114 @@ constructor(
         return feedback
     }
 
+    override suspend fun handlePracticeInput(input: PracticeInput): PracticeReceipt {
+        if (_session.value == null) restoreIfNeeded()
+        val nowElapsed = clock.elapsedRealtime()
+        var feedback: TapFeedback? = null
+        var bell: Bell? = null
+        val receipt =
+            mutex.withLock {
+                val active =
+                    _session.value
+                        ?: return@withLock PracticeReceipt(
+                            practiceToken = input.practiceToken,
+                            eventId = input.eventId,
+                            source = input.source,
+                            sourceSequence = input.sourceSequence,
+                            status = ReceiptStatus.IGNORED,
+                            detail = "NO_ACTIVE_SESSION",
+                        )
+                val stageInstanceId = currentStageInstanceId(active.runtime)
+                active.runtime.receiptLedger.preflight(input, active.token, stageInstanceId)?.let { preflightReceipt ->
+                    return@withLock preflightReceipt
+                }
+                if (input.inputKind != PracticeInputKind.COUNT_TAP) {
+                    val ignored =
+                        PracticeReceipt(
+                            practiceToken = input.practiceToken,
+                            eventId = input.eventId,
+                            source = input.source,
+                            sourceSequence = input.sourceSequence,
+                            status = ReceiptStatus.IGNORED,
+                            detail = "UNSUPPORTED_KIND",
+                        )
+                    val updatedRuntime = active.runtime.copy(receiptLedger = active.runtime.receiptLedger.record(input, ignored))
+                    return@withLock if (commit(active.token, updatedRuntime)) ignored else ignored.copy(status = ReceiptStatus.SAVE_FAILED)
+                }
+                val result = SessionTimeline.recordTap(active.runtime, nowElapsed)
+                feedback = result.feedback
+                bell = result.bell
+                val status = if (result.feedback != null) ReceiptStatus.ACCEPTED else ReceiptStatus.IGNORED
+                val candidateReceipt =
+                    PracticeReceipt(
+                        practiceToken = input.practiceToken,
+                        eventId = input.eventId,
+                        source = input.source,
+                        sourceSequence = input.sourceSequence,
+                        status = status,
+                        detail = result.feedback?.name,
+                    )
+                val updatedRuntime =
+                    result.runtime.copy(
+                        receiptLedger = result.runtime.receiptLedger.record(input, candidateReceipt),
+                        claimedOutputSeq = if (result.bell != null) result.runtime.transitionSeq else result.runtime.claimedOutputSeq,
+                    )
+                if (!commit(active.token, updatedRuntime)) {
+                    feedback = null
+                    bell = null
+                    return@withLock candidateReceipt.copy(status = ReceiptStatus.SAVE_FAILED, detail = "SAVE_FAILED")
+                }
+                candidateReceipt
+            }
+        if (receipt.status == ReceiptStatus.ACCEPTED) {
+            val feelOnPhone = input.source != PracticeInputSource.WRIST
+            when (feedback) {
+                TapFeedback.Bead ->
+                    if (feelOnPhone) {
+                        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = nowElapsed) { it.beadTick() }
+                    }
+
+                TapFeedback.Milestone ->
+                    if (feelOnPhone) {
+                        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = nowElapsed) { it.milestoneTick() }
+                    }
+
+                TapFeedback.StageComplete -> {
+                    syncWave(beside = bell)
+                    ring(bell)
+                }
+
+                null -> Unit
+            }
+        }
+        return receipt
+    }
+
     override suspend fun onAlarm(token: String, sequenceNumber: Int) {
         if (_session.value == null) restoreIfNeeded()
         var bell: Bell? = null
         var waveBead: TapFeedback? = null
         var waveHaptics = false
+        val alarmAt = clock.elapsedRealtime()
         val handled =
             mutex.withLock {
                 val active = _session.value ?: return@withLock false
                 if (active.token != token || active.runtime.transitionSeq != sequenceNumber || active.runtime.isFinished) {
                     return@withLock false
                 }
-                val transition = SessionTimeline.advanceDueTransitions(active.runtime, clock.elapsedRealtime())
+                val transition = SessionTimeline.advanceDueTransitions(active.runtime, alarmAt)
                 // The wave now on the actuator decides, after any stage change (e.g. an alarm late from Doze).
                 waveHaptics = SessionTimeline.activeWave(transition.runtime)?.modality?.let { it != WaveModality.HARMONIC_AUDIO } ?: false
                 bell = transition.bell
                 waveBead = transition.feedback
+                val runtimeToPersist =
+                    if (transition.bell != null) {
+                        transition.runtime.copy(claimedOutputSeq = transition.runtime.transitionSeq)
+                    } else {
+                        transition.runtime
+                    }
                 // Commit even when nothing was due (an early delivery): this re-arms the alarm.
-                commit(token, transition.runtime)
-                true
+                commit(token, runtimeToPersist)
             }
         if (!handled) return
         startService()
@@ -190,8 +363,12 @@ constructor(
         // A wave-counted bead is felt as a tick, unless the wave's own swell or a transition bell is on the actuator.
         if (!waveHaptics && bell == null) {
             when (waveBead) {
-                TapFeedback.Bead -> haptics.beadTick()
-                TapFeedback.Milestone -> haptics.milestoneTick()
+                TapFeedback.Bead ->
+                    sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = alarmAt) { it.beadTick() }
+
+                TapFeedback.Milestone ->
+                    sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = alarmAt) { it.milestoneTick() }
+
                 TapFeedback.StageComplete, null -> Unit
             }
         }
@@ -203,14 +380,39 @@ constructor(
                 if (_session.value != null) return@withLock false
                 val snapshot = activeSessionDataStore.get() ?: return@withLock false
                 val runtime = SessionRuntimeCodec.decode(snapshot.payloadJson)
+                if (runtime?.isFinished == true) {
+                    val saved =
+                        log(
+                            token = snapshot.token,
+                            runtime = runtime,
+                            outcome = runtime.outcome ?: SessionOutcome.COMPLETED,
+                            endedWall = snapshot.savedAtWallMs,
+                            meditatedMs = runtime.accumulatedMeditatedMs,
+                        )
+                    if (saved) activeSessionDataStore.clear()
+                    alarms.cancel()
+                    coordinator.release(ActivePracticeType.SEQUENCE)
+                    return@withLock false
+                }
                 val nowWall = clock.currentTimeMillis()
                 val stale =
                     runtime == null ||
                         snapshot.bootCount != bootCountProvider.bootCount() ||
                         nowWall > (snapshot.plannedEndWallMs ?: (snapshot.savedAtWallMs + OPEN_ENDED_STALE_MS)) + STALE_GRACE_MS
                 if (stale) {
-                    if (runtime != null) log(runtime, SessionOutcome.INTERRUPTED, endedWall = snapshot.savedAtWallMs, meditatedMs = runtime.accumulatedMeditatedMs)
-                    activeSessionDataStore.clear()
+                    val saved =
+                        if (runtime != null) {
+                            log(
+                                token = snapshot.token,
+                                runtime = runtime,
+                                outcome = SessionOutcome.INTERRUPTED,
+                                endedWall = snapshot.savedAtWallMs,
+                                meditatedMs = runtime.accumulatedMeditatedMs,
+                            )
+                        } else {
+                            true
+                        }
+                    if (saved) activeSessionDataStore.clear()
                     alarms.cancel()
                     coordinator.release(ActivePracticeType.SEQUENCE)
                     return@withLock false
@@ -220,7 +422,6 @@ constructor(
                 // Do not advance here: an overdue boundary re-arms in the past and fires at once,
                 // so onAlarm (not restore) rings its bell exactly once.
                 commit(snapshot.token, runtime)
-                true
             }
         if (restored) {
             startService()
@@ -232,40 +433,60 @@ constructor(
         _session.compareAndSet(_session.value?.takeIf { it.runtime.isFinished }, null)
     }
 
-    /** Applies [transform] under the mutex and commits; returns whether the runtime changed. */
+    /** Applies [transform] under the mutex and commits; returns whether the runtime changed and saved durably. */
     private suspend fun mutate(transform: (ActiveSession) -> SessionRuntime): Boolean = mutex.withLock {
         val active = _session.value ?: return@withLock false
         if (active.runtime.isFinished) return@withLock false
         val next = transform(active)
         if (next == active.runtime) return@withLock false
         commit(active.token, next)
-        true
     }
 
-    /** Publishes [runtime] and makes it durable: next alarm + snapshot, or log + cleanup when finished. */
-    private suspend fun commit(token: String, runtime: SessionRuntime) {
+    /** Publishes [runtime] and makes it durable: next alarm + snapshot, or idempotent log + cleanup when finished. */
+    private suspend fun commit(token: String, runtime: SessionRuntime): Boolean {
+        val previous = _session.value
         _session.value = ActiveSession(token, runtime)
         if (runtime.isFinished) {
             alarms.cancel()
-            log(runtime, runtime.outcome ?: SessionOutcome.COMPLETED, endedWall = clock.currentTimeMillis(), meditatedMs = runtime.accumulatedMeditatedMs)
-            activeSessionDataStore.clear()
+            val saved =
+                log(
+                    token = token,
+                    runtime = runtime,
+                    outcome = runtime.outcome ?: SessionOutcome.COMPLETED,
+                    endedWall = clock.currentTimeMillis(),
+                    meditatedMs = runtime.accumulatedMeditatedMs,
+                )
+            if (saved) {
+                runCatching { activeSessionDataStore.clear() }
+                    .onFailure { Log.w(TAG, "Could not clear active session snapshot after Room commit", it) }
+            }
             coordinator.release(ActivePracticeType.SEQUENCE)
-            return
+            return true
         }
         val boundary = SessionTimeline.nextBoundary(runtime)
-        if (boundary != null) alarms.schedule(token, runtime.transitionSeq, boundary.atElapsed) else alarms.cancel()
         val nowWall = clock.currentTimeMillis()
-        activeSessionDataStore.save(
-            ActiveSessionSnapshot(
-                token = token,
-                sequenceId = runtime.plan.sequenceId.value,
-                sequenceName = runtime.plan.sequenceName,
-                bootCount = bootCountProvider.bootCount(),
-                savedAtWallMs = nowWall,
-                plannedEndWallMs = plannedEndWall(runtime, nowWall),
-                payloadJson = SessionRuntimeCodec.encode(runtime),
-            ),
-        )
+        val persisted =
+            try {
+                activeSessionDataStore.save(
+                    ActiveSessionSnapshot(
+                        token = token,
+                        sequenceId = runtime.plan.sequenceId.value,
+                        sequenceName = runtime.plan.sequenceName,
+                        bootCount = bootCountProvider.bootCount(),
+                        savedAtWallMs = nowWall,
+                        plannedEndWallMs = plannedEndWall(runtime, nowWall),
+                        payloadJson = SessionRuntimeCodec.encode(runtime),
+                    ),
+                )
+                true
+            } catch (e: IOException) {
+                Log.e(TAG, "Could not persist active session snapshot; rolling back", e)
+                _session.value = previous
+                false
+            }
+        if (!persisted) return false
+        if (boundary != null) alarms.schedule(token, runtime.transitionSeq, boundary.atElapsed) else alarms.cancel()
+        return true
     }
 
     /** Known end for all-Timed remainders; `null` once a Count or OpenHorizon stage lies ahead (open-ended). */
@@ -282,28 +503,39 @@ constructor(
         return nowWall + prepLeft + stagesMs - consumed
     }
 
-    private suspend fun log(runtime: SessionRuntime, outcome: SessionOutcome, endedWall: Long, meditatedMs: Long) {
-        runCatching {
-            sessionLogDao.insert(
-                SessionLogEntity(
-                    sequenceId = runtime.plan.sequenceId.value.takeIf { it > 0L },
-                    sequenceName = runtime.plan.sequenceName,
-                    startedAt = runtime.startedWall,
-                    endedAt = endedWall,
-                    plannedSeconds = (runtime.plan.plannedMs / 1_000L).toInt(),
-                    meditatedSeconds = loggedSeconds(meditatedMs),
-                    stagesPlanned = runtime.plan.stages.size,
-                    stagesCompleted = runtime.completedStages.size,
-                    stagesSkipped = runtime.skippedStages.size,
-                    totalBreathsCounted = runtime.totalBreathsCounted,
-                    outcome = outcome.name,
-                    stagesJson = SessionRuntimeCodec.encodeStageOutcomes(runtime),
-                ),
-            )
-        }.onFailure { Log.e(TAG, "Could not log session", it) }
+    private suspend fun log(
+        token: String,
+        runtime: SessionRuntime,
+        outcome: SessionOutcome,
+        endedWall: Long,
+        meditatedMs: Long,
+    ): Boolean = runCatching {
+        sessionLogDao.insertIdempotent(
+            SessionLogEntity(
+                sequenceId = runtime.plan.sequenceId.value.takeIf { it > 0L },
+                sequenceName = runtime.plan.sequenceName,
+                startedAt = runtime.startedWall,
+                endedAt = endedWall,
+                plannedSeconds = (runtime.plan.plannedMs / 1_000L).toInt(),
+                meditatedSeconds = loggedSeconds(meditatedMs),
+                stagesPlanned = runtime.plan.stages.size,
+                stagesCompleted = runtime.completedStages.size,
+                stagesSkipped = runtime.skippedStages.size,
+                totalBreathsCounted = runtime.totalBreathsCounted,
+                outcome = outcome.name,
+                stagesJson = SessionRuntimeCodec.encodeStageOutcomes(runtime),
+                practiceToken = token,
+            ),
+        )
+        true
+    }.onFailure { Log.e(TAG, "Could not log session", it) }.getOrDefault(false)
+
+    private fun currentStageInstanceId(runtime: SessionRuntime): String? {
+        val inStage = runtime.cursor as? RuntimeCursor.InStage ?: return null
+        return "${inStage.index}:${runtime.plan.stages.getOrNull(inStage.index)?.id?.value ?: 0L}"
     }
 
-    /** Outside the mutex; a cold background start may be refused and the next alarm/activity attaches it. */
+    /** Outside the mutex; a cold background start may be refused and the next alarm attaches it. */
     private fun startService() {
         try {
             serviceLauncher.start()
@@ -315,9 +547,16 @@ constructor(
     /** Fire-and-forget on the application scope; never awaited by callers (plan §6.2.1). */
     private fun ring(bell: Bell?) {
         if (bell == null) return
+        val startedAt = clock.elapsedRealtime()
         bellJob =
             appScope.launch {
-                bellPlayer.play(bell.toCue(), settingsRepository.settings.first().toBellPlayback())
+                val playback = settingsRepository.settings.first().toBellPlayback()
+                val cue = bell.toCue()
+                val hapticSpan = cue.hapticSpanMs(playback)
+                if (hapticSpan > 0L) {
+                    sensoryArbiter.request(SensoryPriority.STAGE_BOUNDARY, createdAtElapsed = startedAt, durationMs = hapticSpan) {}
+                }
+                bellPlayer.play(cue, playback)
             }
     }
 

@@ -1,5 +1,7 @@
 package dev.zen.feature.liminal.domain
 
+import dev.zen.core.common.ReceiptLedger
+
 /** Where the night stands (plan 0002 §4.3). */
 enum class NightPhase {
     /** 3-min bedtime totem priming while still awake. */
@@ -111,6 +113,10 @@ data class NightRuntime(
     val transitionSeq: Int = 0,
     val endedElapsed: Long? = null,
     val outcome: NightOutcome? = null,
+    /** Per-source high-water receipt ledger persisted atomically in the runtime snapshot (U3.2). */
+    val receiptLedger: ReceiptLedger = ReceiptLedger(),
+    /** Last `transitionSeq` whose cue output was claimed prior to delivery (U3.2). */
+    val claimedOutputSeq: Int? = null,
 ) {
     val isFinished: Boolean get() = phase == NightPhase.FINISHED
 

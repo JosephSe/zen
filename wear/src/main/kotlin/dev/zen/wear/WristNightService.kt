@@ -152,7 +152,15 @@ class WristNightService : Service() {
         sampling = Sampling(this).also { it.start() }
         scope.launch {
             val run = sampling ?: return@launch
-            delay(WristProtocolTiming.FIRST_VERDICT_MS)
+            if (!backgroundHeartRateAllowed(this@WristNightService)) {
+                delay(FOREGROUND_HR_MAX_MS)
+                if (sampling === run) {
+                    run.stopHeartRateOnly()
+                }
+                delay((WristProtocolTiming.FIRST_VERDICT_MS - FOREGROUND_HR_MAX_MS).coerceAtLeast(0L))
+            } else {
+                delay(WristProtocolTiming.FIRST_VERDICT_MS)
+            }
             while (sampling === run) {
                 reply(run.verdict())
                 if (SystemClock.elapsedRealtime() - run.session.startedElapsed >= SAMPLE_CAP_MS) break
@@ -262,14 +270,24 @@ class WristNightService : Service() {
             }
         }
 
-        fun verdict(): WristVerdict = session.verdict(SystemClock.elapsedRealtime(), WristRuntime.isCharging(context))
+        fun verdict(): WristVerdict {
+            val nowElapsed = SystemClock.elapsedRealtime()
+            if (!backgroundHeartRateAllowed(context) && nowElapsed - session.startedElapsed > FOREGROUND_HR_MAX_MS) {
+                return WristVerdict.UNKNOWN
+            }
+            return session.verdict(nowElapsed, WristRuntime.isCharging(context))
+        }
 
-        fun stop() {
-            sensors?.unregisterListener(this)
+        fun stopHeartRateOnly() {
             if (heartRateOn) {
                 heartRateOn = false
                 measure.unregisterMeasureCallbackAsync(DataType.HEART_RATE_BPM, heartRate)
             }
+        }
+
+        fun stop() {
+            sensors?.unregisterListener(this)
+            stopHeartRateOnly()
             wakeLock?.takeIf { it.isHeld }?.release()
             wakeLock = null
         }
@@ -304,11 +322,20 @@ class WristNightService : Service() {
         const val ACTION_STOP_SAMPLING = "dev.zen.wear.action.STOP_SAMPLING"
         const val ACTION_RESTORE = "dev.zen.wear.action.RESTORE"
 
+        /** Foreground-only watch HR sampling cap when background HR permission is missing (plan 0004 §5). */
+        const val FOREGROUND_HR_MAX_MS = 60_000L
+
         /** The runtime heart-rate permission for this Wear OS version. */
         val heartRatePermission: String
             get() = if (Build.VERSION.SDK_INT >= BAKLAVA) HEALTH_READ_HEART_RATE else Manifest.permission.BODY_SENSORS
 
+        /** The runtime background heart-rate permission for this Wear OS version. */
+        val backgroundHeartRatePermission: String
+            get() = if (Build.VERSION.SDK_INT >= BAKLAVA) HEALTH_READ_HEART_RATE_IN_BACKGROUND else Manifest.permission.BODY_SENSORS_BACKGROUND
+
         fun heartRateAllowed(context: Context): Boolean = context.checkSelfPermission(heartRatePermission) == PackageManager.PERMISSION_GRANTED
+
+        fun backgroundHeartRateAllowed(context: Context): Boolean = context.checkSelfPermission(backgroundHeartRatePermission) == PackageManager.PERMISSION_GRANTED
 
         /** Wear OS 4+ (Android 13) hides the notification, and so the Ongoing Activity, until the user allows it. */
         fun notificationsAllowed(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -362,6 +389,7 @@ class WristNightService : Service() {
 
         private const val BAKLAVA = 36
         private const val HEALTH_READ_HEART_RATE = "android.permission.health.READ_HEART_RATE"
+        private const val HEALTH_READ_HEART_RATE_IN_BACKGROUND = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
     }
 }
 

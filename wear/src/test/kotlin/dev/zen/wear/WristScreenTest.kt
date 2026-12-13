@@ -5,10 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -36,6 +38,7 @@ class WristScreenTest {
         heartRate: Boolean = true,
         armed: Boolean = false,
         ambient: Boolean = false,
+        wakeGuardActive: Boolean = false,
         label: String? = null,
         linkAvailable: Boolean = true,
     ) {
@@ -45,6 +48,7 @@ class WristScreenTest {
                 heartRate = heartRate,
                 armed = armed,
                 ambient = ambient,
+                wakeGuardActive = wakeGuardActive,
                 linkAvailable = linkAvailable,
                 onTap = { taps++ },
                 onAllowHeartRate = {},
@@ -78,13 +82,47 @@ class WristScreenTest {
     }
 
     @Test
-    fun inAmbientMode_theScreenShowsNothingButBlack_yetStillTakesATap() {
+    fun inAmbientMode_theScreenShowsNothingButBlack_andIgnoresTaps() {
         show(armed = true, ambient = true, label = "Bookmarked")
 
         rule.onNodeWithTag("wrist_arm", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithTag("wrist_label", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithTag("wrist_tap_area").performClick()
+        assertThat(taps).isEqualTo(0)
+    }
+
+    @Test
+    fun duringAmbientWakeGuard_tapsAreIgnored_andPendingTapIsBoundedToOne() {
+        var guard by mutableStateOf(true)
+        rule.setContent {
+            WristScreen(
+                label = null,
+                heartRate = true,
+                armed = false,
+                ambient = false,
+                wakeGuardActive = guard,
+                linkAvailable = true,
+                onTap = { taps++ },
+                onAllowHeartRate = {},
+                onArm = { arms++ },
+                onDisarm = { disarms++ },
+            )
+        }
+
+        rule.onNodeWithTag("wrist_tap_area").performTouchInput { click(Offset(centerX, 16f)) }
+        assertThat(taps).isEqualTo(0)
+
+        guard = false
+        rule.waitForIdle()
+        rule.onNodeWithTag("wrist_tap_area").performTouchInput { click(Offset(centerX, 16f)) }
         assertThat(taps).isEqualTo(1)
+
+        WristRuntime.clearNotice()
+        assertThat(WristRuntime.markTapPending()).isTrue()
+        assertThat(WristRuntime.markTapPending()).isFalse()
+        WristRuntime.onPhoneUnreachable(atElapsed = 500L)
+        assertThat(WristRuntime.markTapPending()).isTrue()
+        WristRuntime.clearNotice()
     }
 
     @Test

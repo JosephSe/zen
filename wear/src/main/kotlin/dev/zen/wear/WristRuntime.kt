@@ -10,7 +10,9 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import dev.zen.core.wrist.GmsWristLink
+import dev.zen.core.wrist.WristHandshakeAck
 import dev.zen.core.wrist.WristLink
+import dev.zen.core.wrist.WristPracticeReceipt
 import dev.zen.core.wrist.WristProtocol
 import dev.zen.core.wrist.WristTapResult
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicLong
 
 /** Process-wide watch state shared by the screen and the services. */
 object WristRuntime {
@@ -47,21 +50,60 @@ object WristRuntime {
     /** The night service runs, so the phone's sampling requests always find it. */
     val armed: StateFlow<Boolean> = _armed.asStateFlow()
 
+    private val _pendingTap = MutableStateFlow(false)
+
+    /** Bounded max-1 in-flight practice input waiting for a phone receipt. */
+    val pendingTap: StateFlow<Boolean> = _pendingTap.asStateFlow()
+
+    private val _handshake = MutableStateFlow<WristHandshakeAck?>(null)
+    val handshake: StateFlow<WristHandshakeAck?> = _handshake.asStateFlow()
+
+    private val tapSeq = AtomicLong(0L)
+
     @Volatile private var link: WristLink? = null
 
     fun link(context: Context): WristLink = link ?: synchronized(this) {
         link ?: GmsWristLink(context.applicationContext, WristProtocol.PHONE_CAPABILITY).also { link = it }
     }
 
+    fun nextTapSeq(): Long = tapSeq.incrementAndGet()
+
+    fun markTapPending(): Boolean {
+        if (_pendingTap.value) return false
+        _pendingTap.value = true
+        return true
+    }
+
+    fun onHandshakeAck(ack: WristHandshakeAck) {
+        _handshake.value = ack
+    }
+
+    fun mapReceiptToTapResult(receipt: WristPracticeReceipt): WristTapResult {
+        WristTapResult.entries.firstOrNull { it.name == receipt.detail }?.let { return it }
+        return when (receipt.detail) {
+            "STAGE_ADVANCED" -> WristTapResult.STAGE_COMPLETE
+            "COUNTED" -> WristTapResult.BEAD
+            else -> WristTapResult.IGNORED
+        }
+    }
+
+    fun onPracticeReceipt(receipt: WristPracticeReceipt, atElapsed: Long = SystemClock.elapsedRealtime()) {
+        _pendingTap.value = false
+        _notice.value = WristNotice.Tap(mapReceiptToTapResult(receipt), atElapsed)
+    }
+
     fun onTapResult(result: WristTapResult, atElapsed: Long = SystemClock.elapsedRealtime()) {
+        _pendingTap.value = false
         _notice.value = WristNotice.Tap(result, atElapsed)
     }
 
     fun onPhoneUnreachable(atElapsed: Long = SystemClock.elapsedRealtime()) {
+        _pendingTap.value = false
         _notice.value = WristNotice.Unreachable(atElapsed)
     }
 
     internal fun clearNotice() {
+        _pendingTap.value = false
         _notice.value = null
     }
 
@@ -83,6 +125,25 @@ class WristVibes(
             @Suppress("DEPRECATION")
             context.getSystemService(Vibrator::class.java)
         }
+
+    /** True only when the motor supports subtle Ghost/feather cues (low-tick or amplitude control). */
+    fun supportsFeatherCues(): Boolean {
+        val motor = vibrator?.takeIf { it.hasVibrator() } ?: return false
+        val supportsLowTick =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                motor.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+        return supportsLowTick || motor.hasAmplitudeControl()
+    }
+
+    /**
+     * Plays Ghost/feather cues only on capable hardware (plan 0004 §5, U3.3). Returns `false` without
+     * vibrating if neither `PRIMITIVE_LOW_TICK` nor amplitude control is supported.
+     */
+    fun playFeather(pulses: List<WristPulse>): Boolean {
+        if (pulses.isEmpty() || !supportsFeatherCues()) return false
+        play(pulses)
+        return true
+    }
 
     fun play(pulses: List<WristPulse>) {
         val motor = vibrator?.takeIf { it.hasVibrator() } ?: return

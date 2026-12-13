@@ -1,6 +1,7 @@
 package dev.zen.feature.sequences.domain
 
 import dev.zen.core.common.PranicWaveMath
+import dev.zen.core.common.ReceiptLedger
 import kotlin.math.abs
 import kotlin.time.Duration
 
@@ -95,6 +96,10 @@ data class SessionRuntime(
     val transitionSeq: Int = 0,
     /** Set once [cursor] is [RuntimeCursor.Finished]. */
     val outcome: SessionOutcome? = null,
+    /** Per-source high-water receipt ledger persisted atomically in the runtime snapshot (U3.2). */
+    val receiptLedger: ReceiptLedger = ReceiptLedger(),
+    /** Last `transitionSeq` whose boundary bell was claimed prior to playback (U3.2). */
+    val claimedOutputSeq: Int? = null,
 ) {
     val isPaused: Boolean get() = pausedAtElapsed != null
     val isFinished: Boolean get() = cursor == RuntimeCursor.Finished

@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import dev.zen.core.designsystem.R
 import dev.zen.core.designsystem.theme.ZenTheme
+import dev.zen.core.designsystem.theme.isReducedMotionEnabled
 
 /**
  * For what lies under a [ZeroPhotonVeil]: while [veiled], it leaves the accessibility tree, so
@@ -46,19 +47,38 @@ fun ZeroPhotonVeil(
     onLongPress: (() -> Unit)? = null,
     onTapLabel: String? = null,
     onLongPressLabel: String? = null,
+    blindController: BlindInputController? = null,
+    surfaceSemantics: Modifier = Modifier,
     content: @Composable BoxScope.(contentColor: Color) -> Unit = {},
 ) {
     val veilBackground = Color.Black
     val contentColor = ZenTheme.colors.veilContent
     val interactionSource = remember { MutableInteractionSource() }
     val veilDescription = stringResource(R.string.veil_description)
+    val reducedMotion = isReducedMotionEnabled()
 
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(animationSpec = tween(durationMillis = 350)),
-        exit = fadeOut(animationSpec = tween(durationMillis = 250)),
+        enter = fadeIn(animationSpec = tween(durationMillis = if (reducedMotion) 0 else 240)),
+        exit = fadeOut(animationSpec = tween(durationMillis = if (reducedMotion) 0 else 180)),
     ) {
+        val inputModifier =
+            when {
+                blindController != null -> Modifier.blindInputSurface(blindController)
+
+                onTap != null || onLongPress != null ->
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClickLabel = onTapLabel,
+                        onLongClick = onLongPress,
+                        onLongClickLabel = onLongPressLabel,
+                        onClick = onTap ?: {},
+                    )
+
+                else -> Modifier
+            }
         Box(
             modifier =
             Modifier
@@ -66,20 +86,8 @@ fun ZeroPhotonVeil(
                 .background(veilBackground)
                 .testTag("zero_photon_veil")
                 .semantics { contentDescription = veilDescription }
-                .then(
-                    if (onTap != null || onLongPress != null) {
-                        Modifier.combinedClickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClickLabel = onTapLabel,
-                            onLongClick = onLongPress,
-                            onLongClickLabel = onLongPressLabel,
-                            onClick = onTap ?: {},
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+                .then(surfaceSemantics)
+                .then(inputModifier),
             contentAlignment = Alignment.Center,
         ) {
             if (!pitchBlack) {

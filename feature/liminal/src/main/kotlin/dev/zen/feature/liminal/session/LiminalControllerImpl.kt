@@ -6,11 +6,19 @@ import dev.zen.core.audio.BellCue
 import dev.zen.core.audio.BellPlaybackSettings
 import dev.zen.core.audio.BellPlayer
 import dev.zen.core.audio.HapticCuePlayer
+import dev.zen.core.audio.SensoryArbiter
+import dev.zen.core.audio.SensoryArbiterImpl
+import dev.zen.core.audio.SensoryPriority
 import dev.zen.core.common.ActivePracticeCoordinator
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.BootCountProvider
 import dev.zen.core.common.Clock
+import dev.zen.core.common.PracticeInput
+import dev.zen.core.common.PracticeInputKind
+import dev.zen.core.common.PracticeInputSource
+import dev.zen.core.common.PracticeReceipt
+import dev.zen.core.common.ReceiptStatus
 import dev.zen.core.database.dao.LiminalDao
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
@@ -42,6 +50,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -64,8 +73,42 @@ constructor(
     private val recorder: VoiceMemoRecorder,
     private val wrist: WristLink,
     @param:ApplicationScope private val appScope: CoroutineScope,
+    private val sensoryArbiter: SensoryArbiter,
 ) : LiminalController,
     WristCueDeclineHandler {
+    constructor(
+        clock: Clock,
+        liminalDao: LiminalDao,
+        snapshots: ActiveLiminalDataStore,
+        alarms: LiminalAlarms,
+        bellPlayer: BellPlayer,
+        haptics: HapticCuePlayer,
+        coordinator: ActivePracticeCoordinator,
+        serviceLauncher: LiminalServiceLauncher,
+        bootCountProvider: BootCountProvider,
+        gates: RemGates,
+        memos: VoiceMemoStore,
+        recorder: VoiceMemoRecorder,
+        wrist: WristLink,
+        appScope: CoroutineScope,
+    ) : this(
+        clock = clock,
+        liminalDao = liminalDao,
+        snapshots = snapshots,
+        alarms = alarms,
+        bellPlayer = bellPlayer,
+        haptics = haptics,
+        coordinator = coordinator,
+        serviceLauncher = serviceLauncher,
+        bootCountProvider = bootCountProvider,
+        gates = gates,
+        memos = memos,
+        recorder = recorder,
+        wrist = wrist,
+        appScope = appScope,
+        sensoryArbiter = SensoryArbiterImpl(haptics, clock),
+    )
+
     private val mutex = Mutex()
     private val _night = MutableStateFlow<ActiveNight?>(null)
     override val night: StateFlow<ActiveNight?> = _night.asStateFlow()
@@ -91,7 +134,11 @@ constructor(
             mutex.withLock {
                 if (_night.value?.runtime?.isFinished == false) return@withLock false
                 if (!coordinator.tryAcquire(ActivePracticeType.LIMINAL)) return@withLock false
-                commit(UUID.randomUUID().toString(), LiminalTimeline.start(config, clock.elapsedRealtime(), clock.currentTimeMillis()))
+                val ok = commit(UUID.randomUUID().toString(), LiminalTimeline.start(config, clock.elapsedRealtime(), clock.currentTimeMillis()))
+                if (!ok) {
+                    coordinator.release(ActivePracticeType.LIMINAL)
+                    return@withLock false
+                }
                 true
             }
         if (!started) return NightStartResult.BUSY
@@ -100,20 +147,27 @@ constructor(
     }
 
     override suspend fun tap(feelOnPhone: Boolean): NightTapKind {
+        val tapAt = clock.elapsedRealtime()
         val kind =
             mutex.withLock {
                 val active = _night.value ?: return@withLock NightTapKind.IGNORED
-                val result = LiminalTimeline.tap(active.runtime, clock.elapsedRealtime())
-                if (result.kind != NightTapKind.IGNORED) commit(active.token, result.runtime)
+                val result = LiminalTimeline.tap(active.runtime, tapAt)
+                if (result.kind == NightTapKind.IGNORED) return@withLock NightTapKind.IGNORED
+                if (!commit(active.token, result.runtime)) return@withLock NightTapKind.IGNORED
                 result.kind
             }
         // A wrist tap is ticked on the watch; the phone on the nightstand stays still.
         when (kind) {
-            NightTapKind.BOOKMARKED -> if (feelOnPhone) haptics.beadTick()
+            NightTapKind.BOOKMARKED ->
+                if (feelOnPhone) {
+                    sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = tapAt) { it.beadTick() }
+                }
 
             NightTapKind.WAKE_ACKNOWLEDGED -> {
                 stopCue()
-                if (feelOnPhone) haptics.milestoneTick()
+                if (feelOnPhone) {
+                    sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = tapAt) { it.milestoneTick() }
+                }
             }
 
             NightTapKind.IGNORED -> Unit
@@ -121,18 +175,107 @@ constructor(
         return kind
     }
 
+    override suspend fun handlePracticeInput(input: PracticeInput): PracticeReceipt {
+        if (_night.value == null) restoreIfNeeded()
+        val nowElapsed = clock.elapsedRealtime()
+        var tapKind = NightTapKind.IGNORED
+        val receipt =
+            mutex.withLock {
+                val active =
+                    _night.value
+                        ?: return@withLock PracticeReceipt(
+                            practiceToken = input.practiceToken,
+                            eventId = input.eventId,
+                            source = input.source,
+                            sourceSequence = input.sourceSequence,
+                            status = ReceiptStatus.IGNORED,
+                            detail = "NO_ACTIVE_NIGHT",
+                        )
+                active.runtime.receiptLedger.preflight(input, active.token)?.let { preflightReceipt ->
+                    return@withLock preflightReceipt
+                }
+                val supported = input.inputKind == PracticeInputKind.NIGHT_BOOKMARK || input.inputKind == PracticeInputKind.NIGHT_WAKE_ACK
+                if (!supported) {
+                    val ignored =
+                        PracticeReceipt(
+                            practiceToken = input.practiceToken,
+                            eventId = input.eventId,
+                            source = input.source,
+                            sourceSequence = input.sourceSequence,
+                            status = ReceiptStatus.IGNORED,
+                            detail = "UNSUPPORTED_KIND",
+                        )
+                    val updatedRuntime = active.runtime.copy(receiptLedger = active.runtime.receiptLedger.record(input, ignored))
+                    return@withLock if (commit(active.token, updatedRuntime)) ignored else ignored.copy(status = ReceiptStatus.SAVE_FAILED)
+                }
+                // Delayed bookmarks retain uncertainty and are never backdated to cancel cues already delivered.
+                val timingUncertain = input.ageMs > PracticeInput.MAX_COUNT_AGE_MS
+                val result = LiminalTimeline.tap(active.runtime, nowElapsed)
+                tapKind = result.kind
+                val status =
+                    when (result.kind) {
+                        NightTapKind.BOOKMARKED, NightTapKind.WAKE_ACKNOWLEDGED -> ReceiptStatus.ACCEPTED
+                        NightTapKind.IGNORED -> ReceiptStatus.IGNORED
+                    }
+                val detail =
+                    when {
+                        result.kind != NightTapKind.IGNORED -> result.kind.name
+                        active.runtime.phase == NightPhase.CONDITIONING -> "CONDITIONING"
+                        else -> "IGNORED"
+                    }
+                val candidateReceipt =
+                    PracticeReceipt(
+                        practiceToken = input.practiceToken,
+                        eventId = input.eventId,
+                        source = input.source,
+                        sourceSequence = input.sourceSequence,
+                        status = status,
+                        detail = detail,
+                        timingUncertain = timingUncertain,
+                    )
+                val updatedRuntime =
+                    result.runtime.copy(
+                        receiptLedger = result.runtime.receiptLedger.record(input, candidateReceipt),
+                    )
+                if (!commit(active.token, updatedRuntime)) {
+                    tapKind = NightTapKind.IGNORED
+                    return@withLock candidateReceipt.copy(status = ReceiptStatus.SAVE_FAILED, detail = "SAVE_FAILED")
+                }
+                candidateReceipt
+            }
+        if (receipt.status == ReceiptStatus.ACCEPTED) {
+            val feelOnPhone = input.source != PracticeInputSource.WRIST
+            when (tapKind) {
+                NightTapKind.BOOKMARKED ->
+                    if (feelOnPhone) {
+                        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = nowElapsed) { it.beadTick() }
+                    }
+
+                NightTapKind.WAKE_ACKNOWLEDGED -> {
+                    stopCue()
+                    if (feelOnPhone) {
+                        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = nowElapsed) { it.milestoneTick() }
+                    }
+                }
+
+                NightTapKind.IGNORED -> Unit
+            }
+        }
+        return receipt
+    }
+
     override suspend fun startVoiceMemo(): Boolean = memoMutex.withLock {
         if (memo != null) return@withLock true
+        val now = clock.elapsedRealtime()
         val bookmarked =
             mutex.withLock {
                 val active = _night.value ?: return@withLock null
                 val runtime = active.runtime
                 val allowed = runtime.config.voiceRecall && !runtime.isFinished && runtime.phase !in NO_MEMO_PHASES
                 if (!allowed) return@withLock null
-                val now = clock.elapsedRealtime()
                 val result = LiminalTimeline.tap(runtime, now)
                 if (result.kind != NightTapKind.BOOKMARKED) return@withLock null
-                commit(active.token, result.runtime)
+                if (!commit(active.token, result.runtime)) return@withLock null
                 PendingMemo(
                     token = active.token,
                     bookmarkElapsed = now,
@@ -146,13 +289,13 @@ constructor(
         if (file == null || !recorder.start(file)) {
             unmute()
             // The bookmark stands: one tick, as for a tap.
-            haptics.beadTick()
+            sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.beadTick() }
             return@withLock false
         }
         memo = bookmarked
         _recordingMemo.value = true
-        // Soft double pulse: "listening".
-        haptics.milestoneTick()
+        // H7: Soft double pulse: "listening".
+        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.memoListening() }
         memoCeiling =
             appScope.launch {
                 delay(MEMO_CEILING_MS)
@@ -178,24 +321,30 @@ constructor(
             memos.delete(pending.name)
             return
         }
-        // One soft closing tick: "kept".
-        haptics.beadTick()
         val linked =
             mutex.withLock {
                 val active = _night.value
                 if (active == null || active.token != pending.token || active.runtime.isFinished) return@withLock false
                 commit(active.token, LiminalTimeline.attachMemo(active.runtime, pending.bookmarkElapsed, pending.name))
-                true
             }
-        if (linked) return
+        if (linked) {
+            // H8: Soft closing tick only after durable link succeeds.
+            sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.memoRetained() }
+            return
+        }
         // The night ended (and was logged) while recording: link the row directly.
         val rows = runCatching { liminalDao.attachMemoPath(pending.nightStartedWall, pending.bookmarkWall, pending.name) }.getOrDefault(0)
-        if (rows == 0) memos.delete(pending.name)
+        if (rows == 0) {
+            memos.delete(pending.name)
+        } else {
+            sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.memoRetained() }
+        }
     }
 
     override suspend fun end() {
         stopCue()
         stopVoiceMemo()
+        sensoryArbiter.stopAll()
         mutex.withLock {
             val active = _night.value ?: return@withLock
             if (active.runtime.isFinished) return@withLock
@@ -224,9 +373,14 @@ constructor(
                 cue = transition.cue
                 profile = transition.runtime.config.profile
                 wristCue = transition.runtime.config.wristCue
+                val runtimeToPersist =
+                    if (transition.cue != null) {
+                        transition.runtime.copy(claimedOutputSeq = transition.runtime.transitionSeq)
+                    } else {
+                        transition.runtime
+                    }
                 // Commit even when nothing was due (an early delivery): this re-arms the alarm.
-                commit(token, transition.runtime)
-                true
+                commit(token, runtimeToPersist)
             }
         if (!handled) return
         startService()
@@ -245,6 +399,18 @@ constructor(
                 if (_night.value != null) return@withLock false
                 val snapshot = snapshots.get() ?: return@withLock false
                 val runtime = NightRuntimeCodec.decode(snapshot.payloadJson)
+                if (runtime?.isFinished == true) {
+                    val saved =
+                        log(
+                            token = snapshot.token,
+                            runtime = runtime,
+                            endedWall = runtime.wallTimeOf(runtime.endedElapsed ?: clock.elapsedRealtime()),
+                        )
+                    if (saved) snapshots.clear()
+                    alarms.cancel()
+                    coordinator.release(ActivePracticeType.LIMINAL)
+                    return@withLock false
+                }
                 val nowWall = clock.currentTimeMillis()
                 val stale =
                     runtime == null ||
@@ -252,10 +418,17 @@ constructor(
                         nowWall > (snapshot.plannedEndWallMs ?: (snapshot.savedAtWallMs + OPEN_ENDED_STALE_MS)) + STALE_GRACE_MS
                 if (stale) {
                     // elapsedRealtime from another boot is meaningless: close the night at its last save.
-                    if (runtime != null) {
-                        log(LiminalTimeline.end(runtime, runtime.startedElapsed, NightOutcome.INTERRUPTED), endedWall = snapshot.savedAtWallMs)
-                    }
-                    snapshots.clear()
+                    val saved =
+                        if (runtime != null) {
+                            log(
+                                token = snapshot.token,
+                                runtime = LiminalTimeline.end(runtime, runtime.startedElapsed, NightOutcome.INTERRUPTED),
+                                endedWall = snapshot.savedAtWallMs,
+                            )
+                        } else {
+                            true
+                        }
+                    if (saved) snapshots.clear()
                     alarms.cancel()
                     coordinator.release(ActivePracticeType.LIMINAL)
                     return@withLock false
@@ -265,7 +438,6 @@ constructor(
                 // Do not advance here: an overdue boundary re-arms in the past and fires at once,
                 // so onAlarm (not restore) rings its cue exactly once.
                 commit(snapshot.token, runtime)
-                true
             }
         if (restored) startService()
     }
@@ -274,33 +446,48 @@ constructor(
         _night.compareAndSet(_night.value?.takeIf { it.runtime.isFinished }, null)
     }
 
-    /** Publishes [runtime] and makes it durable: next alarm + snapshot, or log + cleanup when finished. */
-    private suspend fun commit(token: String, runtime: NightRuntime) {
+    /** Publishes [runtime] and makes it durable: next alarm + snapshot, or idempotent log + cleanup when finished. */
+    private suspend fun commit(token: String, runtime: NightRuntime): Boolean {
+        val previous = _night.value
         _night.value = ActiveNight(token, runtime)
         syncSampling(runtime)
         if (runtime.isFinished) {
             alarms.cancel()
-            log(runtime, endedWall = runtime.wallTimeOf(runtime.endedElapsed ?: clock.elapsedRealtime()))
-            snapshots.clear()
+            val saved = log(token, runtime, endedWall = runtime.wallTimeOf(runtime.endedElapsed ?: clock.elapsedRealtime()))
+            if (saved) {
+                runCatching { snapshots.clear() }
+                    .onFailure { Log.w(TAG, "Could not clear active night snapshot after Room commit", it) }
+            }
             coordinator.release(ActivePracticeType.LIMINAL)
-            return
+            return true
         }
         val next = LiminalTimeline.nextBoundaryAt(runtime)
+        val persisted =
+            try {
+                snapshots.save(
+                    ActiveLiminalSnapshot(
+                        token = token,
+                        bootCount = bootCountProvider.bootCount(),
+                        savedAtWallMs = clock.currentTimeMillis(),
+                        plannedEndWallMs = runtime.endsAtElapsed?.let(runtime::wallTimeOf),
+                        payloadJson = NightRuntimeCodec.encode(runtime),
+                    ),
+                )
+                true
+            } catch (e: IOException) {
+                Log.e(TAG, "Could not persist active night snapshot; rolling back", e)
+                _night.value = previous
+                previous?.runtime?.let(::syncSampling)
+                false
+            }
+        if (!persisted) return false
         if (next != null) alarms.schedule(token, runtime.transitionSeq, next) else alarms.cancel()
-        snapshots.save(
-            ActiveLiminalSnapshot(
-                token = token,
-                bootCount = bootCountProvider.bootCount(),
-                savedAtWallMs = clock.currentTimeMillis(),
-                plannedEndWallMs = runtime.endsAtElapsed?.let(runtime::wallTimeOf),
-                payloadJson = NightRuntimeCodec.encode(runtime),
-            ),
-        )
+        return true
     }
 
-    private suspend fun log(runtime: NightRuntime, endedWall: Long) {
+    private suspend fun log(token: String, runtime: NightRuntime, endedWall: Long): Boolean {
         val config = runtime.config
-        runCatching {
+        return runCatching {
             liminalDao.insertSessionWithEvents(
                 LiminalSessionEntity(
                     mode = config.mode.name,
@@ -314,6 +501,7 @@ constructor(
                     cuesDeferred = runtime.count(NightEventKind.GHOST_CUE_DEFERRED),
                     bookmarksCount = runtime.count(NightEventKind.USER_BOOKMARK),
                     outcome = (runtime.outcome ?: NightOutcome.COMPLETED).name,
+                    practiceToken = token,
                 ),
                 runtime.events.map { event ->
                     LiminalEventEntity(
@@ -327,7 +515,8 @@ constructor(
                     )
                 },
             )
-        }.onFailure { Log.e(TAG, "Could not log night", it) }
+            true
+        }.onFailure { Log.e(TAG, "Could not log night", it) }.getOrDefault(false)
     }
 
     /** Before a new night: drops memo files no logged bookmark links (half-written after process death). */
@@ -448,7 +637,7 @@ constructor(
 
         /** The totem is reserved for lucidity cues; the wake and the "lie down" nod use plain bells. */
         fun soundFor(kind: CueKind, profile: AcousticProfile): String = when (kind) {
-            CueKind.CONDITIONING, CueKind.GHOST -> BellCatalog.resolveTotem(profile.totemSoundId).id
+            CueKind.CONDITIONING, CueKind.GHOST -> profile.totemSoundId
             CueKind.WAKE -> BellCatalog.BOWL_SOFT
             CueKind.NOD -> BellCatalog.CHIME_WOOD
         }

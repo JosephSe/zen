@@ -62,7 +62,15 @@ constructor(
     private val haptics: HapticCuePlayer,
     private val clock: Clock,
     @param:ApplicationScope private val scope: CoroutineScope,
+    private val sensoryArbiter: SensoryArbiter,
 ) : PranicWavePlayer {
+    constructor(
+        sinkFactory: WaveSinkFactory,
+        backend: AudioBackend,
+        haptics: HapticCuePlayer,
+        clock: Clock,
+        scope: CoroutineScope,
+    ) : this(sinkFactory, backend, haptics, clock, scope, SensoryArbiterImpl(haptics, clock))
     private val lock = Any()
     private var current: Playback? = null
     private var paused: Playback? = null
@@ -265,8 +273,16 @@ constructor(
                 val position = PranicWaveMath.positionAt(cue.timing, waveMs)
                 val left = position.phaseDurationMs - position.phaseElapsedMs
                 when (position.phase) {
-                    WavePhase.INHALE -> haptics.breathWave(left, rising = true)
-                    WavePhase.EXHALE -> haptics.breathWave(left, rising = false)
+                    WavePhase.INHALE ->
+                        sensoryArbiter.request(SensoryPriority.WAVE, clock.elapsedRealtime(), left) {
+                            it.breathWave(left, rising = true)
+                        }
+
+                    WavePhase.EXHALE ->
+                        sensoryArbiter.request(SensoryPriority.WAVE, clock.elapsedRealtime(), left) {
+                            it.breathWave(left, rising = false)
+                        }
+
                     WavePhase.CROWN_HOLD, WavePhase.ROOT_HOLD -> Unit
                 }
                 boundaryMs = waveMs + left

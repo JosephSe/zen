@@ -27,6 +27,15 @@ class WristListenerService : WearableListenerService() {
 
                 WristProtocol.GHOST_TAP -> handleGhostTap(this@WristListenerService, node, WristProtocol.decodePulse(data), link)
 
+                WristProtocol.HANDSHAKE_ACK -> WristProtocol.decodeHandshakeAck(data)?.let { WristRuntime.onHandshakeAck(it) }
+
+                WristProtocol.PRACTICE_RECEIPT ->
+                    WristProtocol.decodePracticeReceipt(data)?.let { receipt ->
+                        WristRuntime.onPracticeReceipt(receipt)
+                        val mapped = WristRuntime.mapReceiptToTapResult(receipt)
+                        WristVibes(this@WristListenerService).playFeather(WristFeedback.tapAnswer(mapped))
+                    }
+
                 WristProtocol.TAP_RESULT ->
                     WristProtocol.decodeTapResult(data)?.let { result ->
                         WristRuntime.onTapResult(result)
@@ -47,7 +56,7 @@ class WristListenerService : WearableListenerService() {
             fromNode: String,
             pulseIndex: Int,
             link: WristLink = WristRuntime.link(context),
-            play: (List<WristPulse>) -> Unit = { WristVibes(context).play(it) },
+            play: (List<WristPulse>) -> Unit = { WristVibes(context).playFeather(it) },
         ): Boolean {
             if (!link.transportAvailable) return true
             if (!WristRuntime.isCharging(context)) {

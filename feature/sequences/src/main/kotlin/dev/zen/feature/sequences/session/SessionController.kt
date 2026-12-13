@@ -1,5 +1,8 @@
 package dev.zen.feature.sequences.session
 
+import dev.zen.core.common.PracticeInput
+import dev.zen.core.common.PracticeReceipt
+import dev.zen.core.common.ReceiptStatus
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionRuntime
@@ -45,6 +48,15 @@ interface SessionController {
 
     /** Count-stage breath tap (screen tap, Volume Down or the watch). `null` when ignored. [feelOnPhone] `false` (a wrist tap) skips the phone's tick. */
     suspend fun recordCountTap(feelOnPhone: Boolean = true): TapFeedback?
+
+    /** Versioned input handler with durable receipt deduplication (plan 0004 §4.1, U3.2). */
+    suspend fun handlePracticeInput(input: PracticeInput): PracticeReceipt = PracticeReceipt(
+        practiceToken = input.practiceToken,
+        eventId = input.eventId,
+        source = input.source,
+        sourceSequence = input.sourceSequence,
+        status = ReceiptStatus.IGNORED,
+    )
 
     /** Exact-alarm delivery. Stale or duplicate `token`/`sequenceNumber` pairs are ignored. */
     suspend fun onAlarm(token: String, sequenceNumber: Int)

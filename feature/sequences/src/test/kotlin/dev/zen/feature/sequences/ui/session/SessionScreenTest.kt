@@ -6,12 +6,17 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -187,13 +192,20 @@ class SessionScreenTest {
             composeTestRule.onNodeWithTag(tag).assertDoesNotExist()
         }
 
+        // Raw tap in Timed sit does not reveal; TalkBack's named OnClick action reveals controls.
         composeTestRule.onNodeWithTag("zero_photon_veil").performClick()
-        composeTestRule.mainClock.advanceTimeBy(1_000L)
+        composeTestRule.mainClock.advanceTimeBy(400L)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("zero_photon_veil").performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(400L)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertDoesNotExist()
         composeTestRule.onNodeWithTag("session_end").assertExists()
     }
 
     @Test
-    fun veil_fallsAfterTheDelayAndATapLiftsIt() {
+    fun veil_fallsAfterTheDelayAnd900msHoldLiftsIt_withoutArmingSkipUntilRelease() {
         val harness = Harness(SessionTimeline.start(plan(timed(5.minutes)), 0L, 0L).runtime)
         composeTestRule.mainClock.autoAdvance = false
         show(harness)
@@ -203,9 +215,18 @@ class SessionScreenTest {
         composeTestRule.mainClock.advanceTimeBy(10_500L)
         composeTestRule.onNodeWithTag("zero_photon_veil").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("zero_photon_veil").performClick()
-        composeTestRule.mainClock.advanceTimeBy(1_000L)
+        // 900 ms hold reveals controls, keeping Skip/End disabled until finger lifts.
+        composeTestRule.onNodeWithTag("session_root").performTouchInput { down(0, center) }
+        composeTestRule.mainClock.advanceTimeBy(1_200L)
         composeTestRule.onNodeWithTag("zero_photon_veil").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("session_skip").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("session_end").assertIsNotEnabled()
+
+        composeTestRule.onNodeWithTag("session_root").performTouchInput { up(0) }
+        composeTestRule.mainClock.advanceTimeBy(100L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("session_skip").assertIsEnabled()
+        composeTestRule.onNodeWithTag("session_end").assertIsEnabled()
     }
 
     @Test
@@ -248,5 +269,17 @@ class SessionScreenTest {
 
         assertThat(harness.countTaps).isEqualTo(1)
         composeTestRule.onNodeWithTag("zero_photon_veil").assertIsDisplayed()
+
+        // Holding 900 ms on Count veil reveals controls without adding a bead.
+        composeTestRule.onNodeWithTag("zero_photon_veil").performTouchInput {
+            down(0, center)
+            advanceEventTime(950L)
+            move()
+            up(0)
+        }
+        composeTestRule.mainClock.advanceTimeBy(400L)
+        assertThat(harness.countTaps).isEqualTo(1)
+        composeTestRule.onNodeWithTag("zero_photon_veil").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("session_return_darkness").assertIsDisplayed()
     }
 }

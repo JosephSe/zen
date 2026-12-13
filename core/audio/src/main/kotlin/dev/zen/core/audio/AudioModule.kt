@@ -18,6 +18,9 @@ abstract class AudioModule {
     abstract fun bindHapticCuePlayer(impl: HapticCuePlayerImpl): HapticCuePlayer
 
     @Binds
+    abstract fun bindSensoryArbiter(impl: SensoryArbiterImpl): SensoryArbiter
+
+    @Binds
     abstract fun bindPranicWavePlayer(impl: PranicWavePlayerImpl): PranicWavePlayer
 
     @Binds

@@ -44,4 +44,46 @@ class WristProtocolTest {
         assertThat(WristTapHandler.route(listOf(idle))).isEqualTo(WristTapResult.IGNORED)
         assertThat(WristTapHandler.route(emptyList())).isEqualTo(WristTapResult.IGNORED)
     }
+
+    @Test
+    fun handshakeAndPracticeInputReceipt_roundTripAndRouteSafely() = runTest {
+        val handshake = WristHandshake(protocolVersion = WristProtocol.PROTOCOL_VERSION, practiceToken = "tok-1", stageInstanceId = "0:1", mode = "COUNT_SIT")
+        assertThat(WristProtocol.decodeHandshake(WristProtocol.encodeHandshake(handshake))).isEqualTo(handshake)
+
+        val ack = WristHandshakeAck(protocolVersion = WristProtocol.PROTOCOL_VERSION, accepted = true, reason = "COUNT_SIT", practiceToken = "tok-1", stageInstanceId = "0:1")
+        assertThat(WristProtocol.decodeHandshakeAck(WristProtocol.encodeHandshakeAck(ack))).isEqualTo(ack)
+
+        val input = WristPracticeInput(
+            protocolVersion = WristProtocol.PROTOCOL_VERSION,
+            practiceToken = "tok|1\\a",
+            stageInstanceId = "0:1",
+            eventId = "wear:7",
+            kind = "COUNT_TAP",
+            sourceSequence = 7L,
+            sourceBootId = 1,
+            ageMs = 15L,
+        )
+        val decodedInput = WristProtocol.decodePracticeInput(WristProtocol.encodePracticeInput(input))
+        assertThat(decodedInput).isEqualTo(input)
+
+        val receipt = WristPracticeReceipt(
+            protocolVersion = WristProtocol.PROTOCOL_VERSION,
+            practiceToken = "tok|1\\a",
+            eventId = "wear:7",
+            sourceSequence = 7L,
+            status = "APPLIED",
+            detail = "BEAD",
+            timingUncertain = false,
+        )
+        assertThat(WristProtocol.decodePracticeReceipt(WristProtocol.encodePracticeReceipt(receipt))).isEqualTo(receipt)
+
+        val handler =
+            object : WristTapHandler {
+                override suspend fun onWristTap(): WristTapResult? = null
+
+                override suspend fun onPracticeInput(input: WristPracticeInput): WristPracticeReceipt = receipt
+            }
+        val routed = WristTapHandler.routePracticeInput(listOf(WristTapHandler { null }, handler), input)
+        assertThat(routed).isEqualTo(receipt)
+    }
 }
