@@ -111,6 +111,7 @@ fun SequencesListRouteScreen(
     onStartSequence: (SequenceId, SadhanaDepth) -> Unit,
     onOpenHistory: () -> Unit,
     onReturnToSession: () -> Unit = {},
+    onOpenAcousticProfiles: (() -> Unit)? = null,
     embeddedInShell: Boolean = false,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -158,6 +159,7 @@ fun SequencesListRouteScreen(
         },
         onToggleHarmonicProgression = viewModel::toggleHarmonicProgression,
         onToggleAutoCountFromWave = viewModel::toggleAutoCountFromWave,
+        onOpenAcousticProfiles = onOpenAcousticProfiles,
         embeddedInShell = embeddedInShell,
     )
 }
@@ -186,6 +188,7 @@ fun SequencesListScreen(
     onReturnToSession: () -> Unit = {},
     onToggleHarmonicProgression: (SequenceId, Boolean) -> Unit = { _, _ -> },
     onToggleAutoCountFromWave: (SequenceId, Boolean) -> Unit = { _, _ -> },
+    onOpenAcousticProfiles: (() -> Unit)? = null,
     embeddedInShell: Boolean = false,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -248,12 +251,21 @@ fun SequencesListScreen(
                             .padding(horizontal = ZenDimens.ScreenPadding, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        InstrumentPrimaryButton(
-                            text = stringResource(R.string.sadhana_begin_cta),
-                            icon = Icons.Rounded.SelfImprovement,
-                            onClick = { onStartSequence(activeCard.id, selectedDepth) },
-                            modifier = Modifier.fillMaxWidth().testTag("sequence_start_${activeCard.id.value}"),
-                        )
+                        if (uiState.sitRunning) {
+                            InstrumentPrimaryButton(
+                                text = stringResource(R.string.sequences_return_to_sit),
+                                icon = Icons.Rounded.SelfImprovement,
+                                onClick = onReturnToSession,
+                                modifier = Modifier.fillMaxWidth().testTag("sequences_bottom_return"),
+                            )
+                        } else {
+                            InstrumentPrimaryButton(
+                                text = stringResource(R.string.sadhana_begin_cta),
+                                icon = Icons.Rounded.SelfImprovement,
+                                onClick = { onStartSequence(activeCard.id, selectedDepth) },
+                                modifier = Modifier.fillMaxWidth().testTag("sequence_start_${activeCard.id.value}"),
+                            )
+                        }
                     }
                 }
             }
@@ -432,6 +444,26 @@ fun SequencesListScreen(
                             onToggleAutoCount = { onToggleAutoCountFromWave(activeCard.id, it) },
                             onEditSequence = { onOpenSequence(activeCard.id) },
                         )
+                    }
+
+                    if (onOpenAcousticProfiles != null) {
+                        item(key = "studio_acoustic_profiles") {
+                            InstrumentCard(
+                                onClick = onOpenAcousticProfiles,
+                                modifier = Modifier.zenMinTouchTarget().testTag("studio_acoustic_profiles"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.studio_acoustic_profiles_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(R.string.studio_acoustic_profiles_subtitle),
+                                    style = ZenTheme.typographyTokens.secondaryReadable,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
 
                     // Footer links

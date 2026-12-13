@@ -45,6 +45,12 @@ interface PranicWavePlayer {
 
     /** Halts now and forgets the wave. Idempotent. */
     fun stop()
+
+    /**
+     * Fades the running wave out smoothly over [fadeMs] before stopping (plan 0004 §3.5: 120 ms
+     * release fade on Wave Sculptor preview). Defaults to immediate [stop] for fakes.
+     */
+    fun stopWithFade(fadeMs: Long = 120L) = stop()
 }
 
 @Singleton
@@ -98,6 +104,32 @@ constructor(
             current = null
             paused = null
             _isPlaying.value = false
+        }
+    }
+
+    override fun stopWithFade(fadeMs: Long) {
+        val fading =
+            synchronized(lock) {
+                val active = current ?: run {
+                    paused = null
+                    _isPlaying.value = false
+                    return
+                }
+                paused = null
+                _isPlaying.value = false
+                active
+            }
+        fading.requestToneFadeOut(fadeMs)
+        scope.launch {
+            delay(fadeMs.coerceAtLeast(0L) + 25L)
+            synchronized(lock) {
+                if (current === fading) {
+                    fading.halt()
+                    current = null
+                } else {
+                    fading.halt()
+                }
+            }
         }
     }
 
@@ -156,6 +188,10 @@ constructor(
             }
             if (cue.haptics) hapticJob = scope.launch { pulseHaptics() }
             return true
+        }
+
+        fun requestToneFadeOut(fadeMs: Long) {
+            tone?.requestFadeOut(fadeMs)
         }
 
         fun halt() {
@@ -247,10 +283,16 @@ constructor(
         private val onFailed: (ToneStream) -> Unit,
     ) {
         @Volatile private var halted = false
+
+        @Volatile private var activeSynth: PcmWaveSynth? = null
         private var sink: WaveSink? = null
 
         fun start() {
             Thread(::run, THREAD_NAME).apply { isDaemon = true }.start()
+        }
+
+        fun requestFadeOut(fadeMs: Long) {
+            activeSynth?.beginFadeOut(fadeMs)
         }
 
         fun halt() {
@@ -282,9 +324,10 @@ constructor(
             }
             try {
                 val synth = PcmWaveSynth(timing, startAtMs = fromMs, peak = PcmWaveSynth.DEFAULT_PEAK * BellGain.of(settings))
+                activeSynth = synth
                 val buffer = ShortArray(CHUNK_SAMPLES)
                 opened.play()
-                while (!halted) {
+                while (!halted && !synth.fadeOutFinished) {
                     synth.render(buffer)
                     var written = 0
                     while (written < buffer.size && !halted) {
@@ -295,6 +338,7 @@ constructor(
                 }
             } finally {
                 synchronized(this) {
+                    activeSynth = null
                     sink = null
                     opened.release()
                 }

@@ -3,11 +3,23 @@ package dev.zen.app.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.zen.core.audio.AudioRouteInfo
+import dev.zen.core.audio.AudioRouteMonitor
 import dev.zen.core.audio.BellCatalog
+import dev.zen.core.audio.BellPlayer
+import dev.zen.core.audio.HapticCuePlayer
+import dev.zen.core.audio.StreamStep
+import dev.zen.core.audio.StreamVolumes
 import dev.zen.core.common.ActivePracticeCoordinator
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.Clock
+import dev.zen.core.common.ReadinessClassifier
+import dev.zen.core.common.ReadinessException
+import dev.zen.core.common.ReadinessSeverity
+import dev.zen.core.common.SanctumEntryContext
+import dev.zen.core.common.SanctumFace
+import dev.zen.core.common.SanctumFaceResolver
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.ZenSettings
 import dev.zen.core.scheduling.BackgroundReliability
@@ -15,13 +27,24 @@ import dev.zen.core.scheduling.BackgroundReliabilityChecker
 import dev.zen.core.wrist.WristLink
 import dev.zen.feature.liminal.data.AcousticProfileRepository
 import dev.zen.feature.liminal.data.HealthAccess
+import dev.zen.feature.liminal.data.PowerState
+import dev.zen.feature.liminal.data.PowerStatus
 import dev.zen.feature.liminal.data.SleepStageSource
 import dev.zen.feature.liminal.data.TotemAudition
+import dev.zen.feature.liminal.domain.AcousticProfile
+import dev.zen.feature.liminal.domain.CalibrationFingerprintCodec
+import dev.zen.feature.liminal.domain.CalibrationFingerprintMatcher
+import dev.zen.feature.liminal.domain.CalibrationMatch
 import dev.zen.feature.liminal.domain.LiminalConfig
+import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightPhase
+import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.session.LiminalController
+import dev.zen.feature.liminal.session.NightStartResult
 import dev.zen.feature.sequences.data.SequenceRepository
+import dev.zen.feature.sequences.domain.MeditationSequence
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.StageSpec
@@ -36,12 +59,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.ZonedDateTime
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.minutes
 
 data class ActiveSanctumUi(
     val practiceType: ActivePracticeType,
@@ -59,6 +87,7 @@ data class HubSequenceUi(
     val hasPranicWave: Boolean,
     val depthPreviews: List<DepthPreview>,
     val countTargetBreaths: Int?,
+    val sequence: MeditationSequence,
 )
 
 data class HubLiminalUi(
@@ -71,37 +100,101 @@ data class HubLiminalUi(
     val audioOutput: AudioOutput,
     val silenceGateMinutes: Int,
     val wristGateEnabled: Boolean,
+    val routeLabel: String = AudioRouteInfo.PHONE_SPEAKER.label,
+    val calibrationMatch: CalibrationMatch = CalibrationMatch.UnverifiedLegacy,
+    val mode: LiminalMode = LiminalMode.PASSIVE_TLR,
+    val placement: PlacementMode = PlacementMode.MATTRESS_PILLOW,
 )
 
 data class HomeUiState(
     val activePractice: ActivePracticeType = ActivePracticeType.NONE,
     val activeSanctum: ActiveSanctumUi? = null,
+    val selectedFace: SanctumFace = SanctumFace.SIT,
+    val faceResolved: Boolean = false,
     val reliability: BackgroundReliability? = null,
     val zeroPhotonVeil: Boolean = true,
+    val nightSafeLatched: Boolean = false,
     val primarySequence: HubSequenceUi? = null,
     val liminalSummary: HubLiminalUi? = null,
+    val sitExceptions: List<ReadinessException> = emptyList(),
+    val tonightExceptions: List<ReadinessException> = emptyList(),
     val watchReachable: Boolean? = null,
     val watchTransportAvailable: Boolean = true,
     val healthAccess: HealthAccess = HealthAccess.UNAVAILABLE,
     val previewingTotem: Boolean = false,
-)
+    val armingNight: Boolean = false,
+    val armErrorMessage: String? = null,
+) {
+    val canStartSit: Boolean
+        get() = activePractice == ActivePracticeType.NONE && primarySequence != null
+
+    val canArmTonight: Boolean
+        get() =
+            activePractice == ActivePracticeType.NONE &&
+                liminalSummary != null &&
+                !armingNight &&
+                tonightExceptions.none { it.severity == ReadinessSeverity.BLOCKING }
+}
 
 @HiltViewModel
-class HomeViewModel private constructor(
+class HomeViewModel internal constructor(
     activePracticeCoordinator: ActivePracticeCoordinator,
-    settingsRepository: SettingsRepository?,
+    private val settingsRepository: SettingsRepository?,
     private val reliabilityChecker: BackgroundReliabilityChecker?,
     sequenceRepository: SequenceRepository?,
     sessionController: SessionController?,
     acousticProfileRepository: AcousticProfileRepository?,
-    liminalController: LiminalController?,
+    private val liminalController: LiminalController?,
     private val totemAudition: TotemAudition?,
     private val wristLink: WristLink?,
     private val sleepStageSource: SleepStageSource?,
     private val clock: Clock?,
-    @Suppress("UNUSED_PARAMETER") marker: Int,
+    private val bellPlayer: BellPlayer?,
+    private val streamVolumes: StreamVolumes?,
+    private val audioRouteMonitor: AudioRouteMonitor?,
+    private val powerStatus: PowerStatus?,
+    private val haptics: HapticCuePlayer?,
+    private val zonedDateTimeProvider: () -> ZonedDateTime,
 ) : ViewModel() {
     @Inject
+    constructor(
+        activePracticeCoordinator: ActivePracticeCoordinator,
+        settingsRepository: SettingsRepository,
+        reliabilityChecker: BackgroundReliabilityChecker,
+        sequenceRepository: SequenceRepository,
+        sessionController: SessionController,
+        acousticProfileRepository: AcousticProfileRepository,
+        liminalController: LiminalController,
+        totemAudition: TotemAudition,
+        wristLink: WristLink,
+        sleepStageSource: SleepStageSource,
+        clock: Clock,
+        bellPlayer: BellPlayer,
+        streamVolumes: StreamVolumes,
+        audioRouteMonitor: AudioRouteMonitor,
+        powerStatus: PowerStatus,
+        haptics: HapticCuePlayer,
+    ) : this(
+        activePracticeCoordinator = activePracticeCoordinator,
+        settingsRepository = settingsRepository,
+        reliabilityChecker = reliabilityChecker,
+        sequenceRepository = sequenceRepository,
+        sessionController = sessionController,
+        acousticProfileRepository = acousticProfileRepository,
+        liminalController = liminalController,
+        totemAudition = totemAudition,
+        wristLink = wristLink,
+        sleepStageSource = sleepStageSource,
+        clock = clock,
+        bellPlayer = bellPlayer,
+        streamVolumes = streamVolumes,
+        audioRouteMonitor = audioRouteMonitor,
+        powerStatus = powerStatus,
+        haptics = haptics,
+        zonedDateTimeProvider = { ZonedDateTime.now() },
+    )
+
+    /** 11-argument constructor preserved for existing MainAndHomeViewModelTest. */
     constructor(
         activePracticeCoordinator: ActivePracticeCoordinator,
         settingsRepository: SettingsRepository,
@@ -126,7 +219,12 @@ class HomeViewModel private constructor(
         wristLink = wristLink,
         sleepStageSource = sleepStageSource,
         clock = clock,
-        marker = 0,
+        bellPlayer = null,
+        streamVolumes = null,
+        audioRouteMonitor = null,
+        powerStatus = null,
+        haptics = null,
+        zonedDateTimeProvider = { ZonedDateTime.now() },
     )
 
     /** Lightweight constructor for standalone Compose unit tests. */
@@ -142,22 +240,64 @@ class HomeViewModel private constructor(
         wristLink = null,
         sleepStageSource = null,
         clock = null,
-        marker = 1,
+        bellPlayer = null,
+        streamVolumes = null,
+        audioRouteMonitor = null,
+        powerStatus = null,
+        haptics = null,
+        zonedDateTimeProvider = { ZonedDateTime.now() },
     )
 
     private val reliability = MutableStateFlow<BackgroundReliability?>(null)
     private val watchReachable = MutableStateFlow<Boolean?>(null)
     private val healthAccess = MutableStateFlow(sleepStageSource?.access() ?: HealthAccess.UNAVAILABLE)
     private val previewingTotem = MutableStateFlow(false)
+    private val armingNight = MutableStateFlow(false)
+    private val armErrorMessage = MutableStateFlow<String?>(null)
+
+    /**
+     * Open Sanctum face state (plan 0004 §2.2, U2.1):
+     * resolved once on cold/idle entry, then changed only by explicit user selection so a clock tick
+     * (e.g., 06:59 → 07:00) never rearranges an open route underneath the practitioner's finger.
+     */
+    private val selectedFace = MutableStateFlow<SanctumFace?>(null)
+    private var latestSettings: ZenSettings = ZenSettings()
+    private var latestProfile: AcousticProfile? = null
     private var playJob: Job? = null
     private var monitorJob: Job? = null
+
+    init {
+        if (settingsRepository != null) {
+            viewModelScope.launch {
+                settingsRepository.settings.collect { settings ->
+                    latestSettings = settings
+                    if (selectedFace.value == null) {
+                        val resolved =
+                            SanctumFaceResolver.resolve(
+                                SanctumEntryContext(
+                                    activePractice = activePracticeCoordinator.activePractice.value,
+                                    manualFace = settings.sanctumManualFace,
+                                    manualFaceExpiresAtEpochMs = settings.sanctumManualFaceExpiresAtEpochMs,
+                                    lastFace = settings.sanctumLastFace,
+                                    schedule = settings.nightWindowSchedule,
+                                    scheduleSuggestionEnabled = settings.autoNightAmber,
+                                    now = zonedDateTimeProvider(),
+                                ),
+                            )
+                        selectedFace.value = resolved.face
+                    }
+                }
+            }
+        } else {
+            selectedFace.value = SanctumFace.SIT
+        }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val tickFlow: Flow<Long> =
         if (clock == null) {
             flowOf(0L)
         } else {
-            // The elapsed clock only shows while a practice runs; an idle Hub does not wake every second.
             activePracticeCoordinator.activePractice.flatMapLatest { active ->
                 if (active == ActivePracticeType.NONE) {
                     flowOf(0L)
@@ -214,7 +354,7 @@ class HomeViewModel private constructor(
                     ActiveSanctumUi(
                         practiceType = ActivePracticeType.SEQUENCE,
                         title = "${runtime.plan.sequenceName.ifBlank { "Sadhana" }} · $stageName",
-                        subtitle = if (hasWave) "Pranic Wave active · Exact alarms armed" else "Exact alarms armed · Eyes-closed ready",
+                        subtitle = if (hasWave) "Pranic Wave active" else "Practice in progress",
                         stageBadge = stageBadge,
                         elapsedMs = elapsed,
                         progress = progress,
@@ -225,19 +365,19 @@ class HomeViewModel private constructor(
                     val runtime = activeNight?.runtime?.takeIf { !it.isFinished } ?: return@combine null
                     val phaseLabel =
                         when (runtime.phase) {
-                            NightPhase.CONDITIONING -> "CONDITIONING"
-                            NightPhase.SILENCE_GATE -> "SILENCE GATE"
-                            NightPhase.WBTB_WAKE -> "WBTB WAKE"
-                            NightPhase.WBTB_BRIDGE -> "WBTB BRIDGE"
-                            NightPhase.REM_WINDOWS -> "REM WINDOWS"
-                            NightPhase.FINISHED -> "COMPLETE"
+                            NightPhase.CONDITIONING -> "Conditioning"
+                            NightPhase.SILENCE_GATE -> "Silence gate"
+                            NightPhase.WBTB_WAKE -> "WBTB wake"
+                            NightPhase.WBTB_BRIDGE -> "WBTB bridge"
+                            NightPhase.REM_WINDOWS -> "Quiet windows"
+                            NightPhase.FINISHED -> "Complete"
                         }
                     val bookmarks = runtime.count(NightEventKind.USER_BOOKMARK)
                     val elapsed = (nowElapsed - runtime.startedElapsed).coerceAtLeast(0L)
                     ActiveSanctumUi(
                         practiceType = ActivePracticeType.LIMINAL,
-                        title = "Liminal Night Chamber",
-                        subtitle = if (bookmarks > 0) "$bookmarks phenomenon bookmarks logged" else "590 nm veil armed · Blind 1-tap ready",
+                        title = "Tonight in progress",
+                        subtitle = if (bookmarks > 0) "$bookmarks bookmarks saved" else "Night screen armed",
                         stageBadge = phaseLabel,
                         elapsedMs = elapsed,
                         progress = if (runtime.phase == NightPhase.REM_WINDOWS) 0.72f else 0.35f,
@@ -248,13 +388,60 @@ class HomeViewModel private constructor(
             }
         }
 
+    private val profilesFlow: Flow<List<AcousticProfile>> =
+        acousticProfileRepository?.observeProfiles() ?: flowOf(emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val nightStreamStepFlow: Flow<StreamStep?> =
+        if (streamVolumes == null) {
+            flowOf(null)
+        } else {
+            profilesFlow
+                .map { it.firstOrNull()?.audioOutput }
+                .distinctUntilChanged()
+                .flatMapLatest { output ->
+                    output?.let { streamVolumes.observe(it) } ?: flowOf(null)
+                }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val sitStreamStepFlow: Flow<StreamStep?> =
+        if (streamVolumes == null || settingsRepository == null) {
+            flowOf(null)
+        } else {
+            settingsRepository.settings
+                .map { it.audioOutput }
+                .distinctUntilChanged()
+                .flatMapLatest { output -> streamVolumes.observe(output) }
+        }
+
+    private val routeFlow: Flow<AudioRouteInfo> =
+        audioRouteMonitor?.observeRoute()?.onStart { emit(audioRouteMonitor.currentRoute()) }
+            ?: flowOf(AudioRouteInfo.PHONE_SPEAKER)
+
+    private val powerFlow: Flow<PowerState> =
+        powerStatus?.observe() ?: flowOf(PowerState(isCharging = false, batteryPct = -1))
+
+    private data class LiveEnvironment(
+        val route: AudioRouteInfo,
+        val sitStep: StreamStep?,
+        val nightStep: StreamStep?,
+        val power: PowerState,
+        val reliability: BackgroundReliability?,
+    )
+
+    private val environmentFlow: Flow<LiveEnvironment> =
+        combine(routeFlow, sitStreamStepFlow, nightStreamStepFlow, powerFlow, reliability) { route, sitStep, nightStep, power, rel ->
+            LiveEnvironment(route, sitStep, nightStep, power, rel)
+        }
+
     private val coreDataFlow =
         combine(
             activePracticeCoordinator.activePractice,
             sanctumFlow,
             settingsRepository?.settings ?: flowOf(ZenSettings()),
             sequenceRepository?.observeSequences() ?: flowOf(emptyList()),
-            acousticProfileRepository?.observeProfiles() ?: flowOf(emptyList()),
+            profilesFlow,
         ) { activePractice, sanctum, settings, sequences, profiles ->
             val primary = sequences.firstOrNull()
             val primaryUi =
@@ -278,15 +465,71 @@ class HomeViewModel private constructor(
                         hasPranicWave = hasWave,
                         depthPreviews = seq.depthPreviews(),
                         countTargetBreaths = totalCountBreaths,
+                        sequence = seq,
                     )
                 }
-
             val profile = profiles.firstOrNull()
+            latestProfile = profile
+            CoreSnapshot(
+                activePractice = activePractice,
+                sanctum = sanctum,
+                settings = settings,
+                primarySequence = primaryUi,
+                profile = profile,
+            )
+        }
+
+    private val auxiliaryFlow =
+        combine(
+            selectedFace,
+            watchReachable,
+            healthAccess,
+            previewingTotem,
+            combine(armingNight, armErrorMessage) { arming, err -> arming to err },
+        ) { face, watch, health, previewing, (arming, err) ->
+            AuxiliaryState(face, watch, health, previewing, arming, err)
+        }
+
+    val uiState: StateFlow<HomeUiState> =
+        combine(coreDataFlow, environmentFlow, auxiliaryFlow) { core, env, aux ->
+            val exactAlarmsAllowed = env.reliability?.exactAlarmsAllowed ?: true
+            val sitMutedLabel =
+                when {
+                    env.sitStep != null && env.sitStep.max > 0 && env.sitStep.current == 0 ->
+                        streamLabel(core.settings.audioOutput)
+
+                    bellPlayer != null && bellPlayer.isOutputStreamMuted(core.settings.audioOutput) ->
+                        streamLabel(core.settings.audioOutput)
+
+                    else -> null
+                }
+
+            val profile = core.profile
+            val fingerprints = CalibrationFingerprintCodec.decode(core.settings.calibrationFingerprintsJson)
+            val nightStreamMutedLabel =
+                if (profile != null && env.nightStep != null && env.nightStep.max > 0 && env.nightStep.current == 0) {
+                    streamLabel(profile.audioOutput)
+                } else {
+                    null
+                }
+            val calibrationMatch =
+                if (profile != null) {
+                    CalibrationFingerprintMatcher.evaluate(
+                        saved = fingerprints[profile.id],
+                        profile = profile,
+                        currentRoute = env.route,
+                        currentStreamStep = env.nightStep?.current ?: 0,
+                        currentPlacement = PlacementMode.MATTRESS_PILLOW,
+                    )
+                } else {
+                    CalibrationMatch.UnverifiedLegacy
+                }
+
             val liminalUi =
                 profile?.let { p ->
                     val gateMinutes =
-                        if (settings.liminalSilenceGateMinutes > 0) {
-                            settings.liminalSilenceGateMinutes
+                        if (core.settings.liminalSilenceGateMinutes > 0) {
+                            core.settings.liminalSilenceGateMinutes
                         } else {
                             LiminalConfig.DEFAULT_SILENCE_GATE.inWholeMinutes.toInt()
                         }
@@ -299,33 +542,43 @@ class HomeViewModel private constructor(
                         totemName = BellCatalog.displayName(p.totemSoundId),
                         audioOutput = p.audioOutput,
                         silenceGateMinutes = gateMinutes,
-                        wristGateEnabled = settings.liminalWristGate,
+                        wristGateEnabled = core.settings.liminalWristGate,
+                        routeLabel = env.route.label,
+                        calibrationMatch = calibrationMatch,
                     )
                 }
 
-            HomeUiState(
-                activePractice = activePractice,
-                activeSanctum = sanctum,
-                zeroPhotonVeil = settings.zeroPhotonVeil,
-                primarySequence = primaryUi,
-                liminalSummary = liminalUi,
-                watchTransportAvailable = wristLink?.transportAvailable ?: true,
-            )
-        }
+            val sitExceptions =
+                ReadinessClassifier.forSit(
+                    exactAlarmsAllowed = exactAlarmsAllowed,
+                    mutedStreamLabel = sitMutedLabel,
+                )
+            val tonightExceptions =
+                ReadinessClassifier.forTonight(
+                    exactAlarmsAllowed = exactAlarmsAllowed,
+                    mutedStreamLabel = nightStreamMutedLabel,
+                    calibrationMismatchReason = (calibrationMatch as? CalibrationMatch.Mismatch)?.reason,
+                    chargingOnBedding = profile != null && env.power.isCharging,
+                )
 
-    val uiState: StateFlow<HomeUiState> =
-        combine(
-            coreDataFlow,
-            reliability,
-            watchReachable,
-            healthAccess,
-            previewingTotem,
-        ) { base, rel, watch, health, previewing ->
-            base.copy(
-                reliability = rel,
-                watchReachable = watch,
-                healthAccess = health,
-                previewingTotem = previewing,
+            HomeUiState(
+                activePractice = core.activePractice,
+                activeSanctum = core.sanctum,
+                selectedFace = aux.face ?: SanctumFace.SIT,
+                faceResolved = aux.face != null,
+                reliability = env.reliability,
+                zeroPhotonVeil = core.settings.zeroPhotonVeil,
+                nightSafeLatched = core.settings.nightSafeLatched,
+                primarySequence = core.primarySequence,
+                liminalSummary = liminalUi,
+                sitExceptions = sitExceptions,
+                tonightExceptions = tonightExceptions,
+                watchReachable = aux.watch,
+                watchTransportAvailable = wristLink?.transportAvailable ?: true,
+                healthAccess = aux.health,
+                previewingTotem = aux.previewing,
+                armingNight = aux.arming,
+                armErrorMessage = aux.armError,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -333,9 +586,97 @@ class HomeViewModel private constructor(
             initialValue =
             HomeUiState(
                 activePractice = activePracticeCoordinator.activePractice.value,
+                selectedFace = selectedFace.value ?: SanctumFace.SIT,
+                faceResolved = selectedFace.value != null,
                 watchTransportAvailable = wristLink?.transportAvailable ?: true,
             ),
         )
+
+    fun selectFace(face: SanctumFace) {
+        selectedFace.value = face
+        armErrorMessage.value = null
+        val repo = settingsRepository ?: return
+        val now = zonedDateTimeProvider()
+        val expiresAt = latestSettings.nightWindowSchedule.nextBoundaryEpochMs(now)
+        viewModelScope.launch {
+            repo.update { current ->
+                current.copy(
+                    sanctumManualFace = face,
+                    sanctumManualFaceExpiresAtEpochMs = expiresAt,
+                    sanctumLastFace = face,
+                )
+            }
+        }
+    }
+
+    /**
+     * Commits Tonight's night plan directly from Sanctum's 1.5 s hold (plan 0004 §2.1, §6.2).
+     * Persists before confirming; failures stay in Night-safe with an explicit explanation.
+     */
+    fun armTonight(onArmed: () -> Unit) {
+        val controller = liminalController ?: return
+        val profile = latestProfile ?: return
+        if (armingNight.value) return
+        if (uiState.value.activePractice != ActivePracticeType.NONE) {
+            armErrorMessage.value = "Another practice is already running."
+            return
+        }
+        val reliabilityNow = reliabilityChecker?.check()
+        if (reliabilityNow != null) reliability.value = reliabilityNow
+        if (reliabilityNow?.exactAlarmsAllowed == false) {
+            armErrorMessage.value = "Exact alarms are required to arm tonight."
+            return
+        }
+
+        armingNight.value = true
+        armErrorMessage.value = null
+        viewModelScope.launch {
+            try {
+                val gate =
+                    if (latestSettings.liminalSilenceGateMinutes > 0) {
+                        latestSettings.liminalSilenceGateMinutes.minutes
+                    } else {
+                        LiminalConfig.DEFAULT_SILENCE_GATE
+                    }
+                val wristAllowed = wristLink?.transportAvailable == true
+                val wristCue =
+                    if (wristAllowed) {
+                        runCatching { WristCueMode.valueOf(latestSettings.liminalWristCue) }
+                            .getOrDefault(WristCueMode.OFF)
+                    } else {
+                        WristCueMode.OFF
+                    }
+                val config =
+                    LiminalConfig(
+                        mode = LiminalMode.PASSIVE_TLR,
+                        profile = profile,
+                        silenceGate = gate,
+                        placementMode = PlacementMode.MATTRESS_PILLOW,
+                        voiceRecall = latestSettings.liminalVoiceRecall,
+                        wristGate = wristAllowed && latestSettings.liminalWristGate,
+                        wristCue = wristCue,
+                    )
+                when (controller.start(config)) {
+                    NightStartResult.STARTED -> {
+                        haptics?.beadTick()
+                        onArmed()
+                    }
+
+                    NightStartResult.BUSY -> {
+                        armErrorMessage.value = "Another practice is already running."
+                    }
+                }
+            } catch (_: Exception) {
+                armErrorMessage.value = "Could not save tonight's plan. Nothing was armed."
+            } finally {
+                armingNight.value = false
+            }
+        }
+    }
+
+    fun onHoldStart() = haptics?.holdRamp()
+
+    fun onHoldCancel() = haptics?.cancel()
 
     fun refreshDiagnostics() {
         reliabilityChecker?.let { reliability.value = it.check() }
@@ -353,7 +694,6 @@ class HomeViewModel private constructor(
             stopTotemPreview()
             return
         }
-        // Never cut across a running sit's or night's bells.
         if (uiState.value.activePractice != ActivePracticeType.NONE) return
         playJob?.cancel()
         monitorJob?.cancel()
@@ -373,7 +713,6 @@ class HomeViewModel private constructor(
             }
     }
 
-    /** Ends only this screen's own preview; a sit's or night's bells are not ours to stop. */
     fun stopTotemPreview() {
         playJob?.cancel()
         monitorJob?.cancel()
@@ -385,6 +724,28 @@ class HomeViewModel private constructor(
     override fun onCleared() {
         stopTotemPreview()
     }
+
+    private fun streamLabel(output: AudioOutput): String = when (output) {
+        AudioOutput.ALARM -> "Alarm"
+        AudioOutput.MEDIA -> "Media"
+    }
+
+    private data class CoreSnapshot(
+        val activePractice: ActivePracticeType,
+        val sanctum: ActiveSanctumUi?,
+        val settings: ZenSettings,
+        val primarySequence: HubSequenceUi?,
+        val profile: AcousticProfile?,
+    )
+
+    private data class AuxiliaryState(
+        val face: SanctumFace?,
+        val watch: Boolean?,
+        val health: HealthAccess,
+        val previewing: Boolean,
+        val arming: Boolean,
+        val armError: String?,
+    )
 }
 
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

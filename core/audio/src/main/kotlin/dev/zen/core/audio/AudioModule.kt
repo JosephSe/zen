@@ -25,4 +25,7 @@ abstract class AudioModule {
 
     @Binds
     abstract fun bindStreamVolumes(impl: AndroidStreamVolumes): StreamVolumes
+
+    @Binds
+    abstract fun bindAudioRouteMonitor(impl: AndroidAudioRouteMonitor): AudioRouteMonitor
 }

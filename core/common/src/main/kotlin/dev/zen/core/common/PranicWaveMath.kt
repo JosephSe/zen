@@ -28,6 +28,8 @@ data class PranicWaveTiming(
         require(inhaleMs + crownHoldMs + exhaleMs + rootHoldMs > 0) { "A wave cycle needs a positive duration" }
     }
 
+    val baseCycleMs: Long get() = inhaleMs + crownHoldMs + exhaleMs + rootHoldMs
+
     fun baseMs(phase: WavePhase): Long = when (phase) {
         WavePhase.INHALE -> inhaleMs
         WavePhase.CROWN_HOLD -> crownHoldMs

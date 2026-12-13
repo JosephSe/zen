@@ -38,6 +38,8 @@ data class SequenceEditorUiState(
     val pendingStart: PendingStart? = null,
     /** Transient audio status; never part of the saved buffer. */
     val isBellPreviewPlaying: Boolean = false,
+    /** Transient Wave Sculptor audition playhead in ms from phase origin; `null` when silent. */
+    val wavePreviewElapsedMs: Long? = null,
     /** The selected system stream is at volume 0 (muted-stream warning). */
     val mutedOutput: AudioOutput? = null,
     /** There is an earlier version of the buffer to go back to. */

@@ -57,6 +57,14 @@
     <string name="calibration_exhausted_title">No tap up to −6 dB</string>
     <string name="calibration_exhausted_body">Raise the system volume one step and try again, or keep the loudest level.</string>
     <string name="calibration_use_loudest">Use −6 dB</string>
+    <string name="calibration_route_label">Output route: %1$s · %2$s</string>
+    <string name="calibration_tone_label">Tone: %1$s</string>
+    <string name="calibration_dbfs_note">dBFS is digital attenuation — not measured room dBA or ear-level SPL. The microphone is not used.</string>
+    <string name="calibration_route_changed">Audio route changed during calibration — verify output route and retry.</string>
+    <string name="calibration_second_pass">Verify with a second pass</string>
+    <string name="calibration_bracket_stable">Audibility bracket: %1$s to %2$s dBFS (not a laboratory hearing threshold). Keeping the quieter floor.</string>
+    <string name="calibration_bracket_diverged">Room or placement changed — keep the quieter plan or retry.</string>
+    <string name="calibration_placement_label">Placement</string>
 
     <!-- Night engine (L2) -->
     <string name="night_channel_name">Liminal night</string>

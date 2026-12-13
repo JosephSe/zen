@@ -236,4 +236,21 @@
         <item quantity="one">%1$d breath</item>
         <item quantity="other">%1$d breaths</item>
     </plurals>
+
+    <!-- Plan 0004 U2 Studio, Score & Wave Sculptor -->
+    <string name="studio_acoustic_profiles_title">Acoustic profiles &amp; Floor Finder</string>
+    <string name="studio_acoustic_profiles_subtitle">Calibrate bedside whisper floor and verify audio route</string>
+    <string name="editor_preview_depth_label">Preview depth</string>
+    <string name="editor_mode_editing_saved">Editing saved practice</string>
+    <string name="editor_mode_previewing">Previewing %1$s — saved values unchanged</string>
+    <string name="editor_begin_with_values">Begin with these values</string>
+    <string name="editor_repeat_unchanged">Repeat stays as saved</string>
+    <string name="wave_link_ratio">Link inhale/exhale</string>
+    <string name="wave_hear_one_cycle">Hold to hear one cycle</string>
+    <string name="wave_stop_cycle_preview">Stop preview</string>
+    <string name="wave_evolution_heading">Evolution (every 6 cycles)</string>
+    <string name="wave_evolution_ghost_toggle">Preview cap trace</string>
+    <string name="wave_evolution_ghost_note">Dashed trace previews the configured cap — not a forecast of the body.</string>
+    <string name="wave_exact_values_heading">Exact values</string>
+    <string name="wave_count_authority_label">Count authority</string>
 </resources>

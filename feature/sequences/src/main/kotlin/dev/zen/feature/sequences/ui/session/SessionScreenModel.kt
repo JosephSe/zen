@@ -1,15 +1,20 @@
 package dev.zen.feature.sequences.ui.session
 
+import dev.zen.core.designsystem.component.WaveSculptorMath
+import dev.zen.feature.sequences.domain.RoundsExpander
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionRuntime
 import dev.zen.feature.sequences.domain.SessionTimeline
 import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.domain.toTiming
+import dev.zen.feature.sequences.domain.waveConfig
 import dev.zen.feature.sequences.session.SessionPhase
 
 /**
- * What the eyes-closed session screen draws (plan §4.5), resolved without Android so the
- * readout and ring rules are unit-tested. Paused states freeze every value in place.
+ * What the eyes-closed session screen draws (plan §4.5, plan 0004 §3.4, U2.2), resolved without
+ * Android so the readout, aperture, Repeat lines, and monotonic wave phase are unit-tested.
+ * Paused states freeze every value in place.
  */
 data class SessionScreenModel(
     val sequenceName: String,
@@ -27,18 +32,32 @@ data class SessionScreenModel(
     val minimumMs: Long,
     val currentCount: Int,
     val targetCount: Int,
-    /** Inner ring: progress through the current prep or stage. */
+    /** Stage progress (`0..1`), used by the 120° Timed arc, OpenHorizon minimum, or Repeat step notch. */
     val stageProgress: Float,
-    /** Thin outer ring over the known (Timed + OpenHorizon minimum) durations; `null` when nothing is known. */
+    /** Retained for pure domain compatibility; SessionAperture no longer draws an outer dual ring. */
     val sequenceProgress: Float?,
     val outcome: SessionOutcome?,
+    /**
+     * Normalized `0..1` position within the active Pranic Wave glide (0 = root 144 Hz, 1 = crown 216 Hz),
+     * read from the exact same monotonic [PranicWaveMath] phase used by audio and haptics, or `null`
+     * when the current stage has no wave.
+     */
+    val waveElevation: Float? = null,
+    /** Parsed Repeat step name (e.g., `"Nabhi"` or `"Break"`) when playing an unrolled Repeat block. */
+    val repeatStepName: String? = null,
+    /** Parsed Repeat round line (e.g., `"Round 2 of 3"`) when playing an unrolled Repeat block. */
+    val repeatRoundLabel: String? = null,
 ) {
     /** Screen taps and Volume Down count breaths only now (plan §4.5). */
     val acceptsCountTaps: Boolean get() = phase == SessionPhase.COUNT && !isPaused
 
     val isFinished: Boolean get() = phase == SessionPhase.FINISHED
 
+    val isRepeatStage: Boolean get() = repeatStepName != null && repeatRoundLabel != null
+
     companion object {
+        private val REPEAT_SUFFIX_REGEX = Regex("""^(.+)\s+(\d+)/(\d+)$""")
+
         fun from(runtime: SessionRuntime, nowElapsed: Long): SessionScreenModel {
             val cursor = runtime.cursor
             val inStage = cursor as? RuntimeCursor.InStage
@@ -68,12 +87,20 @@ data class SessionScreenModel(
                     SessionPhase.OPEN_BEFORE_HORIZON -> fraction(active, minimumMs)
                     SessionPhase.OPEN_PAST_HORIZON, SessionPhase.FINISHED -> 1f
                 }
+            val waveElevation =
+                spec?.waveConfig?.let { wave ->
+                    WaveSculptorMath.elevationAt(wave.toTiming(), active)
+                }
+            val rawName = stage?.name.orEmpty()
+            val (repeatStep, repeatRound) =
+                if (phase == SessionPhase.TIMED) parseRepeatLabel(rawName) else (null to null)
+
             return SessionScreenModel(
                 sequenceName = runtime.plan.sequenceName,
                 phase = phase,
                 stageIndex = inStage?.index ?: -1,
                 stageCount = runtime.plan.stages.size,
-                stageName = stage?.name.orEmpty(),
+                stageName = rawName,
                 isPaused = runtime.isPaused,
                 remainingMs = if (phase == SessionPhase.OPEN_PAST_HORIZON) 0L else remaining,
                 pastHorizonMs = if (phase == SessionPhase.OPEN_PAST_HORIZON) (active - minimumMs).coerceAtLeast(0L) else 0L,
@@ -83,7 +110,21 @@ data class SessionScreenModel(
                 stageProgress = stageProgress,
                 sequenceProgress = sequenceProgress(runtime, phase, inStage?.index, active),
                 outcome = runtime.outcome,
+                waveElevation = waveElevation,
+                repeatStepName = repeatStep,
+                repeatRoundLabel = repeatRound,
             )
+        }
+
+        internal fun parseRepeatLabel(name: String): Pair<String?, String?> {
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) return null to null
+            if (trimmed == RoundsExpander.BREAK_NAME) return RoundsExpander.BREAK_NAME to "Between rounds"
+            val match = REPEAT_SUFFIX_REGEX.matchEntire(trimmed) ?: return null to null
+            val step = match.groupValues[1].trim()
+            val current = match.groupValues[2]
+            val total = match.groupValues[3]
+            return step to "Round $current of $total"
         }
 
         /** Known-duration progress: prep counts as 0, Count stages contribute nothing. */

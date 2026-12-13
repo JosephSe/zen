@@ -82,7 +82,7 @@ class MainViewModel internal constructor(
             settingsRepository.update { current ->
                 if (current.theme != ThemeMode.NIGHT_AMBER) lastNonAmberTheme = current.theme
                 if (currentlyNightAmber) {
-                    val disableAuto = current.autoNightAmber && isNightAmberWindow(localTimeProvider())
+                    val disableAuto = current.autoNightAmber && isNightAmberWindow(localTimeProvider(), current.nightWindowSchedule)
                     current.copy(
                         theme = if (current.theme == ThemeMode.NIGHT_AMBER) lastNonAmberTheme else current.theme,
                         autoNightAmber = if (disableAuto) false else current.autoNightAmber,
@@ -113,7 +113,7 @@ class MainViewModel internal constructor(
         viewModelScope.launch {
             settingsRepository.update { current ->
                 if (current.theme != ThemeMode.NIGHT_AMBER) lastNonAmberTheme = current.theme
-                val disableAuto = current.autoNightAmber && isNightAmberWindow(localTimeProvider())
+                val disableAuto = current.autoNightAmber && isNightAmberWindow(localTimeProvider(), current.nightWindowSchedule)
                 current.copy(
                     theme = if (current.theme == ThemeMode.NIGHT_AMBER) lastNonAmberTheme else current.theme,
                     autoNightAmber = if (disableAuto) false else current.autoNightAmber,

@@ -1,6 +1,8 @@
 package dev.zen.core.datastore
 
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.common.NightWindowSchedule
+import dev.zen.core.common.SanctumFace
 import dev.zen.core.common.ThemeMode
 
 data class ZenSettings(
@@ -17,6 +19,17 @@ data class ZenSettings(
      * 07:00 clock ticks, process restarts, and night completion until released by "Use daytime light".
      */
     val nightSafeLatched: Boolean = false,
+    /** Editable circadian night-window start in minutes from midnight (default 21:00 = 1260). */
+    val nightWindowStartMinutes: Int = NightWindowSchedule.DEFAULT_START_MINUTES,
+    /** Editable circadian night-window end in minutes from midnight (default 07:00 = 420). */
+    val nightWindowEndMinutes: Int = NightWindowSchedule.DEFAULT_END_MINUTES,
+    /** Explicit manual Sanctum face choice, valid until [sanctumManualFaceExpiresAtEpochMs]. */
+    val sanctumManualFace: SanctumFace? = null,
+    val sanctumManualFaceExpiresAtEpochMs: Long? = null,
+    /** Last Sanctum face visited; used when schedule suggestions are disabled. */
+    val sanctumLastFace: SanctumFace = SanctumFace.SIT,
+    /** Non-backed-up DataStore JSON map of acoustic profile ID → calibration fingerprint (U2.3; Room stays v6). */
+    val calibrationFingerprintsJson: String = "",
     val defaultStageBell: String = "bowl_soft",
     val defaultFinalBell: String = "gong_temple",
     val templatesSeeded: Boolean = false,
@@ -32,4 +45,7 @@ data class ZenSettings(
     val liminalWristGate: Boolean = false,
     /** Ghost Chime delivery with a watch: `OFF`, `WITH_CHIME` or `WRIST_ONLY` (plan 0003 §5.2). */
     val liminalWristCue: String = "OFF",
-)
+) {
+    val nightWindowSchedule: NightWindowSchedule
+        get() = NightWindowSchedule(nightWindowStartMinutes, nightWindowEndMinutes)
+}

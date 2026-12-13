@@ -36,8 +36,8 @@ import dev.zen.core.common.LightPolicy
 import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.liminal.navigation.CalibrationRoute
-import dev.zen.feature.liminal.navigation.LiminalHomeRoute
 import dev.zen.feature.liminal.navigation.NightRoute
+import dev.zen.feature.liminal.navigation.NightSetupRoute
 import dev.zen.feature.liminal.navigation.NightSummaryRoute
 import dev.zen.feature.liminal.navigation.liminalGraph
 import dev.zen.feature.liminal.navigation.navigateToInsights
@@ -178,6 +178,7 @@ class MainActivity : ComponentActivity() {
                 autoNightAmber = settings.autoNightAmber,
                 nightSafeLatched = settings.nightSafeLatched,
                 lightPolicy = routeLightPolicy,
+                nightWindowSchedule = settings.nightWindowSchedule,
             ) {
                 val view = LocalView.current
                 val isLight = ZenTheme.colors.isLight
@@ -194,13 +195,13 @@ class MainActivity : ComponentActivity() {
                     navController = navController,
                     featureEntries = featureEntries,
                     onOpenWatchSetup = {
-                        navController.navigate(LiminalHomeRoute) { launchSingleTop = true }
+                        navController.navigate(NightSetupRoute) { launchSingleTop = true }
                     },
-                    onToggleNightAmber = mainViewModel::toggleNightAmber,
                     onStartSequence = ::requestSessionStart,
                     onCalibrateProfile = { profileId ->
                         navController.navigate(CalibrationRoute(profileId)) { launchSingleTop = true }
                     },
+                    onReleaseNightSafeLatch = mainViewModel::releaseNightSafeLatch,
                     onReturnToActiveSession = { practice ->
                         when (practice) {
                             ActivePracticeType.SEQUENCE -> openSessionRequests.trySend(Unit)
@@ -212,11 +213,11 @@ class MainActivity : ComponentActivity() {
                         sequencesGraph(
                             navController = controller,
                             onStartSession = ::requestSessionStart,
-                            embeddedInShell = true,
+                            embeddedInShell = false,
                         )
                         liminalGraph(
                             navController = controller,
-                            embeddedInShell = true,
+                            embeddedInShell = false,
                         )
                     },
                 )
