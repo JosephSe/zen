@@ -7,21 +7,32 @@ import dev.zen.core.wrist.WristLink
 import dev.zen.core.wrist.WristProtocol
 import kotlinx.coroutines.launch
 
-/** Messages from the phone. Each is handled at once; sampling moves into [WristNightService]. */
+/**
+ * Messages from the phone, gated by [WristLink.acceptIncoming] (plan 0004 U1.1). Non-qualified or
+ * strict-offline-blocked Data Layer payloads and replies are dropped before touching sensors or haptics.
+ */
 class WristListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
-        when (event.path) {
-            WristProtocol.QUERY_STATE -> WristNightService.sample(this)
+        val link = WristRuntime.link(this)
+        if (!link.transportAvailable) return
+        val path = event.path
+        val node = event.sourceNodeId
+        val data = event.data
+        WristRuntime.scope.launch {
+            if (!link.acceptIncoming(node)) return@launch
+            when (path) {
+                WristProtocol.QUERY_STATE -> WristNightService.sample(this@WristListenerService, link)
 
-            WristProtocol.STOP_SAMPLING -> WristNightService.stopSampling(this)
+                WristProtocol.STOP_SAMPLING -> WristNightService.stopSampling(this@WristListenerService)
 
-            WristProtocol.GHOST_TAP -> handleGhostTap(this, event.sourceNodeId, WristProtocol.decodePulse(event.data))
+                WristProtocol.GHOST_TAP -> handleGhostTap(this@WristListenerService, node, WristProtocol.decodePulse(data), link)
 
-            WristProtocol.TAP_RESULT ->
-                WristProtocol.decodeTapResult(event.data)?.let { result ->
-                    WristRuntime.onTapResult(result)
-                    WristVibes(this).play(WristFeedback.tapAnswer(result))
-                }
+                WristProtocol.TAP_RESULT ->
+                    WristProtocol.decodeTapResult(data)?.let { result ->
+                        WristRuntime.onTapResult(result)
+                        WristVibes(this@WristListenerService).play(WristFeedback.tapAnswer(result))
+                    }
+            }
         }
     }
 
@@ -29,7 +40,7 @@ class WristListenerService : WearableListenerService() {
         /**
          * A Ghost Chime pulse for the wrist. A watch on its charger would only buzz the puck, so it
          * tells the phone instead, and a wrist-only night rings at the bedside after all.
-         * Returns `true` when the pulse was declined.
+         * Returns `true` when the pulse was declined or blocked by the sovereignty transport policy.
          */
         internal fun handleGhostTap(
             context: Context,
@@ -38,11 +49,16 @@ class WristListenerService : WearableListenerService() {
             link: WristLink = WristRuntime.link(context),
             play: (List<WristPulse>) -> Unit = { WristVibes(context).play(it) },
         ): Boolean {
+            if (!link.transportAvailable) return true
             if (!WristRuntime.isCharging(context)) {
                 play(WristFeedback.ghostTap(pulseIndex))
                 return false
             }
-            WristRuntime.scope.launch { link.reply(fromNode, WristProtocol.GHOST_TAP_DECLINED, WristProtocol.encodePulse(pulseIndex)) }
+            WristRuntime.scope.launch {
+                if (link.acceptIncoming(fromNode)) {
+                    link.reply(fromNode, WristProtocol.GHOST_TAP_DECLINED, WristProtocol.encodePulse(pulseIndex))
+                }
+            }
             return true
         }
     }

@@ -1,5 +1,6 @@
 package dev.zen.core.designsystem.theme
 
+import dev.zen.core.common.LightPolicy
 import dev.zen.core.common.ThemeMode
 import java.time.LocalTime
 
@@ -13,16 +14,45 @@ enum class EffectiveTheme {
 
 fun isNightAmberWindow(localTime: LocalTime = LocalTime.now()): Boolean = localTime.hour >= 21 || localTime.hour < 7
 
+/**
+ * Resolves the active [LightPolicy] (plan 0004 §2.2, U1.2):
+ * 1. An explicit route/veil policy ([LightPolicy.BLACK] or [LightPolicy.NIGHT_SAFE] or [LightPolicy.DAY]) wins.
+ * 2. Otherwise, a durable [nightSafeLatched] holds [LightPolicy.NIGHT_SAFE] across clock boundaries (e.g. 07:00),
+ *    process restarts, and night completion until the owner explicitly selects "Use daytime light".
+ * 3. Otherwise, [ThemeMode.NIGHT_AMBER] or [autoNightAmber] inside 21:00–07:00 enters [LightPolicy.NIGHT_SAFE].
+ * 4. Otherwise, [LightPolicy.DAY] preserves the owner's daytime/dark theme preference.
+ */
+fun resolveLightPolicy(
+    explicitPolicy: LightPolicy? = null,
+    nightSafeLatched: Boolean = false,
+    themeMode: ThemeMode = ThemeMode.CALM_DARK,
+    autoNightAmber: Boolean = true,
+    localTime: LocalTime = LocalTime.now(),
+): LightPolicy {
+    if (explicitPolicy != null) return explicitPolicy
+    if (nightSafeLatched) return LightPolicy.NIGHT_SAFE
+    if (themeMode == ThemeMode.NIGHT_AMBER) return LightPolicy.NIGHT_SAFE
+    if (autoNightAmber && isNightAmberWindow(localTime)) return LightPolicy.NIGHT_SAFE
+    return LightPolicy.DAY
+}
+
 fun resolveEffectiveTheme(
     themeMode: ThemeMode,
     autoNightAmber: Boolean,
     systemDarkTheme: Boolean,
     localTime: LocalTime = LocalTime.now(),
+    nightSafeLatched: Boolean = false,
+    lightPolicy: LightPolicy? = null,
 ): EffectiveTheme {
-    if (themeMode == ThemeMode.NIGHT_AMBER) {
-        return EffectiveTheme.NIGHT_AMBER
-    }
-    if (autoNightAmber && isNightAmberWindow(localTime)) {
+    val resolvedPolicy =
+        resolveLightPolicy(
+            explicitPolicy = lightPolicy,
+            nightSafeLatched = nightSafeLatched,
+            themeMode = themeMode,
+            autoNightAmber = autoNightAmber,
+            localTime = localTime,
+        )
+    if (resolvedPolicy != LightPolicy.DAY) {
         return EffectiveTheme.NIGHT_AMBER
     }
     return when (themeMode) {

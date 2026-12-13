@@ -308,7 +308,8 @@ fun HomeHubScreen(
                 item(key = "hub_hardware_footer") {
                     HardwareStatusFooter(
                         watchReachable = uiState.watchReachable,
-                        wristGateEnabled = uiState.liminalSummary?.wristGateEnabled == true,
+                        watchTransportAvailable = uiState.watchTransportAvailable,
+                        wristGateEnabled = uiState.liminalSummary?.wristGateEnabled == true && uiState.watchTransportAvailable,
                         healthAccess = uiState.healthAccess,
                     )
                 }
@@ -902,6 +903,7 @@ private fun AcousticCalibrationCard(
 @Composable
 private fun HardwareStatusFooter(
     watchReachable: Boolean?,
+    watchTransportAvailable: Boolean,
     wristGateEnabled: Boolean,
     healthAccess: HealthAccess,
 ) {
@@ -928,10 +930,14 @@ private fun HardwareStatusFooter(
                 Text(
                     text =
                     stringResource(
-                        when (watchReachable) {
-                            true -> R.string.hub_watch_connected
-                            false -> R.string.hub_watch_standby
-                            null -> R.string.hub_watch_checking
+                        if (!watchTransportAvailable) {
+                            R.string.hub_watch_strict_offline
+                        } else {
+                            when (watchReachable) {
+                                true -> R.string.hub_watch_connected
+                                false -> R.string.hub_watch_standby
+                                null -> R.string.hub_watch_checking
+                            }
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,

@@ -976,9 +976,9 @@ All checkboxes are intentionally unchecked. This plan is not inserted into the a
 
 ### U1 — Sovereign light and visual foundation
 
-- [ ] **U1.1 Privacy boundary:** audit both merged manifests, disable app backup, exclude all sensitive database/file/preference/device-protected domains from backup and transfer; extend releasecheck assertions. Block non-qualified Data Layer transmissions in one shared adapter, including replies and existing legacy paths.
-- [ ] **U1.2 Closed light policy:** add `LightPolicy`, durable Night-safe latch, closed night palette, black startup surface, typography/spacing tokens, contrast and raster tests. Preserve existing theme preferences outside protected routes.
-- [ ] **U1.3 Primitive pilot:** introduce `QuietHeader`, `PrimaryAction`, `InstrumentAxis`, and `NightSafeSheet` on one screen; verify fallback sizes before replacing anything broadly.
+- [x] **U1.1 Privacy boundary:** audit both merged manifests, disable app backup, exclude all sensitive database/file/preference/device-protected domains from backup and transfer; extend releasecheck assertions. Block non-qualified Data Layer transmissions in one shared adapter, including replies and existing legacy paths.
+- [x] **U1.2 Closed light policy:** add `LightPolicy`, durable Night-safe latch, closed night palette, black startup surface, typography/spacing tokens, contrast and raster tests. Preserve existing theme preferences outside protected routes.
+- [x] **U1.3 Primitive pilot:** introduce `QuietHeader`, `PrimaryAction`, `InstrumentAxis`, and `NightSafeSheet` on one screen; verify fallback sizes before replacing anything broadly.
 
 **Independent release:** existing four-tab app remains operable, with honest sovereignty and safe light behavior; no new sensor feature required.
 

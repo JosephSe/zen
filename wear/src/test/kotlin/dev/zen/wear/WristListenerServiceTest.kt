@@ -5,8 +5,10 @@ import android.os.BatteryManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.wrist.SovereignWristLink
 import dev.zen.core.wrist.WristLink
 import dev.zen.core.wrist.WristProtocol
+import dev.zen.core.wrist.WristTransportPolicy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -63,5 +65,21 @@ class WristListenerServiceTest {
         assertThat(played.single()).isEqualTo(WristFeedback.ghostTap(2))
         assertThat(link.replied.isCompleted).isFalse()
         assertThat(link.sends).isEmpty()
+    }
+
+    @Test
+    fun aBlockedSovereignLink_neitherBuzzesNorRepliesOnChargerOrOffCharger() {
+        val raw = RecordingLink()
+        val blocked = SovereignWristLink(raw, WristTransportPolicy.STRICT_OFFLINE_BLOCKED) { true }
+        val played = mutableListOf<List<WristPulse>>()
+
+        charging(false)
+        assertThat(WristListenerService.handleGhostTap(app, fromNode = "phone-1", pulseIndex = 0, link = blocked) { played += it }).isTrue()
+        charging(true)
+        assertThat(WristListenerService.handleGhostTap(app, fromNode = "phone-1", pulseIndex = 1, link = blocked) { played += it }).isTrue()
+
+        assertThat(played).isEmpty()
+        assertThat(raw.replied.isCompleted).isFalse()
+        assertThat(raw.sends).isEmpty()
     }
 }

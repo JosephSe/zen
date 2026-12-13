@@ -12,6 +12,7 @@ import dev.zen.core.common.ThemeMode
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.ZenSettings
 import dev.zen.core.datastore.toBellPlayback
+import dev.zen.core.designsystem.theme.isNightAmberWindow
 import dev.zen.core.scheduling.BackgroundReliability
 import dev.zen.core.scheduling.BackgroundReliabilityChecker
 import dev.zen.core.scheduling.ReliabilityFix
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalTime
 import javax.inject.Inject
 
 data class SettingsUiState(
@@ -79,6 +81,26 @@ constructor(
     fun onAutoNightAmberChanged(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setAutoNightAmber(enabled)
+        }
+    }
+
+    fun onLatchNightSafe() {
+        viewModelScope.launch {
+            settingsRepository.setNightSafeLatched(true)
+        }
+    }
+
+    /** Explicit "Use daytime light" release (plan 0004 §2.2, U1.2). */
+    fun onReleaseNightSafeLatch(now: LocalTime = LocalTime.now()) {
+        viewModelScope.launch {
+            settingsRepository.update { current ->
+                val disableAuto = current.autoNightAmber && isNightAmberWindow(now)
+                current.copy(
+                    theme = if (current.theme == ThemeMode.NIGHT_AMBER) ThemeMode.CALM_DARK else current.theme,
+                    autoNightAmber = if (disableAuto) false else current.autoNightAmber,
+                    nightSafeLatched = false,
+                )
+            }
         }
     }
 

@@ -32,13 +32,20 @@ class WristScreenTest {
     private var disarms = 0
     private var taps = 0
 
-    private fun show(heartRate: Boolean = true, armed: Boolean = false, ambient: Boolean = false, label: String? = null) {
+    private fun show(
+        heartRate: Boolean = true,
+        armed: Boolean = false,
+        ambient: Boolean = false,
+        label: String? = null,
+        linkAvailable: Boolean = true,
+    ) {
         rule.setContent {
             WristScreen(
                 label = label,
                 heartRate = heartRate,
                 armed = armed,
                 ambient = ambient,
+                linkAvailable = linkAvailable,
                 onTap = { taps++ },
                 onAllowHeartRate = {},
                 onArm = { arms++ },
@@ -157,5 +164,18 @@ class WristScreenTest {
         rule.onNodeWithTag("wrist_arm").performTouchInput { longClick() }
 
         assertThat(disarms).isEqualTo(0)
+    }
+
+    @Test
+    fun whenLinkUnavailableInStrictOfflineMode_disclosesStatusAndDoesNotSendTap() {
+        show(linkAvailable = false)
+
+        rule.onNodeWithTag("wrist_strict_offline", useUnmergedTree = true)
+            .assertTextEquals("Companion link unavailable in strict-offline mode")
+        rule.onNodeWithTag("wrist_use_phone", useUnmergedTree = true)
+            .assertTextEquals("Use phone controls")
+        rule.onNodeWithTag("wrist_arm", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("wrist_tap_area").performClick()
+        assertThat(taps).isEqualTo(0)
     }
 }

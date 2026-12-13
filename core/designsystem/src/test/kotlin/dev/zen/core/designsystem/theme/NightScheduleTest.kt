@@ -1,6 +1,7 @@
 package dev.zen.core.designsystem.theme
 
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.common.LightPolicy
 import dev.zen.core.common.ThemeMode
 import org.junit.Test
 import java.time.LocalTime
@@ -58,5 +59,53 @@ class NightScheduleTest {
                 localTime = dayTime,
             ),
         ).isEqualTo(EffectiveTheme.CALM_LIGHT)
+    }
+
+    @Test
+    fun resolveLightPolicy_durableLatchHoldsNightSafePast0700AndOverridesDynamicDayThemes() {
+        val morningAfter0700 = LocalTime.of(8, 30)
+
+        // Latched Night-safe holds even after 07:00 when the user's saved theme is Dynamic or Light.
+        assertThat(
+            resolveLightPolicy(
+                explicitPolicy = null,
+                nightSafeLatched = true,
+                themeMode = ThemeMode.DYNAMIC,
+                autoNightAmber = true,
+                localTime = morningAfter0700,
+            ),
+        ).isEqualTo(LightPolicy.NIGHT_SAFE)
+
+        assertThat(
+            resolveEffectiveTheme(
+                themeMode = ThemeMode.DYNAMIC,
+                autoNightAmber = true,
+                systemDarkTheme = false,
+                localTime = morningAfter0700,
+                nightSafeLatched = true,
+            ),
+        ).isEqualTo(EffectiveTheme.NIGHT_AMBER)
+
+        // Once released ("Use daytime light"), daytime preference resumes.
+        assertThat(
+            resolveLightPolicy(
+                explicitPolicy = null,
+                nightSafeLatched = false,
+                themeMode = ThemeMode.DYNAMIC,
+                autoNightAmber = true,
+                localTime = morningAfter0700,
+            ),
+        ).isEqualTo(LightPolicy.DAY)
+
+        // Explicit BLACK route policy outranks everything.
+        assertThat(
+            resolveLightPolicy(
+                explicitPolicy = LightPolicy.BLACK,
+                nightSafeLatched = false,
+                themeMode = ThemeMode.SYSTEM,
+                autoNightAmber = false,
+                localTime = morningAfter0700,
+            ),
+        ).isEqualTo(LightPolicy.BLACK)
     }
 }

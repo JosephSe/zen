@@ -10,11 +10,24 @@ import org.xmlpull.v1.XmlPullParser
 
 @RunWith(AndroidJUnit4::class)
 class DataExtractionRulesTest {
+    private val requiredExcludedDomains =
+        setOf(
+            "root",
+            "database",
+            "file",
+            "sharedpref",
+            "external",
+            "device_root",
+            "device_database",
+            "device_file",
+            "device_sharedpref",
+        )
+
     @Test
-    fun manifest_enablesAllowBackup_andDataExtractionRulesExcludeTransientSessionFiles() {
+    fun manifest_disablesAllowBackup_andBackupRulesExcludeAllSensitiveDomains() {
         val app = ApplicationProvider.getApplicationContext<ZenApplication>()
         assertThat(app.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
-            .isNotEqualTo(0)
+            .isEqualTo(0)
 
         val parser = app.resources.getXml(R.xml.data_extraction_rules)
         val cloudIncludes = mutableListOf<Pair<String, String>>()
@@ -59,15 +72,32 @@ class DataExtractionRulesTest {
             eventType = parser.next()
         }
 
-        // The whole directory: Room's write-ahead log (zen.db-wal, zen.db-shm) holds recent writes.
-        assertThat(cloudIncludes).contains("database" to ".")
-        assertThat(cloudIncludes).contains("file" to "datastore")
-        assertThat(cloudExcludes).contains("file" to "datastore/active_session.preferences_pb")
-        assertThat(cloudExcludes).contains("file" to "datastore/active_liminal.preferences_pb")
+        assertThat(cloudIncludes).isEmpty()
+        assertThat(transferIncludes).isEmpty()
+        requiredExcludedDomains.forEach { domain ->
+            assertThat(cloudExcludes).contains(domain to ".")
+            assertThat(transferExcludes).contains(domain to ".")
+        }
 
-        assertThat(transferIncludes).contains("database" to ".")
-        assertThat(transferIncludes).contains("file" to "datastore")
-        assertThat(transferExcludes).contains("file" to "datastore/active_session.preferences_pb")
-        assertThat(transferExcludes).contains("file" to "datastore/active_liminal.preferences_pb")
+        val fullBackupParser = app.resources.getXml(R.xml.backup_rules)
+        val fullIncludes = mutableListOf<Pair<String, String>>()
+        val fullExcludes = mutableListOf<Pair<String, String>>()
+        var fullEvent = fullBackupParser.eventType
+        while (fullEvent != XmlPullParser.END_DOCUMENT) {
+            if (fullEvent == XmlPullParser.START_TAG) {
+                val domain = fullBackupParser.getAttributeValue(null, "domain").orEmpty()
+                val path = fullBackupParser.getAttributeValue(null, "path").orEmpty()
+                when (fullBackupParser.name) {
+                    "include" -> fullIncludes += domain to path
+                    "exclude" -> fullExcludes += domain to path
+                }
+            }
+            fullEvent = fullBackupParser.next()
+        }
+
+        assertThat(fullIncludes).isEmpty()
+        requiredExcludedDomains.forEach { domain ->
+            assertThat(fullExcludes).contains(domain to ".")
+        }
     }
 }

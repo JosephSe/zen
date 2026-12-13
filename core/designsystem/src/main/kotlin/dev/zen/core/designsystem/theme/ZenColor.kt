@@ -6,6 +6,16 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+/** Closed Night-safe tokens (plan 0004 §3.1, U1.2): B == 0, G <= 0x5A across every token. */
+val NightSafeBackground = Color(0xFF000000)
+val NightSafePrimaryText = Color(0xFFE05A00)
+val NightSafeAccent = Color(0xFFC85A00)
+val NightSafeHairline = Color(0xFF6E3200)
+val NightSafeError = Color(0xFFF04600)
 
 /**
  * Zen Sadhana Instrument — Obsidian + Solar Amber (590 nm) + Celestial Indigo palette.
@@ -115,60 +125,114 @@ val CalmLightColorScheme: ColorScheme =
     )
 
 /**
- * 590 nm Night Amber palette: pure #000000 OLED background and surface,
- * strictly zero blue channel (B == 0) and capped green channel (G <= 0x5A)
- * across every color token.
+ * Closed Night-safe ("590 nm" palette name) scheme (plan 0004 §0.2 gate 1, §3.1, U1.2):
+ * pure `#000000` background/surface, `#E05A00` readable primary & secondary text (>= 4.5:1 against
+ * `#000000`), `#C85A00` accent and essential control outline, `#6E3200` decorative hairline,
+ * strictly zero blue channel (`B == 0`) and capped green channel (`G <= 0x5A`).
  */
 val NightAmberColorScheme: ColorScheme =
     darkColorScheme(
-        primary = Color(0xFFC85A00),
-        onPrimary = Color(0xFF000000),
-        primaryContainer = Color(0xFF421A00),
-        onPrimaryContainer = Color(0xFFC85A00),
-        secondary = Color(0xFF6E3200),
-        onSecondary = Color(0xFF000000),
-        secondaryContainer = Color(0xFF2B1200),
-        onSecondaryContainer = Color(0xFFA84A00),
-        tertiary = Color(0xFF8A3B00),
-        onTertiary = Color(0xFF000000),
-        tertiaryContainer = Color(0xFF331500),
-        onTertiaryContainer = Color(0xFFB55000),
-        background = Color(0xFF000000),
-        onBackground = Color(0xFFB85200),
-        surface = Color(0xFF000000),
-        onSurface = Color(0xFFB85200),
-        surfaceVariant = Color(0xFF1F0A00),
-        onSurfaceVariant = Color(0xFF8A3B00),
-        surfaceDim = Color(0xFF000000),
-        surfaceBright = Color(0xFF000000),
-        surfaceContainerLowest = Color(0xFF000000),
-        surfaceContainerLow = Color(0xFF0F0400),
-        surfaceContainer = Color(0xFF170700),
-        surfaceContainerHigh = Color(0xFF1F0A00),
-        surfaceContainerHighest = Color(0xFF280D00),
-        outline = Color(0xFF5C2800),
-        outlineVariant = Color(0xFF361600),
-        error = Color(0xFFD92B00),
-        onError = Color(0xFF000000),
-        errorContainer = Color(0xFF470D00),
-        onErrorContainer = Color(0xFFD92B00),
-        inverseSurface = Color(0xFFC85A00),
-        inverseOnSurface = Color(0xFF000000),
-        inversePrimary = Color(0xFF6E3200),
-        scrim = Color(0xFF000000),
-        surfaceTint = Color(0xFFC85A00),
-        primaryFixed = Color(0xFFC85A00),
-        primaryFixedDim = Color(0xFFA84A00),
-        onPrimaryFixed = Color(0xFF000000),
-        onPrimaryFixedVariant = Color(0xFF421A00),
-        secondaryFixed = Color(0xFFA84A00),
-        secondaryFixedDim = Color(0xFF6E3200),
-        onSecondaryFixed = Color(0xFF000000),
-        onSecondaryFixedVariant = Color(0xFF2B1200),
-        tertiaryFixed = Color(0xFFB55000),
-        tertiaryFixedDim = Color(0xFF8A3B00),
-        onTertiaryFixed = Color(0xFF000000),
-        onTertiaryFixedVariant = Color(0xFF331500),
+        primary = NightSafeAccent,
+        onPrimary = NightSafeBackground,
+        primaryContainer = Color(0xFF1A0900),
+        onPrimaryContainer = NightSafePrimaryText,
+        secondary = NightSafeAccent,
+        onSecondary = NightSafeBackground,
+        secondaryContainer = Color(0xFF140700),
+        onSecondaryContainer = NightSafePrimaryText,
+        tertiary = NightSafeAccent,
+        onTertiary = NightSafeBackground,
+        tertiaryContainer = Color(0xFF170800),
+        onTertiaryContainer = NightSafePrimaryText,
+        background = NightSafeBackground,
+        onBackground = NightSafePrimaryText,
+        surface = NightSafeBackground,
+        onSurface = NightSafePrimaryText,
+        surfaceVariant = Color(0xFF140700),
+        onSurfaceVariant = NightSafePrimaryText,
+        surfaceDim = NightSafeBackground,
+        surfaceBright = NightSafeBackground,
+        surfaceContainerLowest = NightSafeBackground,
+        surfaceContainerLow = Color(0xFF0D0400),
+        surfaceContainer = Color(0xFF120600),
+        surfaceContainerHigh = Color(0xFF170800),
+        surfaceContainerHighest = Color(0xFF1F0A00),
+        outline = NightSafeAccent,
+        outlineVariant = NightSafeHairline,
+        error = NightSafeError,
+        onError = NightSafeBackground,
+        errorContainer = Color(0xFF1A0500),
+        onErrorContainer = NightSafeError,
+        inverseSurface = NightSafePrimaryText,
+        inverseOnSurface = NightSafeBackground,
+        inversePrimary = NightSafeBackground,
+        scrim = NightSafeBackground,
+        surfaceTint = NightSafeAccent,
+        primaryFixed = NightSafePrimaryText,
+        primaryFixedDim = NightSafeAccent,
+        onPrimaryFixed = NightSafeBackground,
+        onPrimaryFixedVariant = Color(0xFF1A0900),
+        secondaryFixed = NightSafePrimaryText,
+        secondaryFixedDim = NightSafeAccent,
+        onSecondaryFixed = NightSafeBackground,
+        onSecondaryFixedVariant = Color(0xFF140700),
+        tertiaryFixed = NightSafePrimaryText,
+        tertiaryFixedDim = NightSafeAccent,
+        onTertiaryFixed = NightSafeBackground,
+        onTertiaryFixedVariant = Color(0xFF170800),
+    )
+
+/** Zero-photon black operation scheme (`LightPolicy.BLACK`): every app-owned token is `#000000`. */
+val BlackColorScheme: ColorScheme =
+    darkColorScheme(
+        primary = Color.Black,
+        onPrimary = Color.Black,
+        primaryContainer = Color.Black,
+        onPrimaryContainer = Color.Black,
+        secondary = Color.Black,
+        onSecondary = Color.Black,
+        secondaryContainer = Color.Black,
+        onSecondaryContainer = Color.Black,
+        tertiary = Color.Black,
+        onTertiary = Color.Black,
+        tertiaryContainer = Color.Black,
+        onTertiaryContainer = Color.Black,
+        background = Color.Black,
+        onBackground = Color.Black,
+        surface = Color.Black,
+        onSurface = Color.Black,
+        surfaceVariant = Color.Black,
+        onSurfaceVariant = Color.Black,
+        surfaceDim = Color.Black,
+        surfaceBright = Color.Black,
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color.Black,
+        surfaceContainer = Color.Black,
+        surfaceContainerHigh = Color.Black,
+        surfaceContainerHighest = Color.Black,
+        outline = Color.Black,
+        outlineVariant = Color.Black,
+        error = Color.Black,
+        onError = Color.Black,
+        errorContainer = Color.Black,
+        onErrorContainer = Color.Black,
+        inverseSurface = Color.Black,
+        inverseOnSurface = Color.Black,
+        inversePrimary = Color.Black,
+        scrim = Color.Black,
+        surfaceTint = Color.Black,
+        primaryFixed = Color.Black,
+        primaryFixedDim = Color.Black,
+        onPrimaryFixed = Color.Black,
+        onPrimaryFixedVariant = Color.Black,
+        secondaryFixed = Color.Black,
+        secondaryFixedDim = Color.Black,
+        onSecondaryFixed = Color.Black,
+        onSecondaryFixedVariant = Color.Black,
+        tertiaryFixed = Color.Black,
+        tertiaryFixedDim = Color.Black,
+        onTertiaryFixed = Color.Black,
+        onTertiaryFixedVariant = Color.Black,
     )
 
 @Immutable
@@ -184,6 +248,7 @@ data class ZenColors(
     val stageOpenHorizon: Color,
     val amberWarning: Color,
     val cardBorder: Color,
+    val hairline: Color,
     val recessedWell: Color,
     val amberAccent: Color,
     val indigoAccent: Color,
@@ -208,6 +273,7 @@ val CalmDarkZenColors =
         stageOpenHorizon = Color(0xFF7986CB),
         amberWarning = Color(0xFFFFBB3B),
         cardBorder = Color(0xFF2B2D31),
+        hairline = Color(0xFF564334),
         recessedWell = Color(0xFF0D0E10),
         amberAccent = Color(0xFFFF8F00),
         indigoAccent = Color(0xFF5C6BC0),
@@ -232,6 +298,7 @@ val CalmLightZenColors =
         stageOpenHorizon = Color(0xFF3F51B5),
         amberWarning = Color(0xFFB36B1E),
         cardBorder = Color(0xFFD4CFC7),
+        hairline = Color(0xFFCFC6BC),
         recessedWell = Color(0xFFE7E3DC),
         amberAccent = Color(0xFF9A5200),
         indigoAccent = Color(0xFF3F51B5),
@@ -245,26 +312,73 @@ val CalmLightZenColors =
 
 val NightAmberZenColors =
     ZenColors(
-        veilBackground = Color(0xFF000000),
-        veilContent = Color(0xFF8A3B00),
-        ringTrack = Color(0xFF280D00),
-        ringStageProgress = Color(0xFFC85A00),
-        ringSequenceProgress = Color(0xFF6E3200),
+        veilBackground = NightSafeBackground,
+        veilContent = NightSafePrimaryText,
+        ringTrack = Color(0xFF1F0A00),
+        ringStageProgress = NightSafeAccent,
+        ringSequenceProgress = NightSafeHairline,
         ringBreathingGlow = Color(0xFFA84A00),
-        stageTimed = Color(0xFFC85A00),
+        stageTimed = NightSafeAccent,
         stageCount = Color(0xFFA84A00),
         stageOpenHorizon = Color(0xFF8A3B00),
-        amberWarning = Color(0xFFD92B00),
-        cardBorder = Color(0xFF361600),
-        recessedWell = Color(0xFF0F0400),
-        amberAccent = Color(0xFFC85A00),
-        indigoAccent = Color(0xFF8A3B00),
-        hypnoAwake = Color(0xFFD92B00),
-        hypnoRem = Color(0xFFC85A00),
-        hypnoLight = Color(0xFF5C2800),
-        hypnoDeep = Color(0xFF8A3B00),
+        amberWarning = NightSafeError,
+        cardBorder = NightSafeHairline,
+        hairline = NightSafeHairline,
+        recessedWell = Color(0xFF0D0400),
+        amberAccent = NightSafeAccent,
+        indigoAccent = NightSafeAccent,
+        hypnoAwake = NightSafeError,
+        hypnoRem = NightSafePrimaryText,
+        hypnoLight = NightSafeHairline,
+        hypnoDeep = Color(0xFFA84A00),
+        isNightAmber = true,
+        isLight = false,
+    )
+
+val BlackZenColors =
+    ZenColors(
+        veilBackground = Color.Black,
+        veilContent = Color.Black,
+        ringTrack = Color.Black,
+        ringStageProgress = Color.Black,
+        ringSequenceProgress = Color.Black,
+        ringBreathingGlow = Color.Black,
+        stageTimed = Color.Black,
+        stageCount = Color.Black,
+        stageOpenHorizon = Color.Black,
+        amberWarning = Color.Black,
+        cardBorder = Color.Black,
+        hairline = Color.Black,
+        recessedWell = Color.Black,
+        amberAccent = Color.Black,
+        indigoAccent = Color.Black,
+        hypnoAwake = Color.Black,
+        hypnoRem = Color.Black,
+        hypnoLight = Color.Black,
+        hypnoDeep = Color.Black,
         isNightAmber = true,
         isLight = false,
     )
 
 val LocalZenColors = staticCompositionLocalOf { CalmDarkZenColors }
+
+/** WCAG 2.1 relative luminance for an opaque sRGB [color]. */
+fun wcagRelativeLuminance(color: Color): Double {
+    fun linearize(channel: Float): Double {
+        val c = channel.coerceIn(0f, 1f).toDouble()
+        return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    }
+    val r = linearize(color.red)
+    val g = linearize(color.green)
+    val b = linearize(color.blue)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** WCAG 2.1 contrast ratio (`1.0..21.0`) between two opaque sRGB colors. */
+fun wcagContrastRatio(foreground: Color, background: Color): Double {
+    val l1 = wcagRelativeLuminance(foreground)
+    val l2 = wcagRelativeLuminance(background)
+    val lighter = max(l1, l2)
+    val darker = min(l1, l2)
+    return (lighter + 0.05) / (darker + 0.05)
+}

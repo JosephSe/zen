@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import dev.zen.core.common.LightPolicy
 import dev.zen.core.designsystem.R
 
 val JetBrainsMonoFamily: FontFamily =
@@ -59,17 +60,17 @@ val ZenTypography =
         TextStyle(
             fontFamily = SpaceGroteskFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 32.sp,
-            lineHeight = 40.sp,
-            letterSpacing = (-0.5).sp,
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            letterSpacing = (-0.25).sp,
         ),
         headlineMedium =
         TextStyle(
             fontFamily = SpaceGroteskFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 26.sp,
-            lineHeight = 32.sp,
-            letterSpacing = (-0.25).sp,
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
+            letterSpacing = (-0.2).sp,
         ),
         headlineSmall =
         TextStyle(
@@ -113,25 +114,25 @@ val ZenTypography =
         TextStyle(
             fontFamily = InterFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-            letterSpacing = 0.2.sp,
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            letterSpacing = 0.15.sp,
         ),
         bodySmall =
         TextStyle(
             fontFamily = InterFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            letterSpacing = 0.25.sp,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            letterSpacing = 0.2.sp,
         ),
         labelLarge =
         TextStyle(
             fontFamily = InterFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-            letterSpacing = 0.4.sp,
+            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            letterSpacing = 0.2.sp,
         ),
         labelMedium =
         TextStyle(
@@ -154,6 +155,39 @@ val ZenTypography =
 
 @Immutable
 data class ZenTypographyTokens(
+    /** Plan 0004 §3.1 Title: Space Grotesk Medium 28/34 sp (Day), 24/30 sp (Night-safe), sentence case. */
+    val sanctumTitle: TextStyle =
+        TextStyle(
+            fontFamily = SpaceGroteskFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+        ),
+    /** Plan 0004 §3.1 Numeric focus: JetBrains Mono Regular 40/48 sp (Day), 32/40 sp (Night-safe), `tnum`. */
+    val numericFocus: TextStyle =
+        TextStyle(
+            fontFamily = JetBrainsMonoFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = 40.sp,
+            lineHeight = 48.sp,
+            fontFeatureSettings = "tnum",
+        ),
+    /** Plan 0004 §3.1 Secondary readable text: Inter 15/22 sp. */
+    val secondaryReadable: TextStyle =
+        TextStyle(
+            fontFamily = InterFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+        ),
+    /** Plan 0004 §3.1 Instrument labels: Inter Medium 13/18 sp (Day), 14/20 sp (Night-safe). */
+    val instrumentLabel: TextStyle =
+        TextStyle(
+            fontFamily = InterFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        ),
     val timerHero: TextStyle =
         TextStyle(
             fontFamily = JetBrainsMonoFamily,
@@ -214,6 +248,38 @@ data class ZenTypographyTokens(
             lineHeight = 12.sp,
             letterSpacing = 1.2.sp,
         ),
-)
+) {
+    companion object {
+        fun forLightPolicy(policy: LightPolicy): ZenTypographyTokens = when (policy) {
+            LightPolicy.DAY -> ZenTypographyTokens()
+
+            LightPolicy.NIGHT_SAFE, LightPolicy.BLACK ->
+                ZenTypographyTokens(
+                    sanctumTitle =
+                    TextStyle(
+                        fontFamily = SpaceGroteskFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 24.sp,
+                        lineHeight = 30.sp,
+                    ),
+                    numericFocus =
+                    TextStyle(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 32.sp,
+                        lineHeight = 40.sp,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    instrumentLabel =
+                    TextStyle(
+                        fontFamily = InterFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    ),
+                )
+        }
+    }
+}
 
 val LocalZenTypography = staticCompositionLocalOf { ZenTypographyTokens() }

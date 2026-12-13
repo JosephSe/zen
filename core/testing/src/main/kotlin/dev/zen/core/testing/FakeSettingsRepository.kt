@@ -37,6 +37,8 @@ class FakeSettingsRepository(
 
     override suspend fun setAutoNightAmber(autoNightAmber: Boolean) = update { it.copy(autoNightAmber = autoNightAmber) }
 
+    override suspend fun setNightSafeLatched(latched: Boolean) = update { it.copy(nightSafeLatched = latched) }
+
     override suspend fun setDefaultStageBell(soundId: String) = update { it.copy(defaultStageBell = soundId) }
 
     override suspend fun setDefaultFinalBell(soundId: String) = update { it.copy(defaultFinalBell = soundId) }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -21,18 +20,17 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -48,13 +46,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.app.R
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.ThemeMode
+import dev.zen.core.designsystem.component.InstrumentAxis
 import dev.zen.core.designsystem.component.InstrumentCard
 import dev.zen.core.designsystem.component.InstrumentGhostButton
+import dev.zen.core.designsystem.component.NightSafeSheet
+import dev.zen.core.designsystem.component.PrimaryAction
+import dev.zen.core.designsystem.component.QuietHeader
 import dev.zen.core.designsystem.component.RecessedWell
 import dev.zen.core.designsystem.component.SectionEyebrow
 import dev.zen.core.designsystem.component.StatusBadge
 import dev.zen.core.designsystem.component.VolumeKeysAdjust
-import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.core.scheduling.ReliabilityFix
@@ -98,6 +99,8 @@ fun SettingsRouteScreen(
         onZeroPhotonVeilChanged = viewModel::onZeroPhotonVeilChanged,
         onDimAfterSecondsChanged = viewModel::onDimAfterSecondsChanged,
         onShowCompletionNotificationChanged = viewModel::onShowCompletionNotificationChanged,
+        onLatchNightSafe = viewModel::onLatchNightSafe,
+        onReleaseNightSafeLatch = viewModel::onReleaseNightSafeLatch,
         modifier = modifier,
         onOpenWatchSetup = onOpenWatchSetup,
     )
@@ -121,40 +124,86 @@ fun SettingsScreen(
     onBellVolumePreview: () -> Unit = {},
     onFixReliability: (ReliabilityFix) -> Unit = {},
     onOpenWatchSetup: () -> Unit = {},
+    onLatchNightSafe: () -> Unit = {},
+    onReleaseNightSafeLatch: () -> Unit = {},
 ) {
     val settings = uiState.settings
+    var showSovereigntySheet by rememberSaveable { mutableStateOf(false) }
+    val spacing = ZenTheme.spacing
+
+    if (showSovereigntySheet) {
+        NightSafeSheet(
+            title = stringResource(R.string.settings_sovereignty_sheet_title),
+            onDismissRequest = { showSovereigntySheet = false },
+            dismissLabel = stringResource(R.string.settings_sovereignty_sheet_close),
+            modifier = Modifier.testTag("settings_sovereignty_sheet"),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_sovereignty_summary),
+                style = ZenTheme.typographyTokens.secondaryReadable,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.settings_sovereignty_external_backups),
+                style = ZenTheme.typographyTokens.secondaryReadable,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            InstrumentAxis()
+            Text(
+                text = stringResource(R.string.settings_watch_body),
+                style = ZenTheme.typographyTokens.secondaryReadable,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            InstrumentAxis()
+            Text(
+                text =
+                stringResource(
+                    if (settings.nightSafeLatched) {
+                        R.string.settings_night_latch_active
+                    } else {
+                        R.string.settings_night_latch_inactive
+                    },
+                ),
+                style = ZenTheme.typographyTokens.secondaryReadable,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            PrimaryAction(
+                text =
+                stringResource(
+                    if (settings.nightSafeLatched) {
+                        R.string.settings_use_daytime_light
+                    } else {
+                        R.string.settings_latch_night_safe
+                    },
+                ),
+                onClick = {
+                    if (settings.nightSafeLatched) {
+                        onReleaseNightSafeLatch()
+                    } else {
+                        onLatchNightSafe()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().testTag("sheet_night_latch_primary_action"),
+            )
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.settings_title),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier =
-                        Modifier
-                            .zenMinTouchTarget()
-                            .testTag("settings_back_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_navigate_back),
-                        )
-                    }
-                },
-                colors =
-                TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-                ),
-            )
+            Column {
+                QuietHeader(
+                    title = stringResource(R.string.settings_title),
+                    onNavigateBack = onBack,
+                    backContentDescription = stringResource(R.string.cd_navigate_back),
+                    backTestTag = "settings_back_button",
+                    actionLabel = stringResource(R.string.settings_sovereignty_sheet_title),
+                    onActionClick = { showSovereigntySheet = true },
+                    actionTestTag = "settings_open_sovereignty_sheet",
+                    modifier = Modifier.testTag("settings_quiet_header"),
+                )
+                InstrumentAxis(modifier = Modifier.testTag("settings_header_axis"))
+            }
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
@@ -165,7 +214,7 @@ fun SettingsScreen(
                 .padding(innerPadding),
             contentPadding =
             PaddingValues(
-                horizontal = ZenDimens.ScreenPadding,
+                horizontal = spacing.pageGutter,
                 vertical = 16.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -201,7 +250,7 @@ fun SettingsScreen(
                                     onClick = { onThemeSelected(mode) },
                                     modifier =
                                     Modifier
-                                        .zenMinTouchTarget()
+                                        .zenMinTouchTarget(spacing.minControlHeight)
                                         .testTag("theme_mode_${mode.name}"),
                                     label = { Text(text = stringResource(labelRes)) },
                                 )
@@ -247,7 +296,7 @@ fun SettingsScreen(
                                     enabled = settings.zeroPhotonVeil,
                                     modifier =
                                     Modifier
-                                        .zenMinTouchTarget()
+                                        .zenMinTouchTarget(spacing.minControlHeight)
                                         .testTag("dim_after_$seconds"),
                                     label = {
                                         Text(
@@ -259,6 +308,64 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // U1.1 / U1.2 / U1.3 Pilot: Privacy & Closed Light Sovereignty section
+            item(key = "card_sovereignty") {
+                Column(
+                    modifier = Modifier.fillMaxWidth().testTag("settings_sovereignty_section"),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_section_sovereignty),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text =
+                        stringResource(
+                            if (settings.nightSafeLatched) {
+                                R.string.settings_night_latch_active
+                            } else {
+                                R.string.settings_sovereignty_summary
+                            },
+                        ),
+                        style = ZenTheme.typographyTokens.secondaryReadable,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    PrimaryAction(
+                        text =
+                        stringResource(
+                            if (settings.nightSafeLatched) {
+                                R.string.settings_use_daytime_light
+                            } else {
+                                R.string.settings_latch_night_safe
+                            },
+                        ),
+                        onClick = {
+                            if (settings.nightSafeLatched) {
+                                onReleaseNightSafeLatch()
+                            } else {
+                                onLatchNightSafe()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("settings_night_latch_primary_action"),
+                    )
+                    TextButton(
+                        onClick = { showSovereigntySheet = true },
+                        modifier =
+                        Modifier
+                            .zenMinTouchTarget(spacing.minControlHeight)
+                            .testTag("settings_inspect_sovereignty"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_sovereignty_open_sheet),
+                            style = ZenTheme.typographyTokens.instrumentLabel,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    InstrumentAxis(modifier = Modifier.testTag("settings_sovereignty_axis"))
                 }
             }
 
@@ -301,7 +408,7 @@ fun SettingsScreen(
                             modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .zenMinTouchTarget()
+                                .zenMinTouchTarget(spacing.minControlHeight)
                                 .semantics {
                                     contentDescription = volumeLabel
                                     stateDescription = volumeState
@@ -328,7 +435,7 @@ fun SettingsScreen(
                                     onClick = { onAudioOutputChanged(output) },
                                     modifier =
                                     Modifier
-                                        .zenMinTouchTarget()
+                                        .zenMinTouchTarget(spacing.minControlHeight)
                                         .testTag("audio_output_${output.name}"),
                                     label = { Text(text = stringResource(labelRes)) },
                                 )
@@ -435,11 +542,12 @@ private fun ReliabilityRow(
     onFix: () -> Unit,
     testTag: String,
 ) {
+    val minHeight = ZenTheme.spacing.minControlHeight
     Row(
         modifier =
         Modifier
             .fillMaxWidth()
-            .zenMinTouchTarget()
+            .zenMinTouchTarget(minHeight)
             .testTag(testTag),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -458,7 +566,7 @@ private fun ReliabilityRow(
             )
         }
         if (!ok) {
-            TextButton(onClick = onFix, modifier = Modifier.zenMinTouchTarget()) {
+            TextButton(onClick = onFix, modifier = Modifier.zenMinTouchTarget(minHeight)) {
                 Text(text = stringResource(R.string.settings_reliability_fix))
             }
         } else {
@@ -507,13 +615,14 @@ private fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     switchTestTag: String,
 ) {
+    val minHeight = ZenTheme.spacing.minControlHeight
     // The whole row is the switch: one TalkBack stop reading its title, subtitle and state, and a
     // tap anywhere on it toggles.
     Row(
         modifier =
         Modifier
             .fillMaxWidth()
-            .zenMinTouchTarget()
+            .zenMinTouchTarget(minHeight)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .testTag(switchTestTag)
             .padding(vertical = 4.dp),
@@ -537,7 +646,7 @@ private fun SettingsSwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = null,
-            modifier = Modifier.zenMinTouchTarget(),
+            modifier = Modifier.zenMinTouchTarget(minHeight),
         )
     }
 }

@@ -38,6 +38,8 @@ interface SettingsRepository {
 
     suspend fun setAutoNightAmber(autoNightAmber: Boolean)
 
+    suspend fun setNightSafeLatched(latched: Boolean)
+
     suspend fun setDefaultStageBell(soundId: String)
 
     suspend fun setDefaultFinalBell(soundId: String)
@@ -75,6 +77,7 @@ constructor(
             prefs[KEY_DIM_AFTER_SECONDS] = updated.dimAfterSeconds
             prefs[KEY_THEME] = updated.theme.name
             prefs[KEY_AUTO_NIGHT_AMBER] = updated.autoNightAmber
+            prefs[KEY_NIGHT_SAFE_LATCHED] = updated.nightSafeLatched
             prefs[KEY_DEFAULT_STAGE_BELL] = updated.defaultStageBell
             prefs[KEY_DEFAULT_FINAL_BELL] = updated.defaultFinalBell
             prefs[KEY_TEMPLATES_SEEDED] = updated.templatesSeeded
@@ -118,6 +121,10 @@ constructor(
         update { it.copy(autoNightAmber = autoNightAmber) }
     }
 
+    override suspend fun setNightSafeLatched(latched: Boolean) {
+        update { it.copy(nightSafeLatched = latched) }
+    }
+
     override suspend fun setDefaultStageBell(soundId: String) {
         update { it.copy(defaultStageBell = soundId) }
     }
@@ -155,6 +162,7 @@ constructor(
                 runCatching { ThemeMode.valueOf(it) }.getOrDefault(defaults.theme)
             } ?: defaults.theme,
             autoNightAmber = this[KEY_AUTO_NIGHT_AMBER] ?: defaults.autoNightAmber,
+            nightSafeLatched = this[KEY_NIGHT_SAFE_LATCHED] ?: defaults.nightSafeLatched,
             defaultStageBell =
             this[KEY_DEFAULT_STAGE_BELL]?.takeIf { it.isNotBlank() } ?: defaults.defaultStageBell,
             defaultFinalBell =
@@ -194,6 +202,7 @@ constructor(
         val KEY_DIM_AFTER_SECONDS = intPreferencesKey("dim_after_seconds")
         val KEY_THEME = stringPreferencesKey("theme")
         val KEY_AUTO_NIGHT_AMBER = booleanPreferencesKey("auto_night_amber")
+        val KEY_NIGHT_SAFE_LATCHED = booleanPreferencesKey("night_safe_latched")
         val KEY_DEFAULT_STAGE_BELL = stringPreferencesKey("default_stage_bell")
         val KEY_DEFAULT_FINAL_BELL = stringPreferencesKey("default_final_bell")
         val KEY_TEMPLATES_SEEDED = booleanPreferencesKey("templates_seeded")

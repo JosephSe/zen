@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-        Compose draws every screen, so the window needs no action bar (the platform default
-        theme adds a grey "Zen" bar above the content, even on the #000000 night screens).
-        A true-black window background keeps the launch splash and any pre-Compose frame dark.
+        Compose draws every screen, so the window needs no action bar.
+        A true-black window & splash surface with a transparent splash icon keeps cold launch,
+        process restoration, and active-night recovery free of any non-night flash (plan 0004 U1.2).
     -->
     <style name="Theme.Zen" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorBackground">@android:color/black</item>
         <item name="android:windowSplashScreenBackground">@android:color/black</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
     </style>
 </resources>
