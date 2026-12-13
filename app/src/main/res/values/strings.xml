@@ -58,6 +58,7 @@
     <string name="hub_watch_connected">Pixel Watch: Connected</string>
     <string name="hub_watch_standby">Pixel Watch: Standby</string>
     <string name="hub_watch_checking">Pixel Watch: Checking…</string>
+    <string name="hub_watch_strict_offline">Companion link unavailable in strict-offline mode</string>
     <string name="hub_wrist_gate_armed">WRIST GATE ARMED</string>
     <string name="hub_wrist_gate_off">PHONE GATE</string>
     <string name="hub_health_synced">Health Connect: Synced</string>
@@ -102,8 +103,18 @@
     <string name="settings_vibrate_with_bell_subtitle">Pair bell strikes with a gentle tactile pulse</string>
 
     <string name="settings_section_watch">Pixel Watch (optional)</string>
-    <string name="settings_watch_body">With Zen on a Pixel Watch, a tap on the watch counts a mala bead during a sit and bookmarks during a night, and the watch can gate and tap Ghost Chimes. Its night options are in Liminal\'s night plan.</string>
-    <string name="settings_watch_setup">Set up the watch for tonight</string>
+    <string name="settings_watch_body">Companion link unavailable in strict-offline mode because stock Wearable Data Layer can route through cloud nodes. Use phone controls for mala bead counting, Ghost Chimes, and night bookmarks; review tonight\'s phone options in Liminal.</string>
+    <string name="settings_watch_setup">Review tonight\'s phone plan</string>
+    <string name="settings_section_sovereignty">Privacy &amp; Light Sovereignty</string>
+    <string name="settings_sovereignty_summary">No network permission. Cloud backup and device-to-device data transfer are disabled for all practice records, settings, and voice memos.</string>
+    <string name="settings_sovereignty_external_backups">Updating Zen does not delete backups created by earlier versions. Review or delete any prior external backup in Android Settings → System → Backup (or Google Drive → Backups).</string>
+    <string name="settings_sovereignty_open_sheet">Inspect privacy &amp; light contract</string>
+    <string name="settings_night_latch_active">Night-safe light is latched on true #000000 black (zero blue). Clock ticks and app restarts keep it latched until you choose daytime light.</string>
+    <string name="settings_night_latch_inactive">Latch Night-safe light to hold the closed #000000 amber palette across restarts and past 07:00 until you release it.</string>
+    <string name="settings_use_daytime_light">Use daytime light</string>
+    <string name="settings_latch_night_safe">Latch Night-safe light</string>
+    <string name="settings_sovereignty_sheet_title">Sovereignty &amp; light</string>
+    <string name="settings_sovereignty_sheet_close">Close</string>
     <string name="settings_section_notifications">Notifications</string>
     <string name="settings_section_reliability">Background Reliability</string>
     <string name="settings_reliability_all_good">Bells will ring on time with the screen off.</string>

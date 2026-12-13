@@ -12,6 +12,11 @@ data class ZenSettings(
     val dimAfterSeconds: Int = 10,
     val theme: ThemeMode = ThemeMode.CALM_DARK,
     val autoNightAmber: Boolean = true,
+    /**
+     * Durable Night-safe latch (plan 0004 §2.2, U1.2): once latched, Night-safe light persists across
+     * 07:00 clock ticks, process restarts, and night completion until released by "Use daytime light".
+     */
+    val nightSafeLatched: Boolean = false,
     val defaultStageBell: String = "bowl_soft",
     val defaultFinalBell: String = "gong_temple",
     val templatesSeeded: Boolean = false,

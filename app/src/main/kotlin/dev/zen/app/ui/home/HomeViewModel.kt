@@ -81,6 +81,7 @@ data class HomeUiState(
     val primarySequence: HubSequenceUi? = null,
     val liminalSummary: HubLiminalUi? = null,
     val watchReachable: Boolean? = null,
+    val watchTransportAvailable: Boolean = true,
     val healthAccess: HealthAccess = HealthAccess.UNAVAILABLE,
     val previewingTotem: Boolean = false,
 )
@@ -308,6 +309,7 @@ class HomeViewModel private constructor(
                 zeroPhotonVeil = settings.zeroPhotonVeil,
                 primarySequence = primaryUi,
                 liminalSummary = liminalUi,
+                watchTransportAvailable = wristLink?.transportAvailable ?: true,
             )
         }
 
@@ -328,7 +330,11 @@ class HomeViewModel private constructor(
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = HomeUiState(activePractice = activePracticeCoordinator.activePractice.value),
+            initialValue =
+            HomeUiState(
+                activePractice = activePracticeCoordinator.activePractice.value,
+                watchTransportAvailable = wristLink?.transportAvailable ?: true,
+            ),
         )
 
     fun refreshDiagnostics() {

@@ -15,8 +15,8 @@ import kotlinx.coroutines.CoroutineScope
 import javax.inject.Inject
 
 /**
- * Messages from the Pixel Watch (plan 0003 K5): REM verdicts are stored for the Liminal gate to read;
- * a screen tap goes to whichever practice is running, and the watch is told what it did.
+ * Messages from the Pixel Watch (plan 0003 K5, gated by plan 0004 U1.1): every incoming payload is
+ * verified against [WristLink.acceptIncoming] before recording verdicts, routing taps, or replying.
  */
 @AndroidEntryPoint
 class ZenWristListenerService : WearableListenerService() {
@@ -35,33 +35,57 @@ class ZenWristListenerService : WearableListenerService() {
     lateinit var appScope: CoroutineScope
 
     override fun onMessageReceived(event: MessageEvent) {
-        when (event.path) {
-            WristProtocol.VERDICT -> WristProtocol.decodeVerdict(event.data)?.let { verdicts.record(it, clock.elapsedRealtime()) }
-
-            WristProtocol.GHOST_TAP_DECLINED -> {
-                val pulse = WristProtocol.decodePulse(event.data)
-                appScope.launchHoldingWakeLock(power(), WAKE_LOCK_TAG, HANDLING_MAX_MS) {
-                    declineHandlers.forEach { it.onGhostTapDeclined(pulse) }
-                }
-            }
-
-            // Handled off this callback (restoring a night takes a database read), so the phone is kept awake until done.
-            WristProtocol.TAP -> {
-                val node = event.sourceNodeId
-                appScope.launchHoldingWakeLock(power(), WAKE_LOCK_TAG, HANDLING_MAX_MS) {
-                    val result = WristTapHandler.route(tapHandlers)
-                    link.reply(node, WristProtocol.TAP_RESULT, WristProtocol.encode(result))
-                }
-            }
+        if (!link.transportAvailable) return
+        val path = event.path
+        val node = event.sourceNodeId
+        val data = event.data
+        appScope.launchHoldingWakeLock(power(), WAKE_LOCK_TAG, HANDLING_MAX_MS) {
+            dispatchIncoming(
+                path = path,
+                sourceNodeId = node,
+                data = data,
+                link = link,
+                verdicts = verdicts,
+                clock = clock,
+                tapHandlers = tapHandlers,
+                declineHandlers = declineHandlers,
+            )
         }
     }
 
     private fun power(): PowerManager? = getSystemService(PowerManager::class.java)
 
-    private companion object {
+    internal companion object {
         const val WAKE_LOCK_TAG = "zen:wrist-message"
 
         /** Restoring a practice and answering the watch; a stuck handler never holds the phone longer. */
         const val HANDLING_MAX_MS = 15_000L
+
+        internal suspend fun dispatchIncoming(
+            path: String,
+            sourceNodeId: String,
+            data: ByteArray,
+            link: WristLink,
+            verdicts: WristVerdicts,
+            clock: Clock,
+            tapHandlers: Iterable<WristTapHandler>,
+            declineHandlers: Iterable<WristCueDeclineHandler>,
+        ) {
+            if (!link.acceptIncoming(sourceNodeId)) return
+            when (path) {
+                WristProtocol.VERDICT ->
+                    WristProtocol.decodeVerdict(data)?.let { verdicts.record(it, clock.elapsedRealtime()) }
+
+                WristProtocol.GHOST_TAP_DECLINED -> {
+                    val pulse = WristProtocol.decodePulse(data)
+                    declineHandlers.forEach { it.onGhostTapDeclined(pulse) }
+                }
+
+                WristProtocol.TAP -> {
+                    val result = WristTapHandler.route(tapHandlers)
+                    link.reply(sourceNodeId, WristProtocol.TAP_RESULT, WristProtocol.encode(result))
+                }
+            }
+        }
     }
 }

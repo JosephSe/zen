@@ -11,30 +11,42 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
-import dev.zen.app.navigation.HomeRoute
 import dev.zen.app.navigation.ZenNavHost
 import dev.zen.core.common.ActivePracticeType
+import dev.zen.core.common.LightPolicy
 import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.liminal.navigation.CalibrationRoute
 import dev.zen.feature.liminal.navigation.LiminalHomeRoute
-import dev.zen.feature.liminal.navigation.LiminalInsightsRoute
+import dev.zen.feature.liminal.navigation.NightRoute
+import dev.zen.feature.liminal.navigation.NightSummaryRoute
 import dev.zen.feature.liminal.navigation.liminalGraph
+import dev.zen.feature.liminal.navigation.navigateToInsights
 import dev.zen.feature.liminal.navigation.navigateToNight
-import dev.zen.feature.liminal.navigation.navigateToNightSetup
 import dev.zen.feature.liminal.session.EXTRA_OPEN_NIGHT
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
+import dev.zen.feature.sequences.navigation.SessionRoute
 import dev.zen.feature.sequences.navigation.navigateToSession
 import dev.zen.feature.sequences.navigation.sequencesGraph
 import dev.zen.feature.sequences.session.EXTRA_OPEN_SESSION
@@ -82,10 +94,57 @@ class MainActivity : ComponentActivity() {
         // A rotation while the notification prompt is up recreates the activity; the answer comes to the new one.
         pendingStart = PendingStartState.restore(savedInstanceState)
         enableEdgeToEdge()
+        val isFreshLaunch = savedInstanceState == null && intent?.action != Intent.ACTION_VIEW_PERMISSION_USAGE
         if (savedInstanceState == null) handleDeepLink(intent)
         setContent {
+            val isLoaded by mainViewModel.isLoaded.collectAsStateWithLifecycle()
             val settings by mainViewModel.settings.collectAsStateWithLifecycle()
+            val activePractice by mainViewModel.activePractice.collectAsStateWithLifecycle()
+
+            if (!isLoaded) {
+                // Hold a pure #000000 surface until persisted settings emit so Night-safe / Night Amber
+                // launches never flash a single frame of CalmDark or CalmLight (plan 0004 U1.2).
+                val view = LocalView.current
+                if (!view.isInEditMode) {
+                    SideEffect {
+                        val window = (view.context as? ComponentActivity)?.window ?: return@SideEffect
+                        val controller = WindowCompat.getInsetsController(window, view)
+                        controller.isAppearanceLightStatusBars = false
+                        controller.isAppearanceLightNavigationBars = false
+                    }
+                }
+                Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+                return@setContent
+            }
+
             val navController = rememberNavController()
+            val backStackEntry by navController.currentBackStackEntryAsState()
+            val currentDestination = backStackEntry?.destination
+
+            var pendingLaunchRecovery by remember {
+                mutableStateOf(if (isFreshLaunch) activePractice else ActivePracticeType.NONE)
+            }
+
+            LaunchedEffect(pendingLaunchRecovery) {
+                when (pendingLaunchRecovery) {
+                    ActivePracticeType.SEQUENCE -> navController.navigateToSession()
+                    ActivePracticeType.LIMINAL -> navController.navigateToNight()
+                    ActivePracticeType.NONE -> Unit
+                }
+            }
+
+            LaunchedEffect(currentDestination, pendingLaunchRecovery) {
+                val arrived =
+                    when (pendingLaunchRecovery) {
+                        ActivePracticeType.SEQUENCE -> currentDestination?.hasRoute<SessionRoute>() == true
+                        ActivePracticeType.LIMINAL -> currentDestination?.hasRoute<NightRoute>() == true
+                        ActivePracticeType.NONE -> true
+                    }
+                if (arrived && pendingLaunchRecovery != ActivePracticeType.NONE) {
+                    pendingLaunchRecovery = ActivePracticeType.NONE
+                }
+            }
+
             LaunchedEffect(navController) {
                 openSessionRequests.receiveAsFlow().collect { navController.navigateToSession() }
             }
@@ -93,18 +152,32 @@ class MainActivity : ComponentActivity() {
                 openNightRequests.receiveAsFlow().collect { navController.navigateToNight() }
             }
             LaunchedEffect(navController) {
-                openInsightsRequests.receiveAsFlow().collect {
-                    navController.navigate(LiminalInsightsRoute) {
-                        popUpTo(HomeRoute) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
+                openInsightsRequests.receiveAsFlow().collect { navController.navigateToInsights() }
+            }
+
+            val onProtectedNightRoute =
+                currentDestination?.hasRoute<NightRoute>() == true ||
+                    currentDestination?.hasRoute<NightSummaryRoute>() == true ||
+                    activePractice == ActivePracticeType.LIMINAL
+
+            LaunchedEffect(onProtectedNightRoute) {
+                if (onProtectedNightRoute && !settings.nightSafeLatched) {
+                    mainViewModel.latchNightSafe()
                 }
             }
+
+            val routeLightPolicy =
+                when {
+                    pendingLaunchRecovery != ActivePracticeType.NONE -> LightPolicy.BLACK
+                    onProtectedNightRoute -> LightPolicy.NIGHT_SAFE
+                    else -> null
+                }
 
             ZenTheme(
                 themeMode = settings.theme,
                 autoNightAmber = settings.autoNightAmber,
+                nightSafeLatched = settings.nightSafeLatched,
+                lightPolicy = routeLightPolicy,
             ) {
                 val view = LocalView.current
                 val isLight = ZenTheme.colors.isLight
@@ -121,11 +194,7 @@ class MainActivity : ComponentActivity() {
                     navController = navController,
                     featureEntries = featureEntries,
                     onOpenWatchSetup = {
-                        navController.navigate(LiminalHomeRoute) {
-                            popUpTo(HomeRoute) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        navController.navigate(LiminalHomeRoute) { launchSingleTop = true }
                     },
                     onToggleNightAmber = mainViewModel::toggleNightAmber,
                     onStartSequence = ::requestSessionStart,

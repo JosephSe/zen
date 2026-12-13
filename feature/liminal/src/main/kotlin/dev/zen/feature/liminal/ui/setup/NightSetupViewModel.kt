@@ -75,6 +75,8 @@ data class NightSetupUiState(
     val micDenied: Boolean = false,
     /** A paired watch with Zen installed answered; `null` until checked. */
     val watchReachable: Boolean? = null,
+    /** Whether the current sovereignty policy allows Data Layer transport at all (plan 0004 U1.1). */
+    val watchTransportAvailable: Boolean = true,
     /** The live step of the chosen profile's stream; `null` until read. */
     val streamStep: StreamStep? = null,
     /** A Liminal night is already running (offer returning to it). */
@@ -182,6 +184,7 @@ class NightSetupViewModel private constructor(
                     power = powerState,
                     micGranted = env.micGranted,
                     watchReachable = env.watchReachable,
+                    watchTransportAvailable = wrist.transportAvailable,
                     streamStep = env.streamStep,
                     nightRunning = env.nightRunning,
                 )
@@ -197,6 +200,7 @@ class NightSetupViewModel private constructor(
                         micGranted = env.micGranted,
                         micDenied = flag.micDenied,
                         watchReachable = env.watchReachable,
+                        watchTransportAvailable = wrist.transportAvailable,
                         streamStep = env.streamStep,
                         nightRunning = env.nightRunning,
                     )

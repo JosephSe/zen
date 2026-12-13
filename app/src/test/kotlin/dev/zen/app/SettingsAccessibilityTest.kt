@@ -143,4 +143,37 @@ class SettingsAccessibilityTest {
         composeTestRule.onNodeWithTag("settings_watch_setup").performClick()
         assertThat(watchSetupOpened).isEqualTo(1)
     }
+
+    @Test
+    fun primitivePilot_quietHeaderPrimaryActionAxisAndNightSafeSheet_operateAndPersistLatch() = runTest {
+        val repository = openSettings()
+
+        composeTestRule.onNodeWithTag("settings_quiet_header").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_header_axis").assertExists()
+
+        // Latch Night-safe light via the inline PrimaryAction, then inspect the NightSafeSheet.
+        composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings_night_latch_primary_action"))
+        composeTestRule.onNodeWithTag("settings_night_latch_primary_action")
+            .assert(hasText("Latch Night-safe light"))
+            .performClick()
+        composeTestRule.waitForIdle()
+        assertThat(repository.settings.first().nightSafeLatched).isTrue()
+
+        composeTestRule.onNodeWithTag("settings_open_sovereignty_sheet").performClick()
+        composeTestRule.waitForIdle()
+
+        // Sheet discloses legacy external-backup review instructions and strict-offline Data Layer status.
+        composeTestRule.onNodeWithText("Google Drive", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Companion link unavailable in strict-offline mode", substring = true).assertIsDisplayed()
+
+        // Release latch via "Use daytime light" PrimaryAction inside NightSafeSheet.
+        composeTestRule.onNodeWithTag("sheet_night_latch_primary_action")
+            .assert(hasText("Use daytime light"))
+            .performClick()
+        composeTestRule.waitForIdle()
+        assertThat(repository.settings.first().nightSafeLatched).isFalse()
+
+        composeTestRule.onNodeWithTag("night_safe_sheet_dismiss").performClick()
+        composeTestRule.waitForIdle()
+    }
 }

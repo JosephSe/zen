@@ -81,6 +81,32 @@ class MainAndHomeViewModelTest {
     }
 
     @Test
+    fun liminalNight_durablyLatchesNightSafeThroughCompletion_untilExplicitUseDaytimeLight() = runTest(mainDispatcherRule.testDispatcher) {
+        val repo = FakeSettingsRepository(ZenSettings(theme = ThemeMode.DYNAMIC, autoNightAmber = true))
+        val coordinator = FakeActivePracticeCoordinator(ActivePracticeType.NONE)
+        val vm = MainViewModel(repo, { LocalTime.of(8, 15) }, coordinator)
+        runCurrent()
+        assertThat(vm.isLoaded.value).isTrue()
+        assertThat(repo.current.nightSafeLatched).isFalse()
+
+        // Starting a Liminal night durably latches Night-safe light.
+        coordinator.setActive(ActivePracticeType.LIMINAL)
+        runCurrent()
+        assertThat(repo.current.nightSafeLatched).isTrue()
+
+        // Ending the night past 07:00 does NOT release the latch automatically.
+        coordinator.setActive(ActivePracticeType.NONE)
+        runCurrent()
+        assertThat(repo.current.nightSafeLatched).isTrue()
+
+        // Explicit "Use daytime light" releases the latch while preserving Dynamic theme preference.
+        vm.releaseNightSafeLatch()
+        runCurrent()
+        assertThat(repo.current.nightSafeLatched).isFalse()
+        assertThat(repo.current.theme).isEqualTo(ThemeMode.DYNAMIC)
+    }
+
+    @Test
     fun homeViewModel_doesNotPollClockWhileIdle_andStopTotemPreviewDoesNotStopOtherBells() = runTest(mainDispatcherRule.testDispatcher) {
         val coordinator = FakeActivePracticeCoordinator(ActivePracticeType.NONE)
         val settings = FakeSettingsRepository()

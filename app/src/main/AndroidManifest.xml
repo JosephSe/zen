@@ -5,8 +5,9 @@
 
     <application
         android:name=".ZenApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -34,7 +35,7 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity-alias>
-        <!-- K5: the optional Pixel Watch, over Bluetooth (Wearable Data Layer), never the network. -->
+        <!-- K5 / U1.1: Wearable Data Layer listener; fail-closed in strict-offline builds so no payload traverses non-qualified cloud paths. -->
         <service
             android:name=".wrist.ZenWristListenerService"
             android:exported="true">

@@ -120,6 +120,7 @@
     <string name="liminal_sensor_gates_heading">SENSOR GATES &amp; ANCHORS</string>
     <string name="liminal_watch_paired_badge">PAIRED</string>
     <string name="liminal_watch_standby_badge">STANDBY</string>
+    <string name="liminal_watch_blocked_badge">STRICT OFFLINE</string>
     <string name="liminal_voice_private_badge">PRIVATE ON-DEVICE</string>
     <string name="liminal_zero_photon_footer">0-PHOTON OLED ENGINE · LOWEST PHOTORECEPTIVE ARTIFACTS</string>
     <string name="liminal_arm_chamber">Arm Night Chamber</string>
@@ -258,6 +259,7 @@
     <string name="setup_watch_heading">Pixel Watch (optional)</string>
     <string name="setup_watch_connected">Watch connected.</string>
     <string name="setup_watch_missing">No watch with Zen found. Everything below falls back to the phone.</string>
+    <string name="setup_watch_strict_offline">Companion link unavailable in strict-offline mode. Use phone controls; everything below runs on the phone.</string>
     <string name="setup_wrist_gate">Wrist REM gate</string>
     <string name="setup_wrist_gate_body">Heart rate and wrist stillness decide each Ghost Chime window: an irregular pulse on a still wrist opens it, movement or a deep steady pulse waits 10 minutes. Without the watch, the phone decides.</string>
     <string name="setup_wrist_cue_heading">Ghost Chime delivery</string>

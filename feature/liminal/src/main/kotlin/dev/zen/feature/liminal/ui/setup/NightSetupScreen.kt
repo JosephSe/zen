@@ -795,21 +795,38 @@ private fun WatchSection(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            state.watchReachable?.let { reachable ->
+            if (!state.watchTransportAvailable) {
                 StatusBadge(
-                    text = stringResource(if (reachable) R.string.liminal_watch_paired_badge else R.string.liminal_watch_standby_badge),
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (reachable) 0.7f else 0.3f),
+                    text = stringResource(R.string.liminal_watch_blocked_badge),
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f),
                     contentColor = MaterialTheme.colorScheme.secondary,
                 )
+            } else {
+                state.watchReachable?.let { reachable ->
+                    StatusBadge(
+                        text = stringResource(if (reachable) R.string.liminal_watch_paired_badge else R.string.liminal_watch_standby_badge),
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (reachable) 0.7f else 0.3f),
+                        contentColor = MaterialTheme.colorScheme.secondary,
+                    )
+                }
             }
         }
-        state.watchReachable?.let { reachable ->
+        if (!state.watchTransportAvailable) {
             Text(
-                text = stringResource(if (reachable) R.string.setup_watch_connected else R.string.setup_watch_missing),
+                text = stringResource(R.string.setup_watch_strict_offline),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("setup_watch_status"),
             )
+        } else {
+            state.watchReachable?.let { reachable ->
+                Text(
+                    text = stringResource(if (reachable) R.string.setup_watch_connected else R.string.setup_watch_missing),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("setup_watch_status"),
+                )
+            }
         }
         SwitchRow(
             title = stringResource(R.string.setup_wrist_gate),

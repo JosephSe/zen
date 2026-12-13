@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,8 +47,9 @@ import dev.zen.core.wrist.WristProtocol
 import kotlinx.coroutines.launch
 
 /**
- * The `#000000` wrist screen (plan 0003 §5.3): a tap anywhere is an OBE bookmark during a Liminal
- * night or a Kriya bead during a Count stage; the phone decides which and the watch ticks back.
+ * The `#000000` wrist screen (plan 0003 §5.3, updated for plan 0004 §6.6 & U1.1): when stock Data Layer
+ * lacks an enforceable Bluetooth-only guarantee, it discloses `Companion link unavailable in strict-offline mode`
+ * and directs the practitioner to phone controls without transmitting any payload.
  */
 class WristActivity : ComponentActivity() {
     private var ambient by mutableStateOf(false)
@@ -69,12 +72,16 @@ class WristActivity : ComponentActivity() {
             ),
         )
         setContent {
+            val link = remember { WristRuntime.link(this) }
+            val linkAvailable = link.transportAvailable
             val notice by WristRuntime.notice.collectAsStateWithLifecycle()
             val armed by WristRuntime.armed.collectAsStateWithLifecycle()
             var heartRate by remember { mutableStateOf(WristNightService.heartRateAllowed(this)) }
-            LifecycleResumeEffect(Unit) {
+            LifecycleResumeEffect(linkAvailable) {
                 heartRate = WristNightService.heartRateAllowed(this@WristActivity)
-                WristNightService.restoreIfArmed(this@WristActivity)
+                if (linkAvailable) {
+                    WristNightService.restoreIfArmed(this@WristActivity)
+                }
                 onPauseOrDispose {}
             }
             val askHeartRate = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { heartRate = it }
@@ -95,9 +102,11 @@ class WristActivity : ComponentActivity() {
                 heartRate = heartRate,
                 armed = armed,
                 ambient = ambient,
+                linkAvailable = linkAvailable,
                 onTap = {
-                    val link = WristRuntime.link(this)
-                    lifecycleScope.launch { if (!link.send(WristProtocol.TAP)) WristRuntime.onPhoneUnreachable() }
+                    if (linkAvailable) {
+                        lifecycleScope.launch { if (!link.send(WristProtocol.TAP)) WristRuntime.onPhoneUnreachable() }
+                    }
                 },
                 onAllowHeartRate = { askHeartRate.launch(WristNightService.heartRatePermission) },
                 onArm = {
@@ -113,9 +122,9 @@ class WristActivity : ComponentActivity() {
     }
 }
 
-/** Dim amber (590 nm) on black: readable in the dark without waking anyone. */
-private val Amber = Color(0xFF8A5A00)
-private val AmberFaint = Color(0xFF4A3000)
+/** Closed Night-safe amber on #000000 (plan 0004 §3.1): B == 0, G <= 0x5A, >= 4.5:1 contrast. */
+private val AmberPrimary = Color(0xFFE05A00)
+private val AmberAccent = Color(0xFFC85A00)
 
 /** Wear Material's side margin on a round face, as a share of its width: a flat margin clips at the corners. */
 private const val ROUND_INSET_FRACTION = 0.146f
@@ -132,6 +141,7 @@ fun WristScreen(
     onArm: () -> Unit,
     onDisarm: () -> Unit,
     ambient: Boolean = false,
+    linkAvailable: Boolean = true,
 ) {
     val configuration = LocalConfiguration.current
     val inset = if (configuration.isScreenRound) (configuration.screenWidthDp * ROUND_INSET_FRACTION).dp else SquareInset
@@ -141,8 +151,18 @@ fun WristScreen(
             .fillMaxSize()
             .background(Color.Black)
             .testTag("wrist_tap_area")
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onTap)
-            .padding(horizontal = inset),
+            .then(
+                if (linkAvailable) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onTap,
+                    )
+                } else {
+                    Modifier
+                },
+            ).padding(horizontal = inset),
         contentAlignment = Alignment.Center,
     ) {
         if (ambient) return@Box
@@ -151,44 +171,76 @@ fun WristScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            BasicText(
-                text = label ?: stringResource(R.string.tap_anywhere),
-                style = TextStyle(color = if (label == null) AmberFaint else Amber, fontSize = 14.sp, textAlign = TextAlign.Center),
-                modifier = Modifier.testTag("wrist_label"),
-            )
-            Spacer(Modifier.height(16.dp))
-            BasicText(
-                text = stringResource(
-                    if (!heartRate) {
-                        R.string.allow_heart_rate
-                    } else if (armed) {
-                        R.string.armed
-                    } else {
-                        R.string.arm
-                    },
-                ),
-                style = TextStyle(color = Amber, fontSize = 13.sp, textAlign = TextAlign.Center),
-                modifier =
-                Modifier
-                    .testTag("wrist_arm")
-                    // Arming is a tap; switching the night's REM gate off takes a hold, so a brushed wrist cannot.
-                    .combinedClickable(
-                        role = Role.Button,
-                        onClick = if (!heartRate) {
-                            onAllowHeartRate
-                        } else if (armed) {
-                            ({})
-                        } else {
-                            onArm
-                        },
-                        onLongClickLabel = stringResource(R.string.disarm_action),
-                        onLongClick = if (heartRate && armed) onDisarm else null,
-                    ).padding(8.dp),
-            )
-            BasicText(
-                text = stringResource(R.string.charge_tip),
-                style = TextStyle(color = AmberFaint, fontSize = 10.sp, textAlign = TextAlign.Center),
-            )
+            if (!linkAvailable) {
+                BasicText(
+                    text = stringResource(R.string.strict_offline_unavailable),
+                    style =
+                    TextStyle(
+                        color = AmberPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                    ),
+                    modifier = Modifier.testTag("wrist_strict_offline"),
+                )
+                Spacer(Modifier.height(8.dp))
+                BasicText(
+                    text = stringResource(R.string.strict_offline_use_phone),
+                    style = TextStyle(color = AmberAccent, fontSize = 14.sp, textAlign = TextAlign.Center),
+                    modifier = Modifier.testTag("wrist_use_phone"),
+                )
+            } else {
+                BasicText(
+                    text = label ?: stringResource(R.string.tap_anywhere),
+                    style =
+                    TextStyle(
+                        color = if (label == null) AmberAccent else AmberPrimary,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                    ),
+                    modifier = Modifier.testTag("wrist_label"),
+                )
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier =
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("wrist_arm")
+                        // Arming is a tap; switching the night's REM gate off takes a hold, so a brushed wrist cannot.
+                        .combinedClickable(
+                            role = Role.Button,
+                            onClick =
+                            if (!heartRate) {
+                                onAllowHeartRate
+                            } else if (armed) {
+                                ({})
+                            } else {
+                                onArm
+                            },
+                            onLongClickLabel = stringResource(R.string.disarm_action),
+                            onLongClick = if (heartRate && armed) onDisarm else null,
+                        ).padding(8.dp),
+                ) {
+                    BasicText(
+                        text =
+                        stringResource(
+                            if (!heartRate) {
+                                R.string.allow_heart_rate
+                            } else if (armed) {
+                                R.string.armed
+                            } else {
+                                R.string.arm
+                            },
+                        ),
+                        style = TextStyle(color = AmberPrimary, fontSize = 14.sp, textAlign = TextAlign.Center),
+                    )
+                }
+                BasicText(
+                    text = stringResource(R.string.charge_tip),
+                    style = TextStyle(color = AmberAccent, fontSize = 14.sp, textAlign = TextAlign.Center),
+                )
+            }
         }
     }
 }

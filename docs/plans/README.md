@@ -9,7 +9,7 @@ This directory contains the finalized, ordered engineering plans for **Zen**. An
 When asked to *"build the next milestone"* (or *"continue building Zen"*):
 
 1. **Locate the next task:** Find the **first unchecked `[ ]` milestone** in the Master Queue below. Never skip ahead.
-2. **Read the active plan:** Read the full specification file for that milestone (`0001`, `0002`, or `0003`), paying close attention to concurrency, timing, Room schema, and eyes-closed UX invariants.
+2. **Read the active plan:** Read the full specification file for that milestone (`0001`, `0002`, `0003`, or `0004`), paying close attention to concurrency, timing, Room schema, and eyes-closed UX invariants.
 3. **Implement & test:** Write production code and tests together (pure timeline/domain logic **test-first**).
 4. **Verify before stopping:** Run `./gradlew spotlessApply testDebugUnitTest lintDebug` (plus `assembleRelease` on `M6`). Fix every failure or lint error before finishing.
 5. **Update progress & commit:** Mark the completed milestone `[x]` in this file, record any unavoidable API/library adjustments in `docs/plans/<nnnn>-deviations.md`, update the root [`README.md`](../../README.md) (**Status** count and **Features** list) with what the milestone ships, and create a focused Conventional Commit.
@@ -22,7 +22,7 @@ When asked to *"build the next milestone"* (or *"continue building Zen"*):
 - **AGP 9.x Built-in Kotlin:** Do **not** apply legacy `org.jetbrains.kotlin.android` on Android modules when using AGP 9+; use Hilt `≥ 2.59.2` and matching KSP2. Standardize on **JUnit 4** across JVM, Robolectric, and Compose tests.
 - **No `BroadcastReceiver` ANRs:** Never await audio playback inside `goAsync()` or inside a controller `Mutex`. Transition state in `< 50 ms`, launch `BellPlayer` asynchronously in `@ApplicationScope`, and call `pendingResult.finish()` immediately.
 - **Zero-Photon & Night-Safe UX:** Active dim veil uses true `#000000` OLED black; night mode (`21:00–07:00`) uses `590 nm` deep red-amber (`B = 0`). Use `1.5 s` progressive haptic press-and-hold (`HoldToConfirmButton`) instead of confirmation popups during sessions.
-- **Backup Hygiene:** Always exclude `active_session.preferences_pb` and `active_liminal.preferences_pb` from `data_extraction_rules.xml`.
+- **Backup Hygiene:** In `v2` (`0004` `U1`+), disable app backup (`android:allowBackup="false"`) and exclude all sensitive `root`, `database`, `file`, `sharedpref`, `external`, and `device_*` domains from both `<cloud-backup>` and `<device-transfer>` in `data_extraction_rules.xml` and `backup_rules.xml` across `:app` and `:wear`.
 
 ---
 
@@ -56,3 +56,16 @@ When asked to *"build the next milestone"* (or *"continue building Zen"*):
 ### Post-Plan Additions
 
 - [x] **R1 — Repeat Stages (Rounds):** a `ROUNDS` stage kind (named steps × N rounds, optional break between rounds, a bell at each change), Room v6 (`MIGRATION_5_6`), unrolled into Timed stages at Start so the session engine is unchanged. Notes in [`0003-deviations.md`](0003-deviations.md#r1--repeat-stages-rounds).
+
+### Phase 4 (`v2` Redesign): The Disappearing Instrument — [`0004-the-disappearing-instrument.md`](0004-the-disappearing-instrument.md)
+
+- [x] **U1 — Sovereign Light & Visual Foundation:** `allowBackup="false"` and full domain exclusions across `:app` and `:wear` (`check_release.py` audited), fail-closed `SovereignWristLink` blocking non-qualified Wearable Data Layer traffic and replies, `LightPolicy` (`DAY | NIGHT_SAFE | BLACK`) with durable Night-safe latch (`Use daytime light` release), closed WCAG-tested Night-safe palette (`#000000` / `#E05A00` / `#C85A00` / `#6E3200`) with `120 ms` fade-to-black / `180 ms` reveal choreography and Skia raster tests, black startup surface, and `QuietHeader` / `PrimaryAction` / `InstrumentAxis` / `NightSafeSheet` pilot on `SettingsScreen`. Notes in [`0004-deviations.md`](0004-deviations.md#u1--sovereign-light-and-visual-foundation).
+- [ ] **U2 — Sanctum & Sequence Instrument:** Sanctum `Sit | Tonight` face resolver, fixed `Studio` / `Journal` doors, exception-only readiness, truthful `SequenceScore` & session aperture, phase-linked `WaveSculptor`, and `FloorFinder` route/fingerprint presentation.
+- [ ] **U3 — Blind Interaction & Durable Sensory Runtime:** Pure `BlindInputReducer` tap/hold/memo ownership, `SensoryArbiter` priority serialization, acknowledgement-after-save, stable `practice_token` idempotent Room v7 finalization, and Wear v2 handshake/HR audit.
+- [ ] **U4 — Recall-First Journal & Uncertainty Canvas:** Night-safe first-light raw recall draft (`Save` / `Later` / `Use daytime light`), aligned 4-track `NightTrace` with explicit `Unknown` bands and event list, and denominator-backed comparison questions.
+- [ ] **F1 — Resonance Carry:** Versioned `ResonanceDescriptor`, deterministic strike-free night variants (`bellsynth.py`), matched floor calibration fingerprint, dusk sit-to-night bridge selection, and Room v8 provenance.
+- [ ] **F2 — Threshold Bracket:** Pure `ReturnAnchorReducer`, bounded two-block WBTB return-to-quiet observation, optional touch witness and passive wrist annotation, explicit uncertainty brackets, and Room v9 observations.
+- [ ] **F3 — Silent Glyphs:** Five relative tactile night gestures with visible/haptic rehearsal, provisional vs. edited phenomenon tags, event UUIDs, and Room v10 event provenance.
+- [ ] **F4 — Somatic Arrival:** Confidence-gated 90 s seated respiratory-motion cadence estimator plus manual 5-tap rhythm alternative, separate zero-hold arrival prelude, and opt-in Room v11 aggregates.
+- [ ] **F5 — Ground Key:** Physical-feasibility-gated paired toe-knock accelerometer recognizer (`100 Hz`), stage-specific count/boundary-wait authority, full-duplex interference masking/refusal, and Room v12 calibrated profiles.
+- [ ] **F6 — Silence Covenant:** Explicit all-output `SilenceContract`, 12-minute post-bookmark/memo shelter, `Quiet until morning`, strict-silent fail-closed wrist delivery without sound fallback, and Room v13 delivery/suppression ledger.
