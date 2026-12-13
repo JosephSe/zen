@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.app.R
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.DurationFormatter
+import dev.zen.core.common.LightPolicy
 import dev.zen.core.common.ReadinessAction
 import dev.zen.core.common.ReadinessException
 import dev.zen.core.common.ReadinessSeverity
@@ -186,6 +187,7 @@ fun SanctumScreen(
     val sortedEntries = remember(featureEntries) { featureEntries.sortedBy { it.order } }
     var selectedDepth by rememberSaveable { mutableStateOf(SadhanaDepth.DAILY) }
     val spacing = ZenTheme.spacing
+    val isNightSafe = ZenTheme.lightPolicy == LightPolicy.NIGHT_SAFE
 
     Scaffold(
         modifier = modifier.fillMaxSize().testTag("sanctum_screen"),
@@ -266,7 +268,6 @@ fun SanctumScreen(
                                 onHoldStart = onHoldStart,
                                 onHoldCancel = onHoldCancel,
                                 onReviewTonight = onOpenNightSetup,
-                                onReleaseNightSafeLatch = onReleaseNightSafeLatch,
                                 onExceptionAction = { action ->
                                     when (action) {
                                         ReadinessAction.FIX_EXACT_ALARMS,
@@ -280,6 +281,20 @@ fun SanctumScreen(
                                         ReadinessAction.REVIEW_TONIGHT -> onOpenNightSetup()
                                     }
                                 },
+                            )
+                        }
+                    }
+                }
+                if (isNightSafe && uiState.activePractice == ActivePracticeType.NONE) {
+                    item(key = "use_daytime_light") {
+                        TextButton(
+                            onClick = onReleaseNightSafeLatch,
+                            modifier = Modifier.zenMinTouchTarget().testTag("sanctum_use_daytime_light"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_use_daytime_light),
+                                style = ZenTheme.typographyTokens.instrumentLabel,
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
                     }
@@ -560,7 +575,6 @@ private fun TonightSanctumFace(
     onHoldStart: () -> Unit,
     onHoldCancel: () -> Unit,
     onReviewTonight: () -> Unit,
-    onReleaseNightSafeLatch: () -> Unit,
     onExceptionAction: (ReadinessAction) -> Unit,
 ) {
     val liminal = uiState.liminalSummary
@@ -653,18 +667,6 @@ private fun TonightSanctumFace(
                     style = ZenTheme.typographyTokens.instrumentLabel,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            if (uiState.nightSafeLatched && uiState.activePractice == ActivePracticeType.NONE) {
-                TextButton(
-                    onClick = onReleaseNightSafeLatch,
-                    modifier = Modifier.zenMinTouchTarget().testTag("sanctum_use_daytime_light"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_use_daytime_light),
-                        style = ZenTheme.typographyTokens.instrumentLabel,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
             }
         }
     }

@@ -7,19 +7,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.app.navigation.ZenNavHost
 import dev.zen.app.ui.home.HomeScreen
+import dev.zen.app.ui.home.HomeUiState
 import dev.zen.app.ui.home.HomeViewModel
+import dev.zen.app.ui.home.SanctumScreen
 import dev.zen.app.ui.settings.SettingsViewModel
 import dev.zen.core.common.ActivePracticeType
+import dev.zen.core.common.LightPolicy
+import dev.zen.core.common.SanctumFace
 import dev.zen.core.common.ThemeMode
 import dev.zen.core.datastore.SettingsRepositoryImpl
 import dev.zen.core.designsystem.FeatureEntry
@@ -144,5 +150,43 @@ class HomeAndSettingsScreenTest {
 
         composeTestRule.onNodeWithTag("active_practice_banner").assertIsDisplayed().performClick()
         assertThat(returnedType).isEqualTo(ActivePracticeType.SEQUENCE)
+    }
+
+    @Test
+    fun sanctum_inNightSafe_showsUseDaytimeLightOnBothSitAndTonight() {
+        var face = androidx.compose.runtime.mutableStateOf(SanctumFace.SIT)
+        var releases = 0
+        composeTestRule.setContent {
+            ZenTheme(lightPolicy = LightPolicy.NIGHT_SAFE, reducedMotion = true) {
+                SanctumScreen(
+                    uiState = HomeUiState(selectedFace = face.value, nightSafeLatched = false),
+                    featureEntries = emptyList(),
+                    onFeatureClick = {},
+                    onSelectFace = { face.value = it },
+                    onReturnToActiveSession = {},
+                    onOpenSettings = {},
+                    onStartSequence = { _, _ -> },
+                    onOpenSequenceEditor = {},
+                    onOpenStudio = {},
+                    onOpenJournal = {},
+                    onOpenNightSetup = {},
+                    onArmTonight = {},
+                    onHoldStart = {},
+                    onHoldCancel = {},
+                    onOpenCalibration = {},
+                    onReleaseNightSafeLatch = { releases++ },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("sanctum_scroll").performScrollToNode(hasTestTag("sanctum_use_daytime_light"))
+        composeTestRule.onNodeWithTag("sanctum_use_daytime_light").assertIsDisplayed().performClick()
+        assertThat(releases).isEqualTo(1)
+
+        face.value = SanctumFace.TONIGHT
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("sanctum_scroll").performScrollToNode(hasTestTag("sanctum_use_daytime_light"))
+        composeTestRule.onNodeWithTag("sanctum_use_daytime_light").assertIsDisplayed().performClick()
+        assertThat(releases).isEqualTo(2)
     }
 }

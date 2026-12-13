@@ -72,9 +72,23 @@ constructor(
 
     fun fixIntent(fix: ReliabilityFix): Intent = reliabilityChecker.fixIntent(fix)
 
-    fun onThemeSelected(theme: ThemeMode) {
+    fun onThemeSelected(
+        theme: ThemeMode,
+        now: LocalTime = LocalTime.now(),
+    ) {
         viewModelScope.launch {
-            settingsRepository.setTheme(theme)
+            if (theme == ThemeMode.NIGHT_AMBER) {
+                settingsRepository.setTheme(theme)
+            } else {
+                settingsRepository.update { current ->
+                    val disableAuto = current.autoNightAmber && isNightAmberWindow(now, current.nightWindowSchedule)
+                    current.copy(
+                        theme = theme,
+                        autoNightAmber = if (disableAuto) false else current.autoNightAmber,
+                        nightSafeLatched = false,
+                    )
+                }
+            }
         }
     }
 

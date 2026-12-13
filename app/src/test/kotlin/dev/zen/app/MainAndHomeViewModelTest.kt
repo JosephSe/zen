@@ -107,6 +107,32 @@ class MainAndHomeViewModelTest {
     }
 
     @Test
+    fun settingsViewModel_selectingNonAmberThemeReleasesNightSafeLatchAndNightAutoAmber() = runTest(mainDispatcherRule.testDispatcher) {
+        val repo =
+            FakeSettingsRepository(
+                ZenSettings(
+                    theme = ThemeMode.NIGHT_AMBER,
+                    autoNightAmber = true,
+                    nightSafeLatched = true,
+                ),
+            )
+        val vm =
+            dev.zen.app.ui.settings.SettingsViewModel(
+                settingsRepository = repo,
+                bellPlayer = FakeBellPlayer(),
+                reliabilityChecker = FakeReliabilityChecker(),
+            )
+        runCurrent()
+
+        vm.onThemeSelected(ThemeMode.SYSTEM, now = LocalTime.of(22, 30))
+        runCurrent()
+
+        assertThat(repo.current.theme).isEqualTo(ThemeMode.SYSTEM)
+        assertThat(repo.current.nightSafeLatched).isFalse()
+        assertThat(repo.current.autoNightAmber).isFalse()
+    }
+
+    @Test
     fun homeViewModel_doesNotPollClockWhileIdle_andStopTotemPreviewDoesNotStopOtherBells() = runTest(mainDispatcherRule.testDispatcher) {
         val coordinator = FakeActivePracticeCoordinator(ActivePracticeType.NONE)
         val settings = FakeSettingsRepository()

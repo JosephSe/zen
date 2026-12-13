@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.app.R
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.common.LightPolicy
 import dev.zen.core.common.ThemeMode
 import dev.zen.core.designsystem.component.InstrumentAxis
 import dev.zen.core.designsystem.component.InstrumentCard
@@ -89,7 +90,7 @@ fun SettingsRouteScreen(
             }
         },
         onBack = onBack,
-        onThemeSelected = viewModel::onThemeSelected,
+        onThemeSelected = { viewModel.onThemeSelected(it) },
         onAutoNightAmberChanged = viewModel::onAutoNightAmberChanged,
         onBellVolumeChanged = viewModel::onBellVolumeChanged,
         onBellVolumePreview = viewModel::onBellVolumePreview,
@@ -230,10 +231,28 @@ fun SettingsScreen(
                         labelColor = MaterialTheme.colorScheme.primary,
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.settings_theme_label),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_theme_label),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            if (ZenTheme.lightPolicy == LightPolicy.NIGHT_SAFE) {
+                                TextButton(
+                                    onClick = onReleaseNightSafeLatch,
+                                    modifier = Modifier.zenMinTouchTarget().testTag("appearance_use_daytime_light"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_use_daytime_light),
+                                        style = ZenTheme.typographyTokens.instrumentLabel,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
