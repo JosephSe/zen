@@ -2,6 +2,8 @@ package dev.zen.feature.liminal.ui.profile
 
 import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.audio.BellCue
+import dev.zen.core.audio.BellPlaybackSettings
 import dev.zen.core.audio.StreamStep
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.testing.FakeBellPlayer
@@ -152,5 +154,20 @@ class AcousticProfileViewModelTest {
 
         assertThat(vm.uiState.value.streamStep).isEqualTo(StreamStep(3, 7))
         assertThat(vm.uiState.value.streamChangedSinceCalibration).isTrue()
+    }
+
+    @Test
+    fun stopPreview_cancelsOnlyProfilePreviewWithoutStoppingOtherBells() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = viewModel()
+        vm.testNextToPillow()
+        runCurrent()
+        assertThat(bells.played).hasSize(1)
+
+        val otherBell = bells.launch(BellCue("bowl_soft"), BellPlaybackSettings(output = AudioOutput.ALARM))
+        vm.stopPreview()
+        runCurrent()
+
+        assertThat(bells.stopCount).isEqualTo(0)
+        assertThat(otherBell.isActive).isTrue()
     }
 }

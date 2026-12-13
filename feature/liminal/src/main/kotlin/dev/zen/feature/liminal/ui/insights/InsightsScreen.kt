@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,6 +30,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +47,7 @@ import dev.zen.core.designsystem.component.InstrumentPrimaryButton
 import dev.zen.core.designsystem.component.RecessedWell
 import dev.zen.core.designsystem.component.SectionEyebrow
 import dev.zen.core.designsystem.component.StatusBadge
+import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -56,6 +57,7 @@ import dev.zen.feature.liminal.domain.OutcomeRates
 import dev.zen.feature.liminal.domain.PracticeInsights
 import dev.zen.feature.liminal.domain.RemHitRate
 import dev.zen.feature.liminal.domain.RemWindowAdvisor
+import dev.zen.feature.liminal.domain.SweetSpots
 import dev.zen.feature.liminal.ui.components.HypnogramChart
 import dev.zen.feature.liminal.ui.formatDb
 import dev.zen.feature.liminal.ui.openHealthConnectSettings
@@ -171,17 +173,16 @@ private fun HeroKpiRow(state: InsightsUiState) {
             null
         }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    val remTile: @Composable (Modifier) -> Unit = { m ->
         KpiTile(
             label = stringResource(R.string.insights_kpi_rem_hit),
             value = remPct?.let { "$it%" } ?: "—",
             caption = stringResource(R.string.insights_kpi_rem_sub),
             icon = Icons.Rounded.RadioButtonChecked,
-            modifier = Modifier.weight(1f),
+            modifier = m,
         )
+    }
+    val boostTile: @Composable (Modifier) -> Unit = { m ->
         KpiTile(
             label = stringResource(R.string.insights_kpi_boost),
             value =
@@ -190,8 +191,25 @@ private fun HeroKpiRow(state: InsightsUiState) {
             } ?: "—",
             caption = stringResource(R.string.insights_kpi_boost_sub),
             icon = Icons.Rounded.Bolt,
-            modifier = Modifier.weight(1f),
+            modifier = m,
         )
+    }
+    if (isLargeFontScale()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            remTile(Modifier.fillMaxWidth())
+            boostTile(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            remTile(Modifier.weight(1f))
+            boostTile(Modifier.weight(1f))
+        }
     }
 }
 
@@ -363,26 +381,27 @@ private fun CompareRow(label: String, with: String, without: String, header: Boo
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
             text = label,
             style = labelStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1.3f),
         )
         Text(
             text = with,
             style = valStyle,
             color = if (header) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(VALUE_WIDTH),
+            modifier = Modifier.weight(1f),
         )
         Text(
             text = without,
             style = valStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(VALUE_WIDTH),
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -451,13 +470,22 @@ private fun RemCard(
             )
         }
 
-        val latest = state.latestNight
-        val stages = state.rem?.latestSyncedStages.orEmpty()
-        if (latest != null && (stages.isNotEmpty() || latest.events.isNotEmpty())) {
+        val syncedNight = state.rem?.latestSyncedNight
+        val chartNight = syncedNight ?: state.latestNight
+        val chartStages = if (syncedNight != null) state.rem.latestSyncedStages else emptyList()
+        val chartSpots =
+            remember(chartNight, state.latestNight, state.latestSweetSpots) {
+                if (chartNight === state.latestNight) {
+                    state.latestSweetSpots
+                } else {
+                    chartNight?.let { SweetSpots.find(it.events) }.orEmpty()
+                }
+            }
+        if (chartNight != null && (chartStages.isNotEmpty() || chartNight.events.isNotEmpty())) {
             HypnogramChart(
-                record = latest,
-                spots = state.latestSweetSpots,
-                stages = stages,
+                record = chartNight,
+                spots = chartSpots,
+                stages = chartStages,
                 canvasTestTag = "insights_hypnogram_canvas",
             )
         }
@@ -653,5 +681,3 @@ internal fun offsetText(ms: Long): String {
     val minutes = (ms / 60_000L).toInt()
     return stringResource(R.string.insights_offset, minutes / 60, minutes % 60)
 }
-
-private val VALUE_WIDTH = 92.dp

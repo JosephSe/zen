@@ -2,7 +2,6 @@ package dev.zen.feature.liminal.ui.summary
 
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -42,15 +39,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -60,7 +51,6 @@ import dev.zen.core.designsystem.component.DeletedRecordSnackbar
 import dev.zen.core.designsystem.component.InstrumentCard
 import dev.zen.core.designsystem.component.InstrumentIconSquare
 import dev.zen.core.designsystem.component.InstrumentPrimaryButton
-import dev.zen.core.designsystem.component.RecessedWell
 import dev.zen.core.designsystem.component.TelemetryRow
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -72,8 +62,6 @@ import dev.zen.feature.liminal.domain.NightLogEvent
 import dev.zen.feature.liminal.domain.NightOutcome
 import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.NightTag
-import dev.zen.feature.liminal.domain.SleepStage
-import dev.zen.feature.liminal.domain.SleepStageInterval
 import dev.zen.feature.liminal.domain.SweetSpot
 import dev.zen.feature.liminal.domain.SweetSpots
 import dev.zen.feature.liminal.ui.components.HypnogramChart
@@ -211,16 +199,7 @@ private fun Stats(record: NightRecord, clock: (Long) -> String) {
     }
 }
 
-/** Band colours of the wearable stages; light and unknown sleep are not drawn. */
-@Composable
-private fun stageColors(): Map<SleepStage, Color> = mapOf(
-    SleepStage.REM to MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-    SleepStage.DEEP to MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
-    SleepStage.LIGHT to MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f),
-    SleepStage.AWAKE to MaterialTheme.colorScheme.error.copy(alpha = 0.2f),
-)
-
-/** Opt-in Health Connect sync, the stage legend and the REM Hit Rate (plan 0003 §4.2). */
+/** Opt-in Health Connect sync and the REM Hit Rate (plan 0003 §4.2). */
 @Composable
 private fun WearableSection(state: NightSummaryUiState, onSyncWearable: () -> Unit, onOpenHealthConnect: () -> Unit) {
     when (state.health) {
@@ -248,7 +227,6 @@ private fun WearableSection(state: NightSummaryUiState, onSyncWearable: () -> Un
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    StageLegend()
                     state.remHitRate?.let { rate ->
                         Text(
                             text = hitRateText(rate),
@@ -258,27 +236,6 @@ private fun WearableSection(state: NightSummaryUiState, onSyncWearable: () -> Un
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StageLegend() {
-    val colors = stageColors()
-    val labels =
-        listOf(
-            SleepStage.REM to R.string.stage_rem,
-            SleepStage.DEEP to R.string.stage_deep,
-            SleepStage.LIGHT to R.string.stage_light,
-            SleepStage.AWAKE to R.string.stage_awake,
-        )
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        labels.forEach { (stage, label) ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                val color = colors.getValue(stage)
-                Canvas(Modifier.size(12.dp)) { drawRect(color.copy(alpha = 0.8f)) }
-                Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
             }
         }
     }

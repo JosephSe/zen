@@ -28,6 +28,7 @@ import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.session.SessionController
 import dev.zen.feature.sequences.ui.start.DepthPreview
 import dev.zen.feature.sequences.ui.start.depthPreviews
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -146,16 +148,25 @@ class HomeViewModel private constructor(
     private val watchReachable = MutableStateFlow<Boolean?>(null)
     private val healthAccess = MutableStateFlow(sleepStageSource?.access() ?: HealthAccess.UNAVAILABLE)
     private val previewingTotem = MutableStateFlow(false)
-    private var auditionJob: Job? = null
+    private var playJob: Job? = null
+    private var monitorJob: Job? = null
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val tickFlow: Flow<Long> =
         if (clock == null) {
             flowOf(0L)
         } else {
-            flow {
-                while (true) {
-                    emit(clock.elapsedRealtime())
-                    delay(1_000L)
+            // The elapsed clock only shows while a practice runs; an idle Hub does not wake every second.
+            activePracticeCoordinator.activePractice.flatMapLatest { active ->
+                if (active == ActivePracticeType.NONE) {
+                    flowOf(0L)
+                } else {
+                    flow {
+                        while (true) {
+                            emit(clock.elapsedRealtime())
+                            delay(1_000L)
+                        }
+                    }
                 }
             }
         }
@@ -336,28 +347,37 @@ class HomeViewModel private constructor(
             stopTotemPreview()
             return
         }
-        auditionJob?.cancel()
+        // Never cut across a running sit's or night's bells.
+        if (uiState.value.activePractice != ActivePracticeType.NONE) return
+        playJob?.cancel()
+        monitorJob?.cancel()
         previewingTotem.value = true
         val job = audition.play(summary.totemSoundId, summary.audioOutput, summary.cueLevelDb)
-        auditionJob =
+        playJob = job
+        monitorJob =
             viewModelScope.launch {
                 try {
                     job.join()
                 } finally {
-                    previewingTotem.value = false
+                    if (playJob === job) {
+                        playJob = null
+                        previewingTotem.value = false
+                    }
                 }
             }
     }
 
+    /** Ends only this screen's own preview; a sit's or night's bells are not ours to stop. */
     fun stopTotemPreview() {
-        auditionJob?.cancel()
-        auditionJob = null
-        totemAudition?.stop()
+        playJob?.cancel()
+        monitorJob?.cancel()
+        playJob = null
+        monitorJob = null
         previewingTotem.value = false
     }
 
     override fun onCleared() {
-        totemAudition?.stop()
+        stopTotemPreview()
     }
 }
 

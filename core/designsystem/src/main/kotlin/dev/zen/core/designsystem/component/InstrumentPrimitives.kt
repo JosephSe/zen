@@ -37,13 +37,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
+import androidx.compose.ui.semantics.stateDescription as semanticsStateDescription
 
 /**
  * Flat tonal instrument card with a discrete 1dp hairline border and zero drop shadow.
@@ -423,7 +428,8 @@ fun InstrumentGhostButton(
         Text(
             text = text.uppercase(),
             style = ZenTheme.typographyTokens.labelMono,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -442,6 +448,7 @@ fun InstrumentIconSquare(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     borderColor: Color = ZenTheme.colors.cardBorder,
+    stateDescription: String? = null,
 ) {
     val shape = RoundedCornerShape(8.dp)
     Box(
@@ -452,7 +459,13 @@ fun InstrumentIconSquare(
             .clip(shape)
             .background(containerColor)
             .border(1.dp, borderColor, shape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .then(
+                if (stateDescription != null) {
+                    Modifier.semantics { this.semanticsStateDescription = stateDescription }
+                } else {
+                    Modifier
+                },
+            ).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -491,16 +504,13 @@ fun InstrumentStepper(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        val readout: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = valueText,
                     style = ZenTheme.typographyTokens.cadenceMetric,
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 if (unitText.isNotBlank()) {
                     Text(
@@ -511,6 +521,8 @@ fun InstrumentStepper(
                     )
                 }
             }
+        }
+        val buttons: @Composable () -> Unit = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 StepperButton(
                     icon = Icons.Rounded.Remove,
@@ -526,6 +538,21 @@ fun InstrumentStepper(
                 )
             }
         }
+        if (isLargeFontScale()) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                readout()
+                buttons()
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                readout()
+                buttons()
+            }
+        }
     }
 }
 
@@ -538,21 +565,25 @@ private fun StepperButton(
 ) {
     val shape = RoundedCornerShape(6.dp)
     Box(
-        modifier =
-        Modifier
-            .size(36.dp)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (enabled) 1f else 0.4f))
-            .border(1.dp, ZenTheme.colors.cardBorder, shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        modifier = Modifier.zenMinTouchTarget().clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.35f),
-            modifier = Modifier.size(16.dp),
-        )
+        Box(
+            modifier =
+            Modifier
+                .size(36.dp)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (enabled) 1f else 0.4f))
+                .border(1.dp, ZenTheme.colors.cardBorder, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.35f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 
@@ -571,6 +602,7 @@ fun InstrumentProgressRail(
     Box(
         modifier =
         modifier
+            .clearAndSetSemantics {}
             .fillMaxWidth()
             .height(height)
             .clip(CircleShape)

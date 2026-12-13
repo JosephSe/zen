@@ -10,6 +10,7 @@ import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.designsystem.component.StageStripSegment
 import dev.zen.core.designsystem.component.StageVisualKind
 import dev.zen.feature.sequences.data.SequenceRepository
+import dev.zen.feature.sequences.domain.HarmonicProgression
 import dev.zen.feature.sequences.domain.MeditationSequence
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.SadhanaDepth
@@ -191,10 +192,15 @@ internal fun MeditationSequence.toCard(): SequenceCardUi {
 
     val stagesByDepth =
         SadhanaDepth.entries.associateWith { depth ->
+            // What a sit really plays: the ladder rewrites bowls, and the last stage closes with the final bell.
             val scaled = SadhanaScaler.scale(this, depth)
+            val played = HarmonicProgression.apply(scaled)
             val weights = scaled.stages.map { it.spec.estimatedDuration().inWholeSeconds.toFloat().coerceAtLeast(30f) }
             val maxWeight = weights.maxOrNull()?.coerceAtLeast(1f) ?: 1f
-            scaled.stages.mapIndexed { idx, stage ->
+            played.stages.mapIndexed { idx, stage ->
+                val isLast = idx == played.stages.lastIndex
+                val closingBell = if (isLast) played.finalBell else stage.endBell
+                val opensWithLadder = harmonicProgression && (idx > 0 || played.startBell != null)
                 val spec = stage.spec
                 val wave =
                     when (spec) {
@@ -206,23 +212,22 @@ internal fun MeditationSequence.toCard(): SequenceCardUi {
                 val freqBadge =
                     when {
                         wave != null -> "144→216Hz"
-                        spec is StageSpec.OpenHorizon && harmonicProgression -> "B♭3 · Whisper"
-                        harmonicProgression -> ladderPair.first
-                        else -> BellCatalog.displayName(stage.endBell.soundId)
+                        opensWithLadder -> ladderPair.first
+                        else -> BellCatalog.displayName(closingBell.soundId)
                     }
                 val roleTag =
                     when {
                         spec is StageSpec.OpenHorizon -> "STILLNESS VOID"
                         spec is StageSpec.Rounds -> "ROUNDS ×${spec.rounds}"
                         wave != null && spec is StageSpec.Count -> "KRIYA AXIS"
-                        harmonicProgression -> ladderPair.second
+                        opensWithLadder -> ladderPair.second
                         spec is StageSpec.Count -> "MALA COUNT"
                         else -> "TIMED ARC"
                     }
                 val detailLine =
                     when (spec) {
                         is StageSpec.Timed -> {
-                            val strikes = if (stage.endBell.strikes > 1) " · ${stage.endBell.strikes} Strikes" else ""
+                            val strikes = if (closingBell.strikes > 1) " · ${closingBell.strikes} Strikes" else ""
                             "Timed: ${formatClock(spec.duration)}$strikes"
                         }
 
@@ -237,7 +242,7 @@ internal fun MeditationSequence.toCard(): SequenceCardUi {
                     }
                 val subNote =
                     when {
-                        stage.endBell.earsSealed -> "Jyoti-safe haptic swell active"
+                        closingBell.earsSealed -> "Jyoti-safe haptic swell active"
 
                         spec is StageSpec.OpenHorizon -> "Runs until physical bow-out hold"
 
@@ -248,7 +253,7 @@ internal fun MeditationSequence.toCard(): SequenceCardUi {
 
                         spec is StageSpec.Rounds -> spec.steps.joinToString(" → ") { it.name.ifBlank { "Step" } }
 
-                        else -> "${BellCatalog.displayName(stage.endBell.soundId)} at stage transition"
+                        else -> "${BellCatalog.displayName(closingBell.soundId)} ${if (isLast) "final bell" else "at stage transition"}"
                     }
                 StagePreviewUi(
                     index = idx,

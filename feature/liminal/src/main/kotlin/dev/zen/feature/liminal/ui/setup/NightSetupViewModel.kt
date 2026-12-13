@@ -24,6 +24,7 @@ import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.session.LiminalController
 import dev.zen.feature.liminal.session.NightStartResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -152,6 +153,7 @@ class NightSetupViewModel private constructor(
         streamVolumes: StreamVolumes,
     ) : this(profiles, history, controller, powerStatus, clock, settings, mic, wrist, streamVolumes, null, 1)
     private val choices = MutableStateFlow<NightChoices?>(null)
+    private var auditionJob: Job? = null
 
     /** Live, so plugging in or unplugging on this screen updates the bedding warning at once. */
     private val power: Flow<PowerState> = powerStatus.observe().onStart { emit(powerStatus.current()) }.distinctUntilChanged()
@@ -235,12 +237,23 @@ class NightSetupViewModel private constructor(
 
     fun onTotemSelected(totemSoundId: String) {
         val current = uiState.value.profile ?: return
+        val canAudition = !uiState.value.nightRunning && !uiState.value.busy
         viewModelScope.launch {
             if (current.totemSoundId != totemSoundId) {
                 profiles.update(current.copy(totemSoundId = totemSoundId))
             }
-            totemAudition?.play(totemSoundId, current.audioOutput, current.cueLevelDb)
+            // Never cut across a running night's or sit's bells.
+            if (canAudition) {
+                auditionJob?.cancel()
+                auditionJob = totemAudition?.play(totemSoundId, current.audioOutput, current.cueLevelDb)
+            }
         }
+    }
+
+    /** Ends this screen's own totem preview only; a running night's bells are not ours to stop. */
+    fun stopAudition() {
+        auditionJob?.cancel()
+        auditionJob = null
     }
 
     fun createProfile(name: String, onCreated: (Long) -> Unit) {
@@ -252,7 +265,7 @@ class NightSetupViewModel private constructor(
     }
 
     override fun onCleared() {
-        totemAudition?.stop()
+        stopAudition()
     }
 
     fun onConditioningChanged(enabled: Boolean) = edit { it.copy(conditioning = enabled) }

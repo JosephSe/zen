@@ -13,6 +13,8 @@
     <string name="tab_insights">INSIGHTS</string>
     <string name="tab_insights_subtitle">Insights</string>
     <string name="cd_toggle_night_amber">Toggle 590 nm Night Amber</string>
+    <string name="cd_night_amber_on">On</string>
+    <string name="cd_night_amber_off">Off</string>
     <string name="cd_open_history">History</string>
     <string name="cd_tune_sequence">Edit sequence</string>
     <string name="hub_section_harness">INSTRUMENT HARNESS</string>
@@ -34,7 +36,7 @@
     <string name="hub_depth_short">SHORT</string>
     <string name="hub_depth_daily">DAILY</string>
     <string name="hub_depth_deep">DEEP</string>
-    <string name="hub_start_sadhana_cta">START %1$s KRIYA</string>
+    <string name="hub_start_sadhana_cta">START %1$s SIT</string>
     <string name="hub_oneiric_engine">ONEIRIC ENGINE</string>
     <string name="hub_liminal_title">Night OBE &amp; REM Lab</string>
     <string name="hub_tlr_ready">TLR READY</string>

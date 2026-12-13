@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.zen.core.designsystem.component.RecessedWell
+import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.NightEventKind
@@ -57,6 +60,7 @@ import java.util.Date
  * with Ghost Chime dashed markers, bookmark pins, and glowing Sweet Spot nodes.
  * Uses only active theme tokens so it collapses cleanly to 590 nm amber in Night Amber mode.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HypnogramChart(
     record: NightRecord,
@@ -88,20 +92,24 @@ fun HypnogramChart(
             spots.size,
         )
 
+    val largeFont = isLargeFontScale()
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Legend row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LegendItem(stringResource(R.string.stage_awake), awakeColor)
-            LegendItem(stringResource(R.string.stage_rem), remColor)
-            LegendItem(stringResource(R.string.stage_light), lightColor)
-            LegendItem(stringResource(R.string.stage_deep), deepColor)
+        // Legend row only when wearable sleep stages are actually present.
+        if (stages.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                LegendItem(stringResource(R.string.stage_awake), awakeColor)
+                LegendItem(stringResource(R.string.stage_rem), remColor)
+                LegendItem(stringResource(R.string.stage_light), lightColor)
+                LegendItem(stringResource(R.string.stage_deep), deepColor)
+            }
         }
 
         // Recessed chart canvas + clock ticks
@@ -110,12 +118,14 @@ fun HypnogramChart(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                for (i in 0..4) {
+                val ticks = if (largeFont) listOf(0, 2, 4) else (0..4).toList()
+                for (i in ticks) {
                     val t = start + (span * i) / 4L
                     Text(
                         text = clock(t),
                         style = ZenTheme.typographyTokens.labelMono,
                         color = if (i == 3) primaryColor else MaterialTheme.colorScheme.outline,
+                        maxLines = 1,
                     )
                 }
             }
@@ -175,10 +185,12 @@ fun HypnogramChart(
                         val stageColor = colorFor(interval.stage)
 
                         // Vertical transition connector
-                        if (prevEndX != null && prevY != null && left - prevEndX!! < size.width * 0.08f) {
+                        val previousEndX = prevEndX
+                        val previousY = prevY
+                        if (previousEndX != null && previousY != null && left - previousEndX < size.width * 0.08f) {
                             drawLine(
                                 color = stageColor.copy(alpha = 0.7f),
-                                start = Offset(prevEndX!!, prevY!!),
+                                start = Offset(previousEndX, previousY),
                                 end = Offset(left, y),
                                 strokeWidth = 1.5.dp.toPx(),
                             )
@@ -278,38 +290,47 @@ fun HypnogramChart(
             val topSpot = spots.firstOrNull()
             if (chimeEvents.isNotEmpty() || topSpot != null) {
                 Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (topSpot != null) {
-                        val before = chimeEvents.firstOrNull { it.atWall < topSpot.cue.atWall }
-                        val after = chimeEvents.lastOrNull { it.atWall > topSpot.cue.atWall }
-                        if (before != null) {
+                val callouts =
+                    buildList {
+                        if (topSpot != null) {
+                            val before = chimeEvents.firstOrNull { it.atWall < topSpot.cue.atWall }
+                            val after = chimeEvents.lastOrNull { it.atWall > topSpot.cue.atWall }
+                            if (before != null) {
+                                add(Triple("${clock(before.atWall)} ${stageSuffixFor(before.atWall, stages)}", false, 1f))
+                            }
+                            add(Triple("${clock(topSpot.cue.atWall)} SWEET SPOT", true, 1.4f))
+                            if (after != null) {
+                                add(Triple("${clock(after.atWall)} ${stageSuffixFor(after.atWall, stages)}", false, 1f))
+                            }
+                        } else {
+                            chimeEvents.forEachIndexed { idx, ev ->
+                                add(Triple("${clock(ev.atWall)} G${idx + 1}", false, 1f))
+                            }
+                        }
+                    }
+                if (largeFont) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        callouts.forEach { (label, highlighted, _) ->
                             CalloutChip(
-                                label = "${clock(before.atWall)} REM",
-                                highlighted = false,
-                                modifier = Modifier.weight(1f),
+                                label = label,
+                                highlighted = highlighted,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        CalloutChip(
-                            label = "${clock(topSpot.cue.atWall)} SWEET SPOT",
-                            highlighted = true,
-                            modifier = Modifier.weight(1.4f),
-                        )
-                        if (after != null) {
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        callouts.forEach { (label, highlighted, weight) ->
                             CalloutChip(
-                                label = "${clock(after.atWall)} REM",
-                                highlighted = false,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    } else {
-                        chimeEvents.forEachIndexed { idx, ev ->
-                            CalloutChip(
-                                label = "${clock(ev.atWall)} G${idx + 1}",
-                                highlighted = false,
-                                modifier = Modifier.weight(1f),
+                                label = label,
+                                highlighted = highlighted,
+                                modifier = Modifier.weight(weight),
                             )
                         }
                     }
@@ -317,6 +338,14 @@ fun HypnogramChart(
             }
         }
     }
+}
+
+private fun stageSuffixFor(wall: Long, stages: List<SleepStageInterval>): String = when (stages.firstOrNull { wall in it.startWall..it.endWall }?.stage) {
+    SleepStage.REM -> "REM"
+    SleepStage.LIGHT -> "LIGHT"
+    SleepStage.DEEP -> "DEEP"
+    SleepStage.AWAKE -> "AWAKE"
+    SleepStage.SLEEPING, SleepStage.UNKNOWN, null -> "CHIME"
 }
 
 @Composable

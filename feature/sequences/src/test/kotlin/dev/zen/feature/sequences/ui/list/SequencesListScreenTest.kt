@@ -3,7 +3,12 @@ package dev.zen.feature.sequences.ui.list
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -16,11 +21,16 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.theme.ZenTheme
+import dev.zen.core.testing.FakeBellPlayer
+import dev.zen.core.testing.FakeClock
+import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.feature.sequences.data.SequenceTemplates
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.Stage
 import dev.zen.feature.sequences.domain.StageId
+import dev.zen.feature.sequences.testing.FakeSequenceRepository
+import dev.zen.feature.sequences.testing.FakeSessionController
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -154,5 +164,51 @@ class SequencesListScreenTest {
 
         composeTestRule.onNodeWithTag("start_sheet_start").performClick()
         assertThat(started).containsExactly(SequenceId(5L) to SadhanaDepth.DEEP)
+    }
+
+    @Test
+    fun sequenceChip_exposesTabRoleAndSelectedSemantics() {
+        showKriya()
+
+        composeTestRule.onNodeWithTag("sequence_card_5")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertIsSelected()
+    }
+
+    @Test
+    fun leavingRoute_clearsPendingDeleteWhenNotChangingConfigurations() {
+        val repo = FakeSequenceRepository()
+        val vm =
+            SequencesListViewModel(
+                repository = repo,
+                settingsRepository = FakeSettingsRepository(),
+                bellPlayer = FakeBellPlayer(),
+                sessions = FakeSessionController(FakeClock()),
+            )
+        var show by mutableStateOf(true)
+        composeTestRule.setContent {
+            ZenTheme {
+                if (show) {
+                    SequencesListRouteScreen(
+                        viewModel = vm,
+                        onBack = {},
+                        onOpenSequence = {},
+                        onNewSequence = {},
+                        onStartSequence = { _, _ -> },
+                        onOpenHistory = {},
+                    )
+                }
+            }
+        }
+        composeTestRule.runOnIdle {
+            val saved = kotlinx.coroutines.runBlocking { repo.save(SequenceTemplates.quickCalm()) }
+            vm.delete(saved.id)
+        }
+        composeTestRule.waitForIdle()
+        assertThat(vm.uiState.value.recentlyDeleted).isNotNull()
+
+        show = false
+        composeTestRule.waitForIdle()
+        assertThat(vm.uiState.value.recentlyDeleted).isNull()
     }
 }

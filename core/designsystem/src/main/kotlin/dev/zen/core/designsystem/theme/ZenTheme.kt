@@ -44,7 +44,7 @@ object ZenTheme {
 fun ZenTheme(
     themeMode: ThemeMode = ThemeMode.CALM_DARK,
     autoNightAmber: Boolean = true,
-    localTime: LocalTime = rememberCurrentLocalTime(),
+    localTime: LocalTime = rememberCurrentLocalTime(enabled = autoNightAmber && themeMode != ThemeMode.NIGHT_AMBER),
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -120,15 +120,16 @@ fun ZenTheme(
 }
 
 @Composable
-fun rememberCurrentLocalTime(): LocalTime {
+fun rememberCurrentLocalTime(enabled: Boolean = true): LocalTime {
     val context = LocalContext.current
     var currentTime by remember { mutableStateOf(LocalTime.now()) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        currentTime = LocalTime.now()
+        if (enabled) currentTime = LocalTime.now()
     }
 
-    DisposableEffect(context) {
+    DisposableEffect(context, enabled) {
+        if (!enabled) return@DisposableEffect onDispose {}
         val receiver =
             object : BroadcastReceiver() {
                 override fun onReceive(ctx: Context?, intent: Intent?) {

@@ -1,14 +1,18 @@
 package dev.zen.feature.liminal.ui.setup
 
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.audio.BellCue
+import dev.zen.core.audio.BellPlaybackSettings
 import dev.zen.core.audio.StreamStep
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.datastore.ZenSettings
+import dev.zen.core.testing.FakeBellPlayer
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.core.testing.FakeStreamVolumes
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.liminal.data.PowerState
+import dev.zen.feature.liminal.data.TotemAudition
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.PlacementMode
@@ -287,5 +291,36 @@ class NightSetupViewModelTest {
         vm.start {}
         runCurrent()
         assertThat(controller.started.single().silenceGate).isEqualTo(5.hours)
+    }
+
+    @Test
+    fun stopAudition_cancelsOnlySetupPreviewWithoutCallingBellStop() = runTest(mainDispatcherRule.testDispatcher) {
+        val bells = FakeBellPlayer()
+        val vm =
+            NightSetupViewModel(
+                profiles = profiles,
+                history = history,
+                controller = controller,
+                powerStatus = power,
+                clock = clock,
+                settings = settings,
+                mic = { micGranted },
+                wrist = wrist,
+                streamVolumes = streams,
+                totemAudition = TotemAudition(bells),
+            )
+        backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        vm.onTotemSelected("totem_crystal_drop")
+        runCurrent()
+        assertThat(bells.played).hasSize(1)
+
+        val externalBell = bells.launch(BellCue("bowl_soft"), BellPlaybackSettings(output = AudioOutput.ALARM))
+        vm.stopAudition()
+        runCurrent()
+
+        assertThat(bells.stopCount).isEqualTo(0)
+        assertThat(externalBell.isActive).isTrue()
     }
 }

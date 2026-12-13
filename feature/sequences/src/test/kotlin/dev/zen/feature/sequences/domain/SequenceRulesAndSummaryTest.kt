@@ -98,6 +98,5 @@ class SequenceRulesAndSummaryTest {
             StageKind.OPEN_HORIZON,
         ).inOrder()
         assertThat(kriya.stages[4].endBell.earsSealed).isTrue()
-        assertThat(kriya.usesFinalBellForStage(5)).isFalse()
     }
 }

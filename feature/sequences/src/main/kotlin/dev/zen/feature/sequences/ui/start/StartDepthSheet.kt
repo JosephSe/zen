@@ -10,13 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -38,7 +33,6 @@ import dev.zen.core.designsystem.component.RecessedWell
 import dev.zen.core.designsystem.component.SegmentedInstrumentBar
 import dev.zen.core.designsystem.component.ZenModalBottomSheet
 import dev.zen.core.designsystem.theme.ZenTheme
-import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
 import dev.zen.feature.sequences.domain.DepthChange
 import dev.zen.feature.sequences.domain.MeditationSequence

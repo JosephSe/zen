@@ -21,15 +21,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,10 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.audio.BellCatalog
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.designsystem.component.SingleChoiceRow
 import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
@@ -61,6 +63,8 @@ fun AcousticProfileRouteScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     VolumeKeysAdjust(state.profile?.audioOutput)
+    // Stop a test totem when navigating to Calibration so the 3 s silence starts quiet.
+    DisposableEffect(viewModel) { onDispose { viewModel.stopPreview() } }
     AcousticProfileScreen(
         state = state,
         onBack = onBack,
@@ -174,26 +178,20 @@ private fun ProfileForm(
     }
 
     Section(title = stringResource(R.string.profile_output_heading)) {
-        val outputs = AudioOutput.entries
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            outputs.forEachIndexed { index, output ->
-                SegmentedButton(
-                    selected = profile.audioOutput == output,
-                    onClick = { onOutputSelected(output) },
-                    shape = SegmentedButtonDefaults.itemShape(index, outputs.size),
-                    modifier = Modifier.testTag("profile_output_${output.name}"),
-                ) {
-                    Text(
-                        stringResource(
-                            when (output) {
-                                AudioOutput.ALARM -> R.string.profile_output_alarm
-                                AudioOutput.MEDIA -> R.string.profile_output_media
-                            },
-                        ),
-                    )
-                }
-            }
-        }
+        SingleChoiceRow(
+            options = AudioOutput.entries,
+            selected = profile.audioOutput,
+            onSelect = onOutputSelected,
+            label = { output ->
+                stringResource(
+                    when (output) {
+                        AudioOutput.ALARM -> R.string.profile_output_alarm
+                        AudioOutput.MEDIA -> R.string.profile_output_media
+                    },
+                )
+            },
+            optionModifier = { output -> Modifier.testTag("profile_output_${output.name}") },
+        )
     }
 
     Section(title = stringResource(R.string.profile_floor_heading)) {
@@ -220,11 +218,13 @@ private fun ProfileForm(
         }
     }
 
-    Section(title = stringResource(R.string.profile_boost_heading)) {
+    val boostHeading = stringResource(R.string.profile_boost_heading)
+    Section(title = boostHeading) {
         var boost by remember(profile.cueBoostDb) { mutableFloatStateOf(profile.cueBoostDb) }
         val cueDb = AcousticLevels.cueLevelDb(profile.whisperFloorDb, boost)
+        val boostText = stringResource(R.string.profile_boost_value, formatDb(boost, signed = true), formatDb(cueDb), formatPercent(cueDb))
         Text(
-            text = stringResource(R.string.profile_boost_value, formatDb(boost, signed = true), formatDb(cueDb), formatPercent(cueDb)),
+            text = boostText,
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.testTag("profile_boost_value"),
         )
@@ -234,7 +234,14 @@ private fun ProfileForm(
             onValueChangeFinished = { onBoostCommitted(boost) },
             valueRange = AcousticLevels.MIN_BOOST_DB..AcousticLevels.MAX_BOOST_DB,
             steps = ((AcousticLevels.MAX_BOOST_DB - AcousticLevels.MIN_BOOST_DB) / AcousticLevels.BOOST_STEP_DB).toInt() - 1,
-            modifier = Modifier.fillMaxWidth().testTag("profile_boost_slider"),
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .zenMinTouchTarget()
+                .semantics {
+                    contentDescription = boostHeading
+                    stateDescription = boostText
+                }.testTag("profile_boost_slider"),
         )
         OutlinedButton(onClick = onTest, modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("profile_test")) {
             Text(stringResource(R.string.profile_test))

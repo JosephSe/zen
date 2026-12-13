@@ -163,4 +163,20 @@ class InsightsViewModelTest {
         settings.update { ZenSettings(liminalSilenceGateMinutes = 300) }
         assertThat(viewModel().uiState.value.tunedGateMinutes).isEqualTo(300)
     }
+
+    @Test
+    fun whenNewestNightHasNoWearableStages_remOverviewPairsSyncedNightWithItsStages() = runTest(mainDispatcherRule.testDispatcher) {
+        val newestUnsynced = night(0)
+        val olderSynced = night(1)
+        history.nights.value = listOf(newestUnsynced, olderSynced)
+        sleep.access = HealthAccess.GRANTED
+        sleep.stages = listOf(rem(1))
+
+        val vm = viewModel()
+        val rem = checkNotNull(vm.uiState.value.rem)
+
+        assertThat(vm.uiState.value.latestNight?.id).isEqualTo(newestUnsynced.id)
+        assertThat(rem.latestSyncedNight?.id).isEqualTo(olderSynced.id)
+        assertThat(rem.latestSyncedStages).containsExactly(rem(1))
+    }
 }

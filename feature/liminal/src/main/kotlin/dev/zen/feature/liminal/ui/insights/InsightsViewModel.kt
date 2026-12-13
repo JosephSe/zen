@@ -40,6 +40,8 @@ data class RemOverview(
     val advice: GateAdvice?,
     /** Latest synced night's sleep stages for the Hypnogram Architecture card. */
     val latestSyncedStages: List<SleepStageInterval> = emptyList(),
+    /** The night [latestSyncedStages] belongs to, so the chart never mixes two different nights. */
+    val latestSyncedNight: NightRecord? = null,
 )
 
 data class InsightsUiState(
@@ -146,6 +148,7 @@ constructor(
             hitRate = synced.fold(RemHitRate.NONE) { total, (night, stages) -> total + RemWindowAdvisor.hitRate(night, stages) },
             advice = RemWindowAdvisor.advise(synced.map { (night, stages) -> RemNight(night.lightsOutWall, stages) }),
             latestSyncedStages = synced.firstOrNull()?.second.orEmpty(),
+            latestSyncedNight = synced.firstOrNull()?.first,
         )
     }
 

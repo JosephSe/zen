@@ -8,7 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -662,5 +664,37 @@ class NightScreensTest {
         assertThat(opened).containsExactly(4L)
         assertThat(repo.deletedNights).containsExactly(5L)
         composeTestRule.onNodeWithText("Undo").assertDoesNotExist()
+    }
+
+    @Test
+    fun setup_escalationLadderShowsCueLevelPlus15AndPlus30Db_andTotemsExposeRadioSemantics() {
+        val customProfile = AcousticProfile(id = 1L, name = "Pillow", whisperFloorDb = -36f, cueBoostDb = 4f)
+        composeTestRule.setContent {
+            ZenTheme {
+                NightSetupScreen(
+                    state =
+                    NightSetupUiState(
+                        loading = false,
+                        profiles = listOf(customProfile),
+                        choices = NightChoices(profileId = 1L),
+                    ),
+                    onBack = {},
+                    onModeSelected = {},
+                    onPlacementSelected = {},
+                    onProfileSelected = {},
+                    onConditioningChanged = {},
+                    onStart = {},
+                )
+            }
+        }
+        // cueLevelDb = -32 dB; ladder pulses are -32 dB, -30.5 dB, -29 dB.
+        composeTestRule.onNodeWithText("−32 dB").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("−30.5 dB").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("−29 dB").performScrollTo().assertIsDisplayed()
+
+        composeTestRule.onNodeWithText("Theta shimmer")
+            .performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertIsSelected()
     }
 }

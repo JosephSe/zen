@@ -20,14 +20,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
+import dev.zen.app.navigation.HomeRoute
 import dev.zen.app.navigation.ZenNavHost
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.liminal.navigation.CalibrationRoute
 import dev.zen.feature.liminal.navigation.LiminalHomeRoute
+import dev.zen.feature.liminal.navigation.LiminalInsightsRoute
 import dev.zen.feature.liminal.navigation.liminalGraph
-import dev.zen.feature.liminal.navigation.navigateToInsights
 import dev.zen.feature.liminal.navigation.navigateToNight
 import dev.zen.feature.liminal.navigation.navigateToNightSetup
 import dev.zen.feature.liminal.session.EXTRA_OPEN_NIGHT
@@ -92,7 +93,13 @@ class MainActivity : ComponentActivity() {
                 openNightRequests.receiveAsFlow().collect { navController.navigateToNight() }
             }
             LaunchedEffect(navController) {
-                openInsightsRequests.receiveAsFlow().collect { navController.navigateToInsights() }
+                openInsightsRequests.receiveAsFlow().collect {
+                    navController.navigate(LiminalInsightsRoute) {
+                        popUpTo(HomeRoute) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
             }
 
             ZenTheme(
@@ -114,7 +121,11 @@ class MainActivity : ComponentActivity() {
                     navController = navController,
                     featureEntries = featureEntries,
                     onOpenWatchSetup = {
-                        navController.navigate(LiminalHomeRoute) { launchSingleTop = true }
+                        navController.navigate(LiminalHomeRoute) {
+                            popUpTo(HomeRoute) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     },
                     onToggleNightAmber = mainViewModel::toggleNightAmber,
                     onStartSequence = ::requestSessionStart,

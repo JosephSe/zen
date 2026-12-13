@@ -128,6 +128,3 @@ data class MeditationSequence(
     /** Stage openings step up the pitched bowl ladder (plan 0003 §2.2). */
     val harmonicProgression: Boolean = false,
 )
-
-/** The last stage's end is announced by the final bell unless it is open-ended. */
-fun MeditationSequence.usesFinalBellForStage(index: Int): Boolean = index == stages.lastIndex && stages[index].spec !is StageSpec.OpenHorizon

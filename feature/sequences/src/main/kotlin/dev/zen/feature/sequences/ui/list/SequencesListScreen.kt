@@ -1,22 +1,30 @@
 package dev.zen.feature.sequences.ui.list
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +64,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -105,6 +115,14 @@ fun SequencesListRouteScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val copySuffix = stringResource(R.string.sequences_copy_suffix)
+    val context = LocalContext.current
+    // Switching tabs (or opening Settings) leaves this list in the back stack's saved state; a pending Undo
+    // is given up then, but not by a rotation, which recreates the screen with the same snackbar owed.
+    DisposableEffect(viewModel, context) {
+        onDispose {
+            if (context.findActivity()?.isChangingConfigurations != true) viewModel.onLeave()
+        }
+    }
     // The muted-stream warning says to raise it with the volume keys: while it shows, they do.
     VolumeKeysAdjust(uiState.mutedOutput)
     SequencesListScreen(
@@ -144,7 +162,13 @@ fun SequencesListRouteScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SequencesListScreen(
     uiState: SequencesListUiState,
@@ -219,6 +243,7 @@ fun SequencesListScreen(
                     Column(
                         modifier =
                         Modifier
+                            .then(if (!embeddedInShell) Modifier.navigationBarsPadding() else Modifier)
                             .fillMaxWidth()
                             .padding(horizontal = ZenDimens.ScreenPadding, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -291,10 +316,10 @@ fun SequencesListScreen(
                     val activeName = activeCard.name.ifBlank { untitled }
                     item(key = "sequence_matrix") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
                                     text = stringResource(R.string.sadhana_sequence_matrix),
@@ -352,6 +377,7 @@ fun SequencesListScreen(
                             }
 
                             LazyRow(
+                                modifier = Modifier.selectableGroup(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(uiState.cards, key = { it.id.value }) { card ->
@@ -491,13 +517,13 @@ private fun CompactMatrixAction(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.height(34.dp),
+        modifier = modifier.zenMinTouchTarget(),
         shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, ZenTheme.colors.cardBorder),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -525,8 +551,7 @@ private fun SequenceChip(
 ) {
     val shape = RoundedCornerShape(8.dp)
     Surface(
-        onClick = onClick,
-        modifier = modifier.zenMinTouchTarget(),
+        modifier = modifier.zenMinTouchTarget().clip(shape).selectable(selected = selected, role = Role.Tab, onClick = onClick),
         shape = shape,
         color = if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
         border =
@@ -560,6 +585,7 @@ private fun SequenceChip(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DepthMultiplierCard(
     card: SequenceCardUi,
@@ -622,10 +648,10 @@ private fun DepthMultiplierCard(
             optionModifier = { Modifier.testTag("sadhana_depth_${it.name}") },
         )
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

@@ -58,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -275,6 +276,7 @@ fun HomeHubScreen(
                         LiminalGatewayCard(
                             liminal = liminal,
                             previewingTotem = uiState.previewingTotem,
+                            practiceActive = uiState.activePractice != ActivePracticeType.NONE,
                             onPreviewTotem = onPreviewTotem,
                             onArmClick = onOpenLiminalTab,
                         )
@@ -347,7 +349,11 @@ private fun SystemDiagnosticBar(
     onClick: () -> Unit,
 ) {
     RecessedWell(
-        modifier = Modifier.clickable(onClick = onClick).testTag("hub_diagnostic_bar"),
+        modifier =
+        Modifier
+            .zenMinTouchTarget()
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.cd_open_settings), onClick = onClick)
+            .testTag("hub_diagnostic_bar"),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(
@@ -631,6 +637,7 @@ private fun PrimarySadhanaCard(
 private fun LiminalGatewayCard(
     liminal: HubLiminalUi,
     previewingTotem: Boolean,
+    practiceActive: Boolean,
     onPreviewTotem: () -> Unit,
     onArmClick: () -> Unit,
 ) {
@@ -729,6 +736,7 @@ private fun LiminalGatewayCard(
                     text = stringResource(if (previewingTotem) R.string.hub_stop_preview else R.string.hub_totem_preview),
                     icon = if (previewingTotem) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
                     onClick = onPreviewTotem,
+                    enabled = !practiceActive || previewingTotem,
                     contentColor = MaterialTheme.colorScheme.secondary,
                     borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
                     modifier = Modifier.testTag("hub_totem_preview"),

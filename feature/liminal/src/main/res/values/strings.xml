@@ -116,7 +116,7 @@
     <string name="liminal_gain_label">%1$s GAIN</string>
     <string name="liminal_sub_arousal_locked">Sub-arousal calibrated</string>
     <string name="liminal_ladder_heading">GHOST CHIME ESCALATION LADDER</string>
-    <string name="liminal_ladder_cap">Auto-Cap: +6 dB</string>
+    <string name="liminal_ladder_cap">+0 · +1.5 · +3 dB / 90 s</string>
     <string name="liminal_sensor_gates_heading">SENSOR GATES &amp; ANCHORS</string>
     <string name="liminal_watch_paired_badge">PAIRED</string>
     <string name="liminal_watch_standby_badge">STANDBY</string>

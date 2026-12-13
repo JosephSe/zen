@@ -49,6 +49,7 @@ import dev.zen.app.R
 import dev.zen.app.navigation.HomeRoute
 import dev.zen.core.designsystem.component.InstrumentIconSquare
 import dev.zen.core.designsystem.component.ZenBinduEmblem
+import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -109,6 +110,7 @@ fun ZenInstrumentTopBar(
     onOpenHistory: (() -> Unit)? = null,
     historyTestTag: String = "topbar_history_button",
 ) {
+    val largeFont = isLargeFontScale()
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.background,
@@ -141,13 +143,15 @@ fun ZenInstrumentTopBar(
                                 color = MaterialTheme.colorScheme.onBackground,
                                 maxLines = 1,
                             )
-                            Text(
-                                text = "/ ${stringResource(activeTab.subtitleRes)}",
-                                style = ZenTheme.typographyTokens.labelMono,
-                                color = MaterialTheme.colorScheme.outline,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            if (!largeFont) {
+                                Text(
+                                    text = "/ ${stringResource(activeTab.subtitleRes)}",
+                                    style = ZenTheme.typographyTokens.labelMono,
+                                    color = MaterialTheme.colorScheme.outline,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -210,6 +214,8 @@ fun ZenInstrumentTopBar(
                             ZenTheme.colors.cardBorder
                         },
                         modifier = Modifier.testTag("topbar_night_amber_toggle"),
+                        stateDescription =
+                        stringResource(if (isNightAmber) R.string.cd_night_amber_on else R.string.cd_night_amber_off),
                     )
                     InstrumentIconSquare(
                         icon = Icons.Rounded.Settings,

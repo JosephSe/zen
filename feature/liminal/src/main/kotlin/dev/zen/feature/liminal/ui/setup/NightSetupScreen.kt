@@ -57,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -84,6 +85,7 @@ import dev.zen.core.designsystem.component.SectionEyebrow
 import dev.zen.core.designsystem.component.SegmentedInstrumentBar
 import dev.zen.core.designsystem.component.StatusBadge
 import dev.zen.core.designsystem.component.VolumeKeysAdjust
+import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -111,6 +113,8 @@ fun NightSetupRouteScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     // The volume keys fix a stream warning directly: they move the chosen profile's stream here.
     VolumeKeysAdjust(state.profile?.audioOutput)
+    // Leaving (a tab, Calibrate) ends a totem preview this screen started; a running night's bells stay.
+    DisposableEffect(viewModel) { onDispose { viewModel.stopAudition() } }
     // The silent night notification carries End night; ask once, then start whatever the answer.
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.start(onStarted) }
     // K3: the microphone is asked for only when voice recall is switched on.
@@ -280,32 +284,23 @@ fun NightSetupScreen(
                             contentColor = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        BellCatalog.totems.forEach { totem ->
-                            val isSelected = activeProfile?.totemSoundId == totem.id
-                            val sub =
-                                when (totem.id) {
-                                    "totem_theta_shimmer" -> stringResource(R.string.liminal_totem_theta_sub)
-                                    "totem_crystal_drop" -> stringResource(R.string.liminal_totem_crystal_sub)
-                                    else -> stringResource(R.string.liminal_totem_bowl_sub)
-                                }
-                            val icon =
-                                when (totem.id) {
-                                    "totem_theta_shimmer" -> Icons.Rounded.Waves
-                                    "totem_crystal_drop" -> Icons.Rounded.WaterDrop
-                                    else -> Icons.Rounded.RadioButtonChecked
-                                }
-                            TotemTile(
-                                title = totem.displayName,
-                                subtitle = sub,
-                                icon = icon,
-                                selected = isSelected,
-                                onClick = { onTotemSelected(totem.id) },
-                                modifier = Modifier.weight(1f),
-                            )
+                    if (isLargeFontScale()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).selectableGroup(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            BellCatalog.totems.forEach { totem ->
+                                TotemChoice(totem.id, totem.displayName, activeProfile?.totemSoundId == totem.id, onTotemSelected, Modifier.fillMaxWidth())
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            BellCatalog.totems.forEach { totem ->
+                                TotemChoice(totem.id, totem.displayName, activeProfile?.totemSoundId == totem.id, onTotemSelected, Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -433,15 +428,30 @@ fun NightSetupScreen(
                         trailing = stringResource(R.string.liminal_ladder_cap),
                         trailingColor = MaterialTheme.colorScheme.secondary,
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        val floor = prof.whisperFloorDb
-                        LadderTierCell("TIER 0", "Floor", formatDb(floor), false, Modifier.weight(1f))
-                        LadderTierCell("TIER 1", "+2 dB", formatDb(floor + 2f), true, Modifier.weight(1f))
-                        LadderTierCell("TIER 2", "+4 dB", formatDb(floor + 4f), false, Modifier.weight(1f), highlightSecondary = true)
-                        LadderTierCell("CEIL", "+6 dB", "Cut-Off", false, Modifier.weight(1f), dimmed = true)
+                    val base = prof.cueLevelDb
+                    val tiers =
+                        listOf(
+                            LadderTier("PULSE 1", "Base", formatDb(base), highlightPrimary = true),
+                            LadderTier("PULSE 2", "+1.5 dB", formatDb((base + 1.5f).coerceIn(-54f, 0f))),
+                            LadderTier("PULSE 3", "+3.0 dB", formatDb((base + 3f).coerceIn(-54f, 0f)), highlightSecondary = true),
+                            LadderTier("1-TAP", "Bookmark", "Stops", dimmed = true),
+                        )
+                    if (isLargeFontScale()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            tiers.chunked(2).forEach { pair ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    pair.forEach { t ->
+                                        LadderTierCell(t.tier, t.delta, t.level, t.highlightPrimary, Modifier.weight(1f), t.highlightSecondary, t.dimmed)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            tiers.forEach { t ->
+                                LadderTierCell(t.tier, t.delta, t.level, t.highlightPrimary, Modifier.weight(1f), t.highlightSecondary, t.dimmed)
+                            }
+                        }
                     }
                 }
 
@@ -615,6 +625,38 @@ fun NightSetupScreen(
     }
 }
 
+private data class LadderTier(
+    val tier: String,
+    val delta: String,
+    val level: String,
+    val highlightPrimary: Boolean = false,
+    val highlightSecondary: Boolean = false,
+    val dimmed: Boolean = false,
+)
+
+@Composable
+private fun TotemChoice(
+    id: String,
+    name: String,
+    selected: Boolean,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sub =
+        when (id) {
+            "totem_theta_shimmer" -> stringResource(R.string.liminal_totem_theta_sub)
+            "totem_crystal_drop" -> stringResource(R.string.liminal_totem_crystal_sub)
+            else -> stringResource(R.string.liminal_totem_bowl_sub)
+        }
+    val icon =
+        when (id) {
+            "totem_theta_shimmer" -> Icons.Rounded.Waves
+            "totem_crystal_drop" -> Icons.Rounded.WaterDrop
+            else -> Icons.Rounded.RadioButtonChecked
+        }
+    TotemTile(title = name, subtitle = sub, icon = icon, selected = selected, onClick = { onSelect(id) }, modifier = modifier)
+}
+
 @Composable
 private fun TotemTile(
     title: String,
@@ -627,8 +669,7 @@ private fun TotemTile(
     val shape = RoundedCornerShape(6.dp)
     val accent = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
     Surface(
-        onClick = onClick,
-        modifier = modifier.zenMinTouchTarget(),
+        modifier = modifier.zenMinTouchTarget().clip(shape).selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         shape = shape,
         color = if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else ZenTheme.colors.cardBorder),
@@ -708,6 +749,7 @@ private fun CompactProfileChip(
 ) {
     Surface(
         onClick = onClick,
+        modifier = Modifier.zenMinTouchTarget(),
         shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, ZenTheme.colors.cardBorder),

@@ -127,8 +127,14 @@ constructor(
         onDeleted()
     }
 
-    override fun onCleared() {
+    /** Cancels only this screen's own test totem (e.g. before entering silent calibration). */
+    fun stopPreview() {
         previewJob?.cancel()
+        previewJob = null
+    }
+
+    override fun onCleared() {
+        stopPreview()
         // Keep a name typed in the last moment before leaving.
         if (nameSaveJob?.isActive == true) {
             nameSaveJob?.cancel()

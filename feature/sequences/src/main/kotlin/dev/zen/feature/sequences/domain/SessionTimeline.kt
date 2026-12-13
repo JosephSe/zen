@@ -314,13 +314,16 @@ object SessionTimeline {
 
         val cursor = current.cursor
         val activeMs = if (cursor is RuntimeCursor.InStage) activeElapsedInCursor(current, nowElapsed) else 0L
-        val completesOpenHorizon =
-            cursor is RuntimeCursor.InStage &&
-                cursor.index == current.plan.stages.lastIndex &&
-                current.plan.stages[cursor.index].spec is StageSpec.OpenHorizon &&
-                cursor.horizonReached
+        val inStage = cursor as? RuntimeCursor.InStage
+        val completedStageIndex =
+            inStage?.index?.takeIf { idx ->
+                idx == current.plan.stages.lastIndex &&
+                    current.plan.stages[idx].spec is StageSpec.OpenHorizon &&
+                    inStage.horizonReached
+            }
+        val completesOpenHorizon = completedStageIndex != null
         val outcome = if (completesOpenHorizon) SessionOutcome.COMPLETED else SessionOutcome.ENDED_EARLY
-        val completed = if (completesOpenHorizon && cursor is RuntimeCursor.InStage) current.completedStages + cursor.index else current.completedStages
+        val completed = if (completedStageIndex != null) current.completedStages + completedStageIndex else current.completedStages
         val finished =
             current
                 .copy(

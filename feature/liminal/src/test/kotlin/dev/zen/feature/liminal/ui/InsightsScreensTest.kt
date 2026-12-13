@@ -3,10 +3,12 @@ package dev.zen.feature.liminal.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,10 +23,13 @@ import dev.zen.feature.liminal.domain.PracticeInsights
 import dev.zen.feature.liminal.domain.RemHitRate
 import dev.zen.feature.liminal.domain.SleepStage
 import dev.zen.feature.liminal.domain.SleepStageInterval
+import dev.zen.feature.liminal.domain.SweetSpots
 import dev.zen.feature.liminal.testing.NightFixtures.MIN
 import dev.zen.feature.liminal.testing.NightFixtures.WALL0
+import dev.zen.feature.liminal.testing.NightFixtures.bookmark
 import dev.zen.feature.liminal.testing.NightFixtures.chime
 import dev.zen.feature.liminal.testing.NightFixtures.record
+import dev.zen.feature.liminal.ui.components.HypnogramChart
 import dev.zen.feature.liminal.ui.insights.InsightsScreen
 import dev.zen.feature.liminal.ui.insights.InsightsUiState
 import dev.zen.feature.liminal.ui.insights.RemOverview
@@ -136,5 +141,22 @@ class InsightsScreensTest {
             )
         composeTestRule.onNodeWithTag("summary_rem_hit_rate").performScrollTo().assertTextContains("100% (1 of 1 chimes in REM)", substring = true)
         composeTestRule.onNodeWithTag("summary_health_sync").assertDoesNotExist()
+    }
+
+    @Test
+    fun hypnogramChart_labelsNeighborChimesAsChimeWhenStagesAreEmpty() {
+        val night = record(events = listOf(chime(260), chime(300), bookmark(304), chime(340)))
+        composeTestRule.setContent {
+            ZenTheme {
+                HypnogramChart(
+                    record = night,
+                    spots = SweetSpots.find(night.events),
+                    stages = emptyList(),
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("SWEET SPOT", substring = true).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("CHIME", substring = true).assertCountEquals(2)
+        composeTestRule.onNodeWithText("REM", substring = true).assertDoesNotExist()
     }
 }

@@ -8,7 +8,9 @@ import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.sequences.data.SequenceTemplates
+import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.SadhanaDepth
+import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.testing.FakeSequenceRepository
 import dev.zen.feature.sequences.testing.FakeSessionController
 import dev.zen.feature.sequences.testing.SessionFixtures
@@ -136,5 +138,29 @@ class SequencesListViewModelTest {
 
         sessions.end()
         assertThat(viewModel.uiState.value.sitRunning).isFalse()
+    }
+
+    @Test
+    fun toCard_usesFinalBellOnClosingStage_andOmitsFirstLadderBowlWhenStartBellIsNull() {
+        val base = SequenceTemplates.classicSit()
+        val sequence =
+            base.copy(
+                id = SequenceId(9L),
+                startBell = null,
+                harmonicProgression = true,
+                finalBell = Bell(soundId = "gong_temple", strikes = 3),
+                stages =
+                listOf(
+                    base.stages.first().copy(endBell = Bell(soundId = "chime_wood", strikes = 1)),
+                    base.stages.last().copy(endBell = Bell(soundId = "bowl_soft", strikes = 1)),
+                ),
+            )
+        val stages = sequence.toCard().stagesByDepth.getValue(SadhanaDepth.DAILY)
+
+        assertThat(stages[0].frequencyBadge).isEqualTo("Ladder bowl E♭")
+        assertThat(stages[0].roleTag).isEqualTo("TIMED ARC")
+        assertThat(stages[1].frequencyBadge).isEqualTo("E♭3 · 155.6Hz")
+        assertThat(stages[1].detailLine).contains("3 Strikes")
+        assertThat(stages[1].subNote).contains("Temple gong final bell")
     }
 }
