@@ -9,22 +9,52 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Eyes-closed tactile vocabulary. Every call is fire-and-forget and returns immediately. */
+/** Runtime actuator capability snapshot (plan 0004 §3.8). */
+data class HapticCapabilities(
+    val hasVibrator: Boolean = true,
+    val hasAmplitudeControl: Boolean = true,
+    val supportsLowTick: Boolean = true,
+    val supportsSlowRise: Boolean = true,
+) {
+    /** Feather/graduated cues require either primitive support or amplitude control. */
+    val supportsFeatherCues: Boolean
+        get() = hasVibrator && (supportsLowTick || hasAmplitudeControl)
+}
+
+/** Eyes-closed tactile vocabulary (plan 0004 §3.8). Every call is fire-and-forget and returns immediately. */
 interface HapticCuePlayer {
-    /** Subtle wooden mala-bead click per counted breath. */
+    val capabilities: HapticCapabilities
+        get() = HapticCapabilities()
+
+    /** H1: Subtle wooden mala-bead click per counted breath / durable acceptance. */
     fun beadTick()
 
-    /** Double tick on milestone counts (e.g. every 12th breath). */
+    /** H2: Double tick on milestone counts (e.g. every 12th breath). */
     fun milestoneTick()
 
-    /** Slow rise for `HoldToConfirmButton` progress. */
+    /** H3: Armed / ready swell. */
+    fun armedReady() = Unit
+
+    /** H4: Paused / shelter engaged double tick (180 ms gap). */
+    fun pausedCue() = milestoneTick()
+
+    /** H9: Slow rise for `HoldToConfirmButton` progress. */
     fun holdRamp()
 
     /** Gentle 250 ms pulse with a bell strike. */
     fun bellPulse()
 
-    /** 2 s Jyoti-safe swell for transitions felt with ears sealed. */
+    /** H5: 2 s Jyoti-safe swell for transitions felt with ears sealed. */
     fun jyotiSwell()
+
+    /** H6: Explicit action unavailable triple tick. */
+    fun unavailableCue() = Unit
+
+    /** H7: Memo listening double feather tick. */
+    fun memoListening() = milestoneTick()
+
+    /** H8: Memo retained single feather tick. */
+    fun memoRetained() = beadTick()
 
     /** Pranic Wave haptic sync: a gentle swell rising over an inhale ([rising]) or ebbing over an exhale. */
     fun breathWave(durationMs: Long, rising: Boolean)
@@ -39,12 +69,21 @@ constructor(
     @ApplicationContext context: Context,
 ) : HapticCuePlayer {
     private val vibrator: Vibrator = context.getSystemService(VibratorManager::class.java).defaultVibrator
-    private val attributes: VibrationAttributes = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
+    private val touchAttributes: VibrationAttributes = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
+    private val alarmAttributes: VibrationAttributes = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
 
     private val supportsLowTick = supports(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
     private val supportsSlowRise = supports(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE)
 
-    override fun beadTick() = vibrate(
+    override val capabilities: HapticCapabilities =
+        HapticCapabilities(
+            hasVibrator = vibrator.hasVibrator(),
+            hasAmplitudeControl = vibrator.hasAmplitudeControl(),
+            supportsLowTick = supportsLowTick,
+            supportsSlowRise = supportsSlowRise,
+        )
+
+    override fun beadTick() = vibrateTouch(
         if (supportsLowTick) {
             VibrationEffect
                 .startComposition()
@@ -55,7 +94,7 @@ constructor(
         },
     )
 
-    override fun milestoneTick() = vibrate(
+    override fun milestoneTick() = vibrateTouch(
         if (supportsLowTick) {
             VibrationEffect
                 .startComposition()
@@ -70,7 +109,27 @@ constructor(
         },
     )
 
-    override fun holdRamp() = vibrate(
+    override fun armedReady() {
+        if (!capabilities.supportsFeatherCues) return
+        vibrateAlarm(HapticPatterns.armedSwell.toEffect())
+    }
+
+    override fun pausedCue() = vibrateTouch(
+        if (supportsLowTick) {
+            VibrationEffect
+                .startComposition()
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, HapticPatterns.PAUSED_SCALE)
+                .addPrimitive(
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                    HapticPatterns.PAUSED_SCALE,
+                    HapticPatterns.PAUSED_GAP_MS,
+                ).compose()
+        } else {
+            HapticPatterns.pausedFallback.toEffect()
+        },
+    )
+
+    override fun holdRamp() = vibrateTouch(
         if (supportsSlowRise) {
             VibrationEffect
                 .startComposition()
@@ -81,18 +140,73 @@ constructor(
         },
     )
 
-    override fun bellPulse() = vibrate(HapticPatterns.bellPulse.toEffect())
+    override fun bellPulse() = vibrateAlarm(HapticPatterns.bellPulse.toEffect())
 
-    override fun jyotiSwell() = vibrate(HapticPatterns.jyotiSwell.toEffect())
+    override fun jyotiSwell() = vibrateAlarm(HapticPatterns.jyotiSwell.toEffect())
+
+    override fun unavailableCue() = vibrateTouch(
+        if (supportsLowTick) {
+            VibrationEffect
+                .startComposition()
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, HapticPatterns.UNAVAILABLE_SCALE)
+                .addPrimitive(
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                    HapticPatterns.UNAVAILABLE_SCALE,
+                    HapticPatterns.UNAVAILABLE_GAP_MS,
+                ).addPrimitive(
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                    HapticPatterns.UNAVAILABLE_SCALE,
+                    HapticPatterns.UNAVAILABLE_GAP_MS,
+                ).compose()
+        } else {
+            HapticPatterns.unavailableFallback.toEffect()
+        },
+    )
+
+    override fun memoListening() {
+        if (!capabilities.supportsFeatherCues) return
+        vibrateTouch(
+            if (supportsLowTick) {
+                VibrationEffect
+                    .startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, HapticPatterns.MEMO_LISTENING_SCALE)
+                    .addPrimitive(
+                        VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                        HapticPatterns.MEMO_LISTENING_SCALE,
+                        HapticPatterns.MEMO_LISTENING_GAP_MS,
+                    ).compose()
+            } else {
+                HapticPatterns.memoListeningFallback.toEffect()
+            },
+        )
+    }
+
+    override fun memoRetained() {
+        if (!capabilities.supportsFeatherCues) return
+        vibrateTouch(
+            if (supportsLowTick) {
+                VibrationEffect
+                    .startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, HapticPatterns.MEMO_RETAINED_SCALE)
+                    .compose()
+            } else {
+                HapticPatterns.memoRetainedFallback.toEffect()
+            },
+        )
+    }
 
     override fun breathWave(durationMs: Long, rising: Boolean) {
-        if (durationMs > 0L) vibrate(HapticPatterns.breathWave(durationMs, rising).toEffect())
+        if (durationMs > 0L) vibrateAlarm(HapticPatterns.breathWave(durationMs, rising).toEffect())
     }
 
     override fun cancel() = vibrator.cancel()
 
-    private fun vibrate(effect: VibrationEffect) {
-        if (vibrator.hasVibrator()) vibrator.vibrate(effect, attributes)
+    private fun vibrateTouch(effect: VibrationEffect) {
+        if (vibrator.hasVibrator()) vibrator.vibrate(effect, touchAttributes)
+    }
+
+    private fun vibrateAlarm(effect: VibrationEffect) {
+        if (vibrator.hasVibrator()) vibrator.vibrate(effect, alarmAttributes)
     }
 
     private fun supports(primitive: Int): Boolean = vibrator.hasVibrator() && vibrator.areAllPrimitivesSupported(primitive)

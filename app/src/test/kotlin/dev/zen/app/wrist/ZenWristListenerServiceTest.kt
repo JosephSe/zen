@@ -4,7 +4,10 @@ import com.google.common.truth.Truth.assertThat
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.wrist.SovereignWristLink
 import dev.zen.core.wrist.WristCueDeclineHandler
+import dev.zen.core.wrist.WristHandshake
 import dev.zen.core.wrist.WristLink
+import dev.zen.core.wrist.WristPracticeInput
+import dev.zen.core.wrist.WristPracticeReceipt
 import dev.zen.core.wrist.WristProtocol
 import dev.zen.core.wrist.WristTapHandler
 import dev.zen.core.wrist.WristTapResult
@@ -132,5 +135,66 @@ class ZenWristListenerServiceTest {
         )
         assertThat(taps).isEqualTo(1)
         assertThat(raw.replies).containsExactly(Triple("nearby-watch", WristProtocol.TAP_RESULT, "BOOKMARKED"))
+    }
+
+    @Test
+    fun practiceInput_andHandshake_routeAndReplyWhenNearby_andRejectBadHandshake() = runTest {
+        val raw = StubRawLink()
+        val trial = SovereignWristLink(raw, WristTransportPolicy.NEARBY_ISOLATED_TRIAL) { it == "nearby-watch" }
+        val verdicts = WristVerdicts()
+        val clock = FakeClock(initialElapsedRealtimeMs = 5_000L)
+        val input = WristPracticeInput(
+            protocolVersion = WristProtocol.PROTOCOL_VERSION,
+            practiceToken = "tok-1",
+            stageInstanceId = "0:1",
+            eventId = "wear:42",
+            kind = "COUNT_TAP",
+            sourceSequence = 42L,
+            sourceBootId = 1,
+            ageMs = 10L,
+        )
+        val expectedReceipt = WristPracticeReceipt(
+            protocolVersion = WristProtocol.PROTOCOL_VERSION,
+            practiceToken = "tok-1",
+            eventId = "wear:42",
+            sourceSequence = 42L,
+            status = "APPLIED",
+            detail = "BEAD",
+            timingUncertain = false,
+        )
+        val handler =
+            object : WristTapHandler {
+                override suspend fun onWristTap(): WristTapResult? = null
+
+                override suspend fun onPracticeInput(input: WristPracticeInput): WristPracticeReceipt = expectedReceipt
+            }
+
+        ZenWristListenerService.dispatchIncoming(
+            path = WristProtocol.HANDSHAKE,
+            sourceNodeId = "nearby-watch",
+            data = WristProtocol.encodeHandshake(WristHandshake(protocolVersion = 1)),
+            link = trial,
+            verdicts = verdicts,
+            clock = clock,
+            tapHandlers = listOf(handler),
+            declineHandlers = emptyList(),
+        )
+        ZenWristListenerService.dispatchIncoming(
+            path = WristProtocol.PRACTICE_INPUT,
+            sourceNodeId = "nearby-watch",
+            data = WristProtocol.encodePracticeInput(input),
+            link = trial,
+            verdicts = verdicts,
+            clock = clock,
+            tapHandlers = listOf(handler),
+            declineHandlers = emptyList(),
+        )
+
+        assertThat(raw.replies).hasSize(2)
+        val ack = WristProtocol.decodeHandshakeAck(raw.replies[0].third.encodeToByteArray())
+        assertThat(ack?.accepted).isFalse()
+        assertThat(ack?.reason).isEqualTo(WristProtocol.REASON_UNSUPPORTED_VERSION)
+        val receipt = WristProtocol.decodePracticeReceipt(raw.replies[1].third.encodeToByteArray())
+        assertThat(receipt).isEqualTo(expectedReceipt)
     }
 }

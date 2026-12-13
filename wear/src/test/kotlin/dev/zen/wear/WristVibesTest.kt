@@ -41,4 +41,20 @@ class WristVibesTest {
 
         assertThat(shadowOf(vibrator).audioAttributesFromLastVibration?.usage).isEqualTo(AudioAttributes.USAGE_ALARM)
     }
+
+    @Test
+    fun featherCues_refusedWithoutLowTickOrAmplitudeControl_andPlayedWithAmplitudeControl() {
+        val vibrator = app.getSystemService(VibratorManager::class.java).defaultVibrator
+        shadowOf(vibrator).setHasVibrator(true)
+        shadowOf(vibrator).setHasAmplitudeControl(false)
+
+        val vibes = WristVibes(app)
+        assertThat(vibes.supportsFeatherCues()).isFalse()
+        assertThat(vibes.playFeather(WristFeedback.ghostTap(0))).isFalse()
+        assertThat(shadowOf(vibrator).isVibrating).isFalse()
+
+        shadowOf(vibrator).setHasAmplitudeControl(true)
+        assertThat(vibes.supportsFeatherCues()).isTrue()
+        assertThat(vibes.playFeather(WristFeedback.ghostTap(0))).isTrue()
+    }
 }

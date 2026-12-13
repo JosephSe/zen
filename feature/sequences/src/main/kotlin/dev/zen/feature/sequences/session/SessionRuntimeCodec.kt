@@ -1,5 +1,11 @@
 package dev.zen.feature.sequences.session
 
+import dev.zen.core.common.PracticeInput
+import dev.zen.core.common.PracticeInputSource
+import dev.zen.core.common.PracticeReceipt
+import dev.zen.core.common.ReceiptLedger
+import dev.zen.core.common.ReceiptStatus
+import dev.zen.core.common.SourceReceiptState
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.RuntimeCursor
@@ -105,6 +111,26 @@ object SessionRuntimeCodec {
     )
 
     @Serializable
+    private data class ReceiptDto(
+        val protocolVersion: Int = PracticeInput.CURRENT_PROTOCOL_VERSION,
+        val practiceToken: String,
+        val eventId: String,
+        val source: String,
+        val sourceSequence: Long,
+        val status: String,
+        val detail: String? = null,
+        val timingUncertain: Boolean = false,
+    )
+
+    @Serializable
+    private data class SourceReceiptDto(
+        val source: String,
+        val highWaterSeq: Long,
+        val lastEventId: String,
+        val lastReceipt: ReceiptDto,
+    )
+
+    @Serializable
     private data class RuntimeDto(
         val version: Int = VERSION,
         val plan: PlanDto,
@@ -125,6 +151,8 @@ object SessionRuntimeCodec {
         val totalBreathsCounted: Int = 0,
         val transitionSeq: Int = 0,
         val outcome: String? = null,
+        val receiptStates: List<SourceReceiptDto> = emptyList(),
+        val claimedOutputSeq: Int? = null,
     )
 
     @Serializable
@@ -249,7 +277,57 @@ object SessionRuntimeCodec {
             totalBreathsCounted = totalBreathsCounted,
             transitionSeq = transitionSeq,
             outcome = outcome?.name,
+            receiptStates = receiptLedger.toDtoList(),
+            claimedOutputSeq = claimedOutputSeq,
         )
+    }
+
+    private fun ReceiptLedger.toDtoList(): List<SourceReceiptDto> = bySource.entries.map { (source, state) ->
+        SourceReceiptDto(
+            source = source.name,
+            highWaterSeq = state.highWaterSeq,
+            lastEventId = state.lastEventId,
+            lastReceipt =
+            with(state.lastReceipt) {
+                ReceiptDto(
+                    protocolVersion = protocolVersion,
+                    practiceToken = practiceToken,
+                    eventId = eventId,
+                    source = this.source.name,
+                    sourceSequence = sourceSequence,
+                    status = status.name,
+                    detail = detail,
+                    timingUncertain = timingUncertain,
+                )
+            },
+        )
+    }
+
+    private fun List<SourceReceiptDto>.toReceiptLedger(): ReceiptLedger {
+        if (isEmpty()) return ReceiptLedger()
+        val mapped =
+            mapNotNull { dto ->
+                val src = runCatching { PracticeInputSource.valueOf(dto.source) }.getOrNull() ?: return@mapNotNull null
+                val receiptSrc = runCatching { PracticeInputSource.valueOf(dto.lastReceipt.source) }.getOrNull() ?: src
+                val status = runCatching { ReceiptStatus.valueOf(dto.lastReceipt.status) }.getOrDefault(ReceiptStatus.IGNORED)
+                src to
+                    SourceReceiptState(
+                        highWaterSeq = dto.highWaterSeq,
+                        lastEventId = dto.lastEventId,
+                        lastReceipt =
+                        PracticeReceipt(
+                            protocolVersion = dto.lastReceipt.protocolVersion,
+                            practiceToken = dto.lastReceipt.practiceToken,
+                            eventId = dto.lastReceipt.eventId,
+                            source = receiptSrc,
+                            sourceSequence = dto.lastReceipt.sourceSequence,
+                            status = status,
+                            detail = dto.lastReceipt.detail,
+                            timingUncertain = dto.lastReceipt.timingUncertain,
+                        ),
+                    )
+            }.toMap()
+        return ReceiptLedger(mapped)
     }
 
     private fun RuntimeDto.toDomain(): SessionRuntime {
@@ -297,6 +375,8 @@ object SessionRuntimeCodec {
             totalBreathsCounted = totalBreathsCounted,
             transitionSeq = transitionSeq,
             outcome = outcome?.let { SessionOutcome.valueOf(it) },
+            receiptLedger = receiptStates.toReceiptLedger(),
+            claimedOutputSeq = claimedOutputSeq,
         )
     }
 

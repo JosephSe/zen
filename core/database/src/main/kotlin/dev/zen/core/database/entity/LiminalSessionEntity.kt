@@ -8,7 +8,10 @@ import androidx.room.PrimaryKey
 /** One Liminal night (plan 0002 §4.2). Profile fields are denormalized snapshots. */
 @Entity(
     tableName = "liminal_sessions",
-    indices = [Index(value = ["started_at"], orders = [Index.Order.DESC])],
+    indices = [
+        Index(value = ["started_at"], orders = [Index.Order.DESC]),
+        Index(value = ["practice_token"], unique = true),
+    ],
 )
 data class LiminalSessionEntity(
     @PrimaryKey(autoGenerate = true)
@@ -43,4 +46,9 @@ data class LiminalSessionEntity(
     /** Comma-separated tags, e.g. `VIBRATIONS,OBE_EXIT,LUCID_DREAM,HEARD_AWAKE`. */
     @ColumnInfo(name = "tags_csv", defaultValue = "''")
     val tagsCsv: String = "",
+    @ColumnInfo(name = "practice_token")
+    val practiceToken: String? = null,
+    /** `UNKNOWN | COMPLETE | LATER` ready for U4 recall-first capture. */
+    @ColumnInfo(name = "recall_status", defaultValue = "'UNKNOWN'")
+    val recallStatus: String = "UNKNOWN",
 )

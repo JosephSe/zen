@@ -4,6 +4,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.audio.BellCue
 import dev.zen.core.common.ActivePracticeType
+import dev.zen.core.common.PracticeInput
+import dev.zen.core.common.PracticeInputKind
+import dev.zen.core.common.PracticeInputSource
+import dev.zen.core.common.ReceiptStatus
 import dev.zen.core.database.dao.SessionLogDao
 import dev.zen.core.database.entity.SessionLogEntity
 import dev.zen.core.datastore.ActiveSessionDataStore
@@ -72,10 +76,12 @@ class SessionControllerImplTest {
     private class FakeSnapshots : ActiveSessionDataStore {
         val state = MutableStateFlow<ActiveSessionSnapshot?>(null)
         override val snapshot: Flow<ActiveSessionSnapshot?> = state
+        var failSaves = false
 
         override suspend fun get() = state.value
 
         override suspend fun save(snapshot: ActiveSessionSnapshot) {
+            if (failSaves) throw java.io.IOException("Simulated disk full")
             state.value = snapshot
         }
 
@@ -91,6 +97,15 @@ class SessionControllerImplTest {
             logs += log
             return logs.size.toLong()
         }
+
+        override suspend fun insertOrIgnore(log: SessionLogEntity): Long {
+            val token = log.practiceToken
+            if (token != null && logs.any { it.practiceToken == token }) return -1L
+            logs += log.copy(id = logs.size.toLong() + 1L)
+            return logs.size.toLong()
+        }
+
+        override suspend fun idByPracticeToken(token: String): Long? = logs.firstOrNull { it.practiceToken == token }?.id
 
         override fun observeAll(): Flow<List<SessionLogEntity>> = emptyFlow()
 
@@ -817,5 +832,95 @@ class SessionControllerImplTest {
         assertThat(cursor.waveCyclesCounted).isEqualTo(1)
         assertThat(wave.calls).containsExactly("start@11000")
         assertThat(alarms.armed).isEqualTo(FakeAlarms.Armed(sessionToken, 1, 1_016_000L))
+    }
+
+    @Test
+    fun handlePracticeInput_persistsReceiptLedger_rejectsOutOfOrder_andDeduplicatesRetries() = runTest {
+        val controller = controller(sequence(StageSpec.Count(5, milestoneEvery = 0, minIntervalMs = 500L)))
+        controller.start(SequenceId(1L))
+        val sessionToken = requireNotNull(controller.session.value?.token)
+
+        val input1 =
+            PracticeInput(
+                practiceToken = sessionToken,
+                stageInstanceId = "0:1",
+                eventId = "ev-1",
+                inputKind = PracticeInputKind.COUNT_TAP,
+                source = PracticeInputSource.WRIST,
+                sourceSequence = 1L,
+                sourceBootId = bootCount,
+                ageMs = 150L,
+            )
+        val firstReceipt = controller.handlePracticeInput(input1)
+        assertThat(firstReceipt.status).isEqualTo(ReceiptStatus.ACCEPTED)
+        // Wrist input does not vibrate the phone.
+        assertThat(haptics.calls).isEmpty()
+
+        // Duplicate retry returns DUPLICATE without counting a second bead.
+        val dupReceipt = controller.handlePracticeInput(input1)
+        assertThat(dupReceipt.status).isEqualTo(ReceiptStatus.DUPLICATE)
+        assertThat((controller.session.value?.runtime?.cursor as RuntimeCursor.InStage).currentCount).isEqualTo(1)
+
+        // Advance sequence to 3, then send an out-of-order unseen sequence 2.
+        clock.advanceByMillis(1_000L)
+        val input3 = input1.copy(eventId = "ev-3", sourceSequence = 3L)
+        assertThat(controller.handlePracticeInput(input3).status).isEqualTo(ReceiptStatus.ACCEPTED)
+        val outOfOrder = controller.handlePracticeInput(input1.copy(eventId = "ev-2", sourceSequence = 2L))
+        assertThat(outOfOrder.status).isEqualTo(ReceiptStatus.REJECTED_OUT_OF_ORDER)
+
+        // Stale count tap (> 2000 ms) cannot advance the stage.
+        clock.advanceByMillis(1_000L)
+        val staleCount = controller.handlePracticeInput(input1.copy(eventId = "ev-4", sourceSequence = 4L, ageMs = 2_500L))
+        assertThat(staleCount.status).isEqualTo(ReceiptStatus.REJECTED_STALE)
+        assertThat((controller.session.value?.runtime?.cursor as RuntimeCursor.InStage).currentCount).isEqualTo(2)
+
+        // Receipt ledger survives process death.
+        val restored = controller(sequence(StageSpec.Count(5, milestoneEvery = 0, minIntervalMs = 500L)))
+        restored.restoreIfNeeded()
+        assertThat(restored.handlePracticeInput(input3).status).isEqualTo(ReceiptStatus.DUPLICATE)
+    }
+
+    @Test
+    fun recordCountTap_saveFailure_rollsBackStateAndEmitsNoHaptic() = runTest {
+        val controller = controller(sequence(StageSpec.Count(5, milestoneEvery = 0, minIntervalMs = 500L)))
+        controller.start(SequenceId(1L))
+        val sessionToken = requireNotNull(controller.session.value?.token)
+        snapshots.failSaves = true
+
+        assertThat(controller.recordCountTap()).isNull()
+        assertThat(haptics.calls).isEmpty()
+        assertThat((controller.session.value?.runtime?.cursor as RuntimeCursor.InStage).currentCount).isEqualTo(0)
+
+        val receipt =
+            controller.handlePracticeInput(
+                PracticeInput(
+                    practiceToken = sessionToken,
+                    eventId = "ev-fail",
+                    inputKind = PracticeInputKind.COUNT_TAP,
+                    source = PracticeInputSource.PHONE_TOUCH,
+                    sourceSequence = 1L,
+                    sourceBootId = bootCount,
+                ),
+            )
+        assertThat(receipt.status).isEqualTo(ReceiptStatus.SAVE_FAILED)
+        assertThat(haptics.calls).isEmpty()
+    }
+
+    @Test
+    fun finalization_isIdempotentAcrossRetriesByPracticeToken() = runTest {
+        val controller = controller(sequence(StageSpec.Timed(1.minutes)))
+        controller.start(SequenceId(1L))
+        val sessionToken = token
+        clock.advanceByMillis(60_000L)
+        controller.onAlarm(sessionToken, 0)
+        runCurrent()
+
+        assertThat(logDao.logs).hasSize(1)
+        assertThat(logDao.logs.single().practiceToken).isEqualTo(sessionToken)
+
+        // Re-inserting with the same token returns the existing row without duplicating history.
+        val dupId = logDao.insertIdempotent(logDao.logs.single())
+        assertThat(dupId).isEqualTo(1L)
+        assertThat(logDao.logs).hasSize(1)
     }
 }

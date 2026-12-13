@@ -140,6 +140,8 @@
     <string name="conditioning_pulses">Totem %1$d of %2$d</string>
     <string name="conditioning_lights_out">At lights-out the screen goes dark by itself.</string>
     <string name="night_hold_end">Hold to end night</string>
+    <string name="night_show_controls">Show controls</string>
+    <string name="night_return_darkness">Return to darkness</string>
     <string name="night_screen_sleeping">Sleep well · tap anywhere to bookmark</string>
     <string name="night_screen_bridge">Stay awake and still · the nod chime says lie down</string>
     <string name="night_tap_bookmark">Bookmark a phenomenon</string>

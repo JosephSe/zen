@@ -256,6 +256,127 @@ class ZenMigrationsTest {
         }
     }
 
+    @Test
+    fun migrate6To7_addsPracticeTokensAndRecallStatus_preservingLegacyRowsAndIdempotency() = runTest {
+        helper.createDatabase(DB_NAME, 6).use { db ->
+            insertSequenceWithCountStage(db)
+            insertNightWithBookmark(db)
+            db.execSQL(
+                "INSERT INTO session_log (id, sequence_id, sequence_name, started_at, ended_at, planned_seconds, " +
+                    "meditated_seconds, stages_planned, stages_completed, outcome, stages_json) " +
+                    "VALUES (3, 7, 'Kriya', 100, 200, 60, 60, 1, 1, 'COMPLETED', '[]')",
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 7, true, ZenMigrations.MIGRATION_6_7).use { db ->
+            db.query("SELECT practice_token FROM session_log WHERE id = 3").use { c ->
+                assertThat(c.moveToFirst()).isTrue()
+                assertThat(c.isNull(0)).isTrue()
+            }
+            db.query("SELECT practice_token, recall_status FROM liminal_sessions WHERE id = 5").use { c ->
+                assertThat(c.moveToFirst()).isTrue()
+                assertThat(c.isNull(0)).isTrue()
+                assertThat(c.getString(1)).isEqualTo("UNKNOWN")
+            }
+        }
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val room =
+            Room.databaseBuilder(context, ZenDatabase::class.java, DB_NAME)
+                .addMigrations(*ZenMigrations.ALL)
+                .allowMainThreadQueries()
+                .build()
+        helper.closeWhenFinished(room)
+
+        val logDao = room.sessionLogDao()
+        val firstLogId =
+            logDao.insertIdempotent(
+                dev.zen.core.database.entity.SessionLogEntity(
+                    sequenceId = 7L,
+                    sequenceName = "Kriya",
+                    startedAt = 300L,
+                    endedAt = 400L,
+                    plannedSeconds = 60,
+                    meditatedSeconds = 60,
+                    stagesPlanned = 1,
+                    stagesCompleted = 1,
+                    outcome = "COMPLETED",
+                    stagesJson = "[]",
+                    practiceToken = "tok-sit-1",
+                ),
+            )
+        val retryLogId =
+            logDao.insertIdempotent(
+                dev.zen.core.database.entity.SessionLogEntity(
+                    sequenceId = 7L,
+                    sequenceName = "Kriya",
+                    startedAt = 300L,
+                    endedAt = 400L,
+                    plannedSeconds = 60,
+                    meditatedSeconds = 60,
+                    stagesPlanned = 1,
+                    stagesCompleted = 1,
+                    outcome = "COMPLETED",
+                    stagesJson = "[]",
+                    practiceToken = "tok-sit-1",
+                ),
+            )
+        assertThat(retryLogId).isEqualTo(firstLogId)
+        assertThat(logDao.observeAll().first()).hasSize(2)
+
+        val liminalDao = room.liminalDao()
+        val firstNightId =
+            liminalDao.insertSessionWithEvents(
+                LiminalSessionEntity(
+                    mode = "PASSIVE_TLR",
+                    placementMode = "NIGHTSTAND",
+                    profileName = "p",
+                    totemSoundId = "totem_theta_shimmer",
+                    startedAt = 2_000L,
+                    endedAt = 3_000L,
+                    conditioningCompleted = false,
+                    cuesFired = 0,
+                    cuesDeferred = 0,
+                    bookmarksCount = 1,
+                    outcome = "COMPLETED",
+                    practiceToken = "tok-night-1",
+                ),
+                listOf(LiminalEventEntity(sessionId = 0L, kind = "USER_BOOKMARK", atWall = 2_500L)),
+            )
+        val retryNightId =
+            liminalDao.insertSessionWithEvents(
+                LiminalSessionEntity(
+                    mode = "PASSIVE_TLR",
+                    placementMode = "NIGHTSTAND",
+                    profileName = "p",
+                    totemSoundId = "totem_theta_shimmer",
+                    startedAt = 2_000L,
+                    endedAt = 3_000L,
+                    conditioningCompleted = false,
+                    cuesFired = 0,
+                    cuesDeferred = 0,
+                    bookmarksCount = 1,
+                    outcome = "COMPLETED",
+                    practiceToken = "tok-night-1",
+                ),
+                listOf(LiminalEventEntity(sessionId = 0L, kind = "USER_BOOKMARK", atWall = 2_500L)),
+            )
+        assertThat(retryNightId).isEqualTo(firstNightId)
+        assertThat(liminalDao.eventsFor(firstNightId)).hasSize(1)
+    }
+
+    @Test
+    fun migrate1To7_chainsAllMigrations() {
+        helper.createDatabase(DB_NAME, 1).use { db ->
+            insertSequenceWithCountStage(db)
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 7, true, *ZenMigrations.ALL).use { db ->
+            assertWaveDefaults(db)
+            assertDepthDefaults(db)
+        }
+    }
+
     private fun insertNightWithBookmark(db: SupportSQLiteDatabase) {
         db.execSQL(
             "INSERT INTO liminal_sessions (id, mode, placement_mode, profile_name, totem_sound_id, started_at, ended_at, " +

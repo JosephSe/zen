@@ -204,6 +204,7 @@
     <string name="session_stage_fallback">Stage %1$d</string>
     <string name="session_hold_skip">Skip stage</string>
     <string name="session_hold_end">End · bow out</string>
+    <string name="session_return_darkness">Return to darkness</string>
     <string name="session_count_readout">%1$d / %2$d</string>
     <string name="session_past_readout">+%1$s</string>
     <plurals name="session_breaths_word">

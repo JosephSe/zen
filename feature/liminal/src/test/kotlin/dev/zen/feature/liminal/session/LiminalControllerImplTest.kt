@@ -10,6 +10,10 @@ import dev.zen.core.audio.BellCue
 import dev.zen.core.audio.BellPlaybackSettings
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.common.PracticeInput
+import dev.zen.core.common.PracticeInputKind
+import dev.zen.core.common.PracticeInputSource
+import dev.zen.core.common.ReceiptStatus
 import dev.zen.core.database.ZenDatabase
 import dev.zen.core.datastore.ActiveLiminalDataStore
 import dev.zen.core.datastore.ActiveLiminalSnapshot
@@ -79,10 +83,12 @@ class LiminalControllerImplTest {
     private class FakeSnapshots : ActiveLiminalDataStore {
         val state = MutableStateFlow<ActiveLiminalSnapshot?>(null)
         override val snapshot: Flow<ActiveLiminalSnapshot?> = state
+        var failSaves = false
 
         override suspend fun get() = state.value
 
         override suspend fun save(snapshot: ActiveLiminalSnapshot) {
+            if (failSaves) throw java.io.IOException("Simulated storage full")
             state.value = snapshot
         }
 
@@ -922,5 +928,60 @@ class LiminalControllerImplTest {
         first.start(voiceConfig())
 
         assertThat(memoDir.list()?.toList()).containsExactly(kept)
+    }
+
+    @Test
+    fun tap_saveFailure_rollsBackBookmarkAndEmitsNoHaptic() = runTest {
+        val controller = controller()
+        controller.start(config().copy(runBedtimeConditioning = false))
+        snapshots.failSaves = true
+
+        assertThat(controller.tap()).isEqualTo(NightTapKind.IGNORED)
+        assertThat(haptics.calls).isEmpty()
+        assertThat(controller.night.value?.runtime?.count(NightEventKind.USER_BOOKMARK)).isEqualTo(0)
+    }
+
+    @Test
+    fun handlePracticeInput_delayedBookmark_marksTimingUncertain_andDeduplicatesAcrossRestore() = runTest {
+        val controller = controller()
+        controller.start(config().copy(runBedtimeConditioning = false))
+        val nightToken = token
+
+        val delayed =
+            PracticeInput(
+                practiceToken = nightToken,
+                eventId = "night-ev-1",
+                inputKind = PracticeInputKind.NIGHT_BOOKMARK,
+                source = PracticeInputSource.WRIST,
+                sourceSequence = 1L,
+                sourceBootId = bootCount,
+                ageMs = 5_000L,
+            )
+        val receipt = controller.handlePracticeInput(delayed)
+        assertThat(receipt.status).isEqualTo(ReceiptStatus.ACCEPTED)
+        assertThat(receipt.timingUncertain).isTrue()
+        assertThat(haptics.calls).isEmpty()
+
+        val restored = controller()
+        restored.restoreIfNeeded()
+        assertThat(restored.handlePracticeInput(delayed).status).isEqualTo(ReceiptStatus.DUPLICATE)
+        assertThat(restored.night.value?.runtime?.count(NightEventKind.USER_BOOKMARK)).isEqualTo(1)
+    }
+
+    @Test
+    fun finalization_withSamePracticeToken_isIdempotentInRoom() = runTest {
+        val controller = controller()
+        controller.start(config().copy(runBedtimeConditioning = false))
+        val nightToken = token
+        controller.end()
+
+        val rows = db.liminalDao().observeSessions().first()
+        assertThat(rows).hasSize(1)
+        assertThat(rows.single().practiceToken).isEqualTo(nightToken)
+        assertThat(rows.single().recallStatus).isEqualTo("UNKNOWN")
+
+        val duplicateId = db.liminalDao().insertSessionWithEvents(rows.single().copy(id = 0L), emptyList())
+        assertThat(duplicateId).isEqualTo(rows.single().id)
+        assertThat(db.liminalDao().observeSessions().first()).hasSize(1)
     }
 }

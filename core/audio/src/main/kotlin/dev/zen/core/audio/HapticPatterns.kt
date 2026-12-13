@@ -68,6 +68,43 @@ object HapticPatterns {
             amplitudes = IntArray(10) { i -> 30 + i * 16 },
         )
 
+    const val ARMED_HALF_MS = 180L
+    const val ARMED_PEAK = 89
+    const val PAUSED_SCALE = 0.35f
+    const val PAUSED_GAP_MS = 180
+    const val UNAVAILABLE_SCALE = 0.45f
+    const val UNAVAILABLE_GAP_MS = 70
+    const val MEMO_LISTENING_SCALE = 0.25f
+    const val MEMO_LISTENING_GAP_MS = 60
+    const val MEMO_RETAINED_SCALE = 0.25f
+
+    /** H3 (plan 0004 §3.8): Armed / ready `R(180 ms, .35), F(180 ms, .35)` with 20 ms zero tails. */
+    val armedSwell: Waveform =
+        Waveform(
+            timingsMs = LongArray(18) { 20L } + longArrayOf(20L),
+            amplitudes =
+            IntArray(9) { i -> ((0.5 - 0.5 * cos(PI * i / 8.0)) * ARMED_PEAK).roundToInt() } +
+                IntArray(9) { i -> ((0.5 - 0.5 * cos(PI * (8 - i) / 8.0)) * ARMED_PEAK).roundToInt() } +
+                intArrayOf(0),
+        )
+
+    /** H4 fallback: Paused / shelter engaged `T(.35), 180 ms gap, T(.35)`. */
+    val pausedFallback: Waveform = Waveform(longArrayOf(8L, PAUSED_GAP_MS.toLong(), 8L), intArrayOf(89, 0, 89))
+
+    /** H6 fallback: Explicit action unavailable `T(.45), 70 ms gap, T(.45), 70 ms gap, T(.45)`. */
+    val unavailableFallback: Waveform =
+        Waveform(
+            longArrayOf(8L, UNAVAILABLE_GAP_MS.toLong(), 8L, UNAVAILABLE_GAP_MS.toLong(), 8L),
+            intArrayOf(115, 0, 115, 0, 115),
+        )
+
+    /** H7 fallback: Memo listening `T(.25), 60 ms gap, T(.25)`. */
+    val memoListeningFallback: Waveform =
+        Waveform(longArrayOf(8L, MEMO_LISTENING_GAP_MS.toLong(), 8L), intArrayOf(64, 0, 64))
+
+    /** H8 fallback: Memo retained `T(.25)`. */
+    val memoRetainedFallback: Waveform = Waveform(longArrayOf(8L), intArrayOf(64))
+
     const val BREATH_STEP_MS = 100L
     const val BREATH_MIN_AMPLITUDE = 8
     const val BREATH_MAX_AMPLITUDE = 72

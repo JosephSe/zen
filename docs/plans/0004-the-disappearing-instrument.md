@@ -996,9 +996,9 @@ All checkboxes are intentionally unchecked. This plan is not inserted into the a
 
 ### U3 — Blind interaction and durable sensory runtime
 
-- [ ] **U3.1 Input arbiter:** implement exclusive tap/hold/memo ownership, reveal→release→destructive-hold ordering, named accessible actions, and no hidden focus targets.
-- [ ] **U3.2 Sensory/durability core:** central priority arbitration, acknowledgement-after-save, stable practice tokens, idempotent Room finalization, receipt high-water marks, no duplicate effect replay on recovery; v7 migration.
-- [ ] **U3.3 Wrist/platform audit:** v2 transport handshake, unsupported-version refusal, correct short foreground HR/passive separation, permissions and stale-data handling; keep strict-unqualified transport disabled.
+- [x] **U3.1 Input arbiter:** implement exclusive tap/hold/memo ownership, reveal→release→destructive-hold ordering, named accessible actions, and no hidden focus targets.
+- [x] **U3.2 Sensory/durability core:** central priority arbitration, acknowledgement-after-save, stable practice tokens, idempotent Room finalization, receipt high-water marks, no duplicate effect replay on recovery; v7 migration.
+- [x] **U3.3 Wrist/platform audit:** v2 transport handshake, unsupported-version refusal, correct short foreground HR/passive separation, permissions and stale-data handling; keep strict-unqualified transport disabled.
 
 **Independent release:** reliable black operation using existing plain tap/memo and existing sequence behavior. UI acceptance feedback no longer competes with the wave. F3 taxonomy and F6 extended shelter are not required.
 

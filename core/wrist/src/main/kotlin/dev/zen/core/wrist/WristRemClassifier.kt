@@ -51,9 +51,11 @@ class WristSamplingSession(
     private val lock = Any()
     private val detector = StillnessDetector(thresholdMs2 = WristRemClassifier.WRIST_THRESHOLD_MS2)
     private val heartRate = ArrayDeque<HrSample>()
+    private var latestSampleElapsedMs: Long? = null
 
     fun addHeartRate(sample: HrSample) = synchronized(lock) {
         heartRate.addLast(sample)
+        latestSampleElapsedMs = maxOf(latestSampleElapsedMs ?: Long.MIN_VALUE, sample.atElapsed)
         // Keep only what a verdict can still look at.
         while (heartRate.isNotEmpty() && heartRate.first().atElapsed < sample.atElapsed - WristRemClassifier.HR_WINDOW_MS) heartRate.removeFirst()
     }
@@ -64,6 +66,10 @@ class WristSamplingSession(
     fun ready(nowElapsed: Long): Boolean = nowElapsed - startedElapsed >= WristRemClassifier.HR_WINDOW_MS
 
     fun verdict(nowElapsed: Long, charging: Boolean): WristVerdict = synchronized(lock) {
+        val latest = latestSampleElapsedMs ?: return@synchronized WristVerdict.UNKNOWN
+        if (nowElapsed - latest > WristVerdicts.MAX_AGE_MS) {
+            return@synchronized WristVerdict.UNKNOWN
+        }
         WristRemClassifier.classify(heartRate.toList(), detector.lastMovementAt, nowElapsed, charging)
     }
 }

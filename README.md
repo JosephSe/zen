@@ -4,14 +4,14 @@ A personal, strictly offline Android 14+ (`minSdk = 34`) instrument for **initia
 
 ## Status
 
-**All 16 foundation milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K5`), plus `R1` (**Repeat** stages) and **`v2` Redesign Milestones `U1` (`Sovereign Light & Visual Foundation`) and `U2` (`Sanctum & Sequence Instrument`)** from [`docs/plans/0004-the-disappearing-instrument.md`](docs/plans/0004-the-disappearing-instrument.md).
+**All 16 foundation milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K5`), plus `R1` (**Repeat** stages) and **`v2` Redesign Milestones `U1` (`Sovereign Light & Visual Foundation`), `U2` (`Sanctum & Sequence Instrument`), and `U3` (`Blind Interaction & Durable Sensory Runtime`)** from [`docs/plans/0004-the-disappearing-instrument.md`](docs/plans/0004-the-disappearing-instrument.md).
 
 To keep building with an AI coding agent, start at **[`docs/plans/README.md`](docs/plans/README.md)** (*"Implement the next unchecked milestone in `docs/plans/README.md`"*):
 
 1. **[`docs/plans/0001-meditation-interval-timer.md`](docs/plans/0001-meditation-interval-timer.md)** (`M0`–`M6`, `P0`, **done**): Multi-module foundation, shared exact-alarm & synthesized-audio cores, and **Kriya & Meditation Sequences**.
 2. **[`docs/plans/0002-liminal-obe-rem.md`](docs/plans/0002-liminal-obe-rem.md)** (`L1`–`L4`, `P1`–`P2`, **done**): **Liminal OBE & REM Lab**.
 3. **[`docs/plans/0003-kriya-pacer-and-mastery.md`](docs/plans/0003-kriya-pacer-and-mastery.md)** (`K1`–`K5`, `P2`–`P3`, **done**): Pranic Wave pacer, Sadhana Depth Dial, dark-screen voice recall, Sadhana ↔ OBE correlation with an optional `Health Connect` REM overlay, and an optional Pixel Watch companion.
-4. **[`docs/plans/0004-the-disappearing-instrument.md`](docs/plans/0004-the-disappearing-instrument.md)** (`U1`–`U2` **done**; `U3`–`U4`, `F1`–`F6` queued on `v2`): Sovereign privacy/backup boundary, closed `LightPolicy` & Night-safe latch, circadian Sanctum & Sequence Score redesign, and six flagship capabilities.
+4. **[`docs/plans/0004-the-disappearing-instrument.md`](docs/plans/0004-the-disappearing-instrument.md)** (`U1`–`U3` **done**; `U4`, `F1`–`F6` queued on `v2`): Sovereign privacy/backup boundary, closed `LightPolicy` & Night-safe latch, circadian Sanctum & Sequence Score redesign, pure blind-input & durable Room v7 runtime, and six flagship capabilities.
 
 Implementation differences from each plan are logged in `docs/plans/000N-deviations.md`.
 
@@ -23,7 +23,8 @@ Implementation differences from each plan are logged in `docs/plans/000N-deviati
 
 Everything works offline. The app has no `INTERNET` permission.
 
-### Sanctum & Instrument (`U1`–`U2`)
+### Sanctum, Blind Input & Durable Runtime (`U1`–`U3`)
+- **Blind-surface arbiter & durable sensory runtime (`U3`):** Exclusive `BlindInputReducer` pointer/key/focus arbiter (`220 ms` / `< 12 dp` tap vs. `900 ms` single-finger reveal hold vs. `400 ms` two-finger memo hold on `NIGHT_ACTIVE`, `4 s` reveal auto-hide frozen on touch or accessibility focus, and release-before-destructive-hold gating), central `SensoryArbiter` haptic/audio serialization, ack-after-save `PracticeInput` receipts with monotonic `claimedOutputSeq` replay protection, idempotent Room `v7` (`MIGRATION_6_7`) finalization keyed by `practice_token`, and Wear OS v2 handshake / `60 s` foreground HR cap / `350 ms` ambient wake guard / feather-haptic capability checks.
 - **Stable Sanctum topology (`U2`):** Retires the 4-tab cockpit in favor of one Sanctum (`Sit | Tonight` `56 dp` selector supporting tap and gated horizontal swipe) with fixed `Studio` (Sequence library, Editor, Wave Sculptor, Acoustic Profiles → Floor Finder) and `Journal` (Sit history, Night history, Sleep & correlations) doors and a quiet top-right *Instrument* menu. A deterministic `SanctumFaceResolver` follows `activeRuntime > explicitRoute > unexpiredManualFace > userScheduleSuggestion > lastFace` with an editable circadian night window (default `21:00–07:00`) and never rearranges an open screen on clock ticks. Only actionable blocking/degraded exceptions appear above `Begin` or `Hold 1.5 s to arm`; healthy diagnostics stay in Instrument.
 - **Truthful Sequence Score & Session Aperture (`U2`):** Replaces false-equivalence duration strips and concentric timer rings with a vertical left-aligned `SequenceScore` (distinct Timed, Count, OpenHorizon, and Repeat geometries plus truthful mixed-unit summaries like `9 min timed + 24 breaths + open rest`), non-destructive `Short · Daily · Deep` previews in Sanctum and the editor, and a stage-honest `SessionAperture` driven by monotonic `PranicWaveMath` phase tracking (with no unrelated 4-second decorative glow).
 - **Phase-linked Wave Sculptor & Floor Finder (`U2`):** Single-cycle `144–216 Hz` synthesis-pitch canvas with four movable `48 dp` boundaries, inhale/exhale ratio linking, press-and-hold (plus accessible Start/Stop) one-cycle preview with `120 ms` fade-out, and an Evolution cap ghost trace. Floor Finder preserves the validated `3 s` / `-54..-6 dBFS` / `2.8 s` / `700 ms` ladder while binding calibrations to live audio route (`AudioDeviceCallback`), stream step, tone, and placement, with an optional second-pass audibility bracket that retains the quieter floor on `> 6 dB` divergence.

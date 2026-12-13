@@ -19,6 +19,7 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["sequence_id"]),
         Index(value = ["started_at"], orders = [Index.Order.DESC]),
+        Index(value = ["practice_token"], unique = true),
     ],
 )
 data class SessionLogEntity(
@@ -48,4 +49,6 @@ data class SessionLogEntity(
     val outcome: String,
     @ColumnInfo(name = "stages_json")
     val stagesJson: String,
+    @ColumnInfo(name = "practice_token")
+    val practiceToken: String? = null,
 )

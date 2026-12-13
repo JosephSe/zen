@@ -116,4 +116,14 @@ class WristRemClassifierTest {
         assertThat(s.ready(t0 + 2 * minute)).isFalse()
         assertThat(s.ready(t0 + 3 * minute)).isTrue()
     }
+
+    @Test
+    fun staleHeartRateSamples_overMaxAge_returnUnknown() {
+        val s = session
+        heartRate(minutes = 4, meanBpm = 62f, swingBpm = 6f).forEach(s::addHeartRate)
+        val latest = t0 + 239_000L
+
+        assertThat(s.verdict(nowElapsed = latest + WristVerdicts.MAX_AGE_MS, charging = false)).isEqualTo(WristVerdict.FIRE_NOW)
+        assertThat(s.verdict(nowElapsed = latest + WristVerdicts.MAX_AGE_MS + 1L, charging = false)).isEqualTo(WristVerdict.UNKNOWN)
+    }
 }

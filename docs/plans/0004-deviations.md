@@ -77,4 +77,37 @@ This document records implementation adjustments and physical-device QA evidence
 - **Pixel 9 Pro XL (`47221FDAS006J4`):** Authorize USB debugging, sideload `U2` APK in place (`:app:installDebug`), verify Begin from pinned sit in `≤ 2` deliberate actions with zero unrelated diagnostics, verify `Sit | Tonight` face switching (tap + gated swipe), `Studio`/`Journal` Back return, `SequenceScore`, `SessionAperture`, `WaveSculptor` hold audition, and Floor Finder route invalidation + second-pass bracket on hardware (plus `200%` font scale and TalkBack walkthrough).
 - **Pixel Watch 1st Gen (`:wear`):** Confirm existing Count behavior remains unchanged or honestly unavailable under `STRICT_OFFLINE_BLOCKED` transport policy.
 
+---
+
+## U3 — Blind Interaction and Durable Sensory Runtime
+
+1. **Pure `BlindInputReducer` & Blind Field UI/Semantics (`U3.1`):**
+   - Extracted pointer/key/focus/timer arbitration into `:core:common`'s pure `BlindInputReducer` (`220 ms` / `< 12 dp` tap, `900 ms` single-finger reveal hold, `400 ms` 2-finger memo hold on `NIGHT_ACTIVE` with voice enabled, cancellation on 3rd pointer / cancel / focus loss, `reveal -> release -> destructive-hold` ordering, and `4 s` reveal auto-hide frozen by touch or accessibility focus).
+   - Wired `BlindInputController`, `blindInputSurface`, and `trackRevealContact` (`core/designsystem`) across `SessionScreen` (zero-photon veil during Count/Timed/OpenHorizon sits, Volume Down pass-through, `Return to darkness`, frozen under-veil `displayModel`) and `NightScreen` (4 s initial status fade to pure `#000000` canvas, no `LiveRegionMode` speech interruptions, TalkBack custom actions, and hidden-control semantics pruning under darkness).
+   - Wrapped `BlindInputController.syncAndNotify` state updates inside `Snapshot.withMutableSnapshot` so release-gating invalidates Compose state deterministically both on device and under paused Compose test clocks.
+
+2. **`SensoryArbiter`, Acknowledgement-After-Save & Room `v7` (`U3.2`):**
+   - Added `SensoryArbiter` (`core/audio`) serializing audio and haptic cue emission by priority tier with `HapticCapabilities` gating (including fallback tick scaling on devices lacking `PRIMITIVE_LOW_TICK`), `USAGE_TOUCH` vs. `USAGE_ALARM` separation, and wave-pause coordination (`PranicWavePlayer`).
+   - Introduced `PracticeInput`, `PracticeReceipt`, and bounded high-water `ReceiptLedger` (`core/common`, `core/wrist`) persisted in `SessionRuntimeCodec` and `NightRuntimeCodec`; `SessionControllerImpl` and `LiminalControllerImpl` advance `claimedOutputSeq` before side effects and withhold receipts + haptics if DataStore persistence fails (`IOException` rollback).
+   - Upgraded `ZenDatabase` to schema **v7** (`MIGRATION_6_7` + exported `7.json`) adding `practice_token` columns and unique partial indices (`index_session_log_practice_token`, `index_liminal_sessions_practice_token`) plus `insertIdempotent` / `insertSessionWithEventsIdempotent` in `SessionLogDao` and `LiminalDao` to prevent duplicate completion rows across process kills and redelivery.
+
+3. **Pure Kotlin v2 Wrist Codec & Wear Platform Hardening (`U3.3`):**
+   - Because `:core:wrist` is pure Kotlin without `kotlinx-serialization` (and unit tests run without Android `org.json` stubs), implemented a deterministic escaped pipe-delimited UTF-8 codec in `WristProtocol` (`PROTOCOL_VERSION = 2`, `HANDSHAKE`, `HANDSHAKE_ACK`, `PRACTICE_INPUT`, `PRACTICE_RECEIPT`), refusing mismatched versions with `REASON_UNSUPPORTED_VERSION` while keeping `SovereignWristLink` fail-closed in `STRICT_OFFLINE_BLOCKED`.
+   - Hardened `WristRemClassifier` / `WristSamplingSession` to reject HR samples older than `WristVerdicts.MAX_AGE_MS` as `WristVerdict.UNKNOWN`, gated `WristNightService` background HR with `BODY_SENSORS_BACKGROUND` (`maxSdkVersion="35"`) / `READ_HEALTH_DATA_IN_BACKGROUND` (`API 36+`) and a `60 s` (`FOREGROUND_HR_MAX_MS`) foreground-only cap emitting `UNKNOWN` thereafter, added `350 ms` ambient-to-active wake-guard suppression + 4 s idle fade / 900 ms reveal + max-1 `pendingTap` bound on `WristActivity`, and refused Ghost/feather cues on watches lacking both `PRIMITIVE_LOW_TICK` and `hasAmplitudeControl()`.
+
+### Physical QA Record (`U3`, §9.3)
+
+| Field | Recorded Value |
+|---|---|
+| Date (UTC) | `2026-12-13` |
+| Phone device | Google Pixel 9 Pro XL (`47221FDAS006J4`, `komodo`, Android 17 / API 36+ debug) — authorized over USB ADB |
+| Watch device | Not connected over ADB during this cycle |
+| Automated gates | `./gradlew spotlessApply testDebugUnitTest lintDebug` **PASS** (all 11 modules); `./gradlew assembleDebug :app:assembleRelease :wear:assembleRelease` **PASS**; `python3 tools/releasecheck/check_release.py` **PASS** |
+| In-place Pixel upgrade (`v6 -> v7`) | `./gradlew :app:installDebug` installed over prior `2026-11-30` / `2026-12-13` data without clearing app data; `am start -W -n dev.zen.app/.MainActivity` succeeded (`WaitTime: 535 ms`), process `dev.zen.app` stayed alive (`pid 19482`), `dumpsys dbinfo dev.zen.app` confirmed `/data/user/0/dev.zen.app/databases/zen.db` opened cleanly (`WAL`, `COMMIT` succeeded), zero `AndroidRuntime:E` / `SQLiteLog:E` / `Room:W` errors |
+
+**Remaining manual & hardware QA blockers for `U3`:**
+- **Pixel 9 Pro XL manual posture / sensory pass:** Eyes-closed Count + `1.5 s` Skip/End holds with sealed ears in intended posture to confirm tactile confirmation without visual glare and zero accidental `End` during reveal holds.
+- **Pixel Watch 1st Gen (`:wear`):** Pair watch over ADB Wi-Fi, sideload `:wear`, verify ambient wake touch does not emit a Count/bookmark tap, verify `350 ms` wake guard, verify `PRIMITIVE_LOW_TICK` / unsupported-motor refusal, and verify denied-HR / 60 s foreground cap paths.
+
+
 

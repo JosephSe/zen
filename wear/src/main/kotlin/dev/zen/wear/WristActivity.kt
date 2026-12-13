@@ -11,6 +11,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,13 +25,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -43,8 +50,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.wear.ambient.AmbientLifecycleObserver
+import dev.zen.core.wrist.WristHandshake
+import dev.zen.core.wrist.WristPracticeInput
 import dev.zen.core.wrist.WristProtocol
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.hypot
 
 /**
  * The `#000000` wrist screen (plan 0003 §5.3, updated for plan 0004 §6.6 & U1.1): when stock Data Layer
@@ -53,6 +65,8 @@ import kotlinx.coroutines.launch
  */
 class WristActivity : ComponentActivity() {
     private var ambient by mutableStateOf(false)
+    private var exitedAmbientAtElapsed by mutableStateOf(0L)
+    private var wakeGuardActive by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,10 +77,13 @@ class WristActivity : ComponentActivity() {
                 object : AmbientLifecycleObserver.AmbientLifecycleCallback {
                     override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) {
                         ambient = true
+                        wakeGuardActive = false
                     }
 
                     override fun onExitAmbient() {
                         ambient = false
+                        exitedAmbientAtElapsed = SystemClock.elapsedRealtime()
+                        wakeGuardActive = true
                     }
                 },
             ),
@@ -77,10 +94,24 @@ class WristActivity : ComponentActivity() {
             val notice by WristRuntime.notice.collectAsStateWithLifecycle()
             val armed by WristRuntime.armed.collectAsStateWithLifecycle()
             var heartRate by remember { mutableStateOf(WristNightService.heartRateAllowed(this)) }
+            LaunchedEffect(ambient, exitedAmbientAtElapsed) {
+                if (!ambient && wakeGuardActive) {
+                    delay(AMBIENT_WAKE_GUARD_MS)
+                    wakeGuardActive = false
+                }
+            }
             LifecycleResumeEffect(linkAvailable) {
                 heartRate = WristNightService.heartRateAllowed(this@WristActivity)
                 if (linkAvailable) {
                     WristNightService.restoreIfArmed(this@WristActivity)
+                    lifecycleScope.launch {
+                        link.send(
+                            WristProtocol.HANDSHAKE,
+                            WristProtocol.encodeHandshake(
+                                WristHandshake(protocolVersion = WristProtocol.PROTOCOL_VERSION),
+                            ),
+                        )
+                    }
                 }
                 onPauseOrDispose {}
             }
@@ -102,10 +133,43 @@ class WristActivity : ComponentActivity() {
                 heartRate = heartRate,
                 armed = armed,
                 ambient = ambient,
+                wakeGuardActive = wakeGuardActive,
                 linkAvailable = linkAvailable,
                 onTap = {
-                    if (linkAvailable) {
-                        lifecycleScope.launch { if (!link.send(WristProtocol.TAP)) WristRuntime.onPhoneUnreachable() }
+                    val withinGuard = ambient || (exitedAmbientAtElapsed != 0L && SystemClock.elapsedRealtime() - exitedAmbientAtElapsed < AMBIENT_WAKE_GUARD_MS)
+                    if (linkAvailable && !withinGuard && WristRuntime.markTapPending()) {
+                        val ack = WristRuntime.handshake.value
+                        val token = ack?.practiceToken?.takeIf { ack.accepted }
+                        lifecycleScope.launch {
+                            val sent =
+                                if (token != null) {
+                                    val seq = WristRuntime.nextTapSeq()
+                                    val kind =
+                                        when (ack.reason) {
+                                            "COUNT_SIT" -> "COUNT_TAP"
+                                            "WBTB_WAKE" -> "NIGHT_WAKE_ACK"
+                                            else -> "NIGHT_BOOKMARK"
+                                        }
+                                    link.send(
+                                        WristProtocol.PRACTICE_INPUT,
+                                        WristProtocol.encodePracticeInput(
+                                            WristPracticeInput(
+                                                protocolVersion = WristProtocol.PROTOCOL_VERSION,
+                                                practiceToken = token,
+                                                stageInstanceId = ack.stageInstanceId,
+                                                eventId = "wear:$seq",
+                                                kind = kind,
+                                                sourceSequence = seq,
+                                                sourceBootId = 1,
+                                                ageMs = 0L,
+                                            ),
+                                        ),
+                                    )
+                                } else {
+                                    link.send(WristProtocol.TAP)
+                                }
+                            if (!sent) WristRuntime.onPhoneUnreachable()
+                        }
                     }
                 },
                 onAllowHeartRate = { askHeartRate.launch(WristNightService.heartRatePermission) },
@@ -129,6 +193,10 @@ private val AmberAccent = Color(0xFFC85A00)
 /** Wear Material's side margin on a round face, as a share of its width: a flat margin clips at the corners. */
 private const val ROUND_INSET_FRACTION = 0.146f
 private val SquareInset = 24.dp
+internal const val AMBIENT_WAKE_GUARD_MS = 350L
+internal const val WRIST_CONTROLS_IDLE_MS = 4_000L
+private const val WRIST_REVEAL_HOLD_MS = 900L
+private const val WRIST_TAP_MAX_TRAVEL_DP = 12f
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -141,10 +209,24 @@ fun WristScreen(
     onArm: () -> Unit,
     onDisarm: () -> Unit,
     ambient: Boolean = false,
+    wakeGuardActive: Boolean = false,
     linkAvailable: Boolean = true,
 ) {
     val configuration = LocalConfiguration.current
     val inset = if (configuration.isScreenRound) (configuration.screenWidthDp * ROUND_INSET_FRACTION).dp else SquareInset
+    var controlsVisible by remember { mutableStateOf(true) }
+    var awaitingReleaseAfterReveal by remember { mutableStateOf(false) }
+    var touchingControls by remember { mutableStateOf(false) }
+    var controlsFocused by remember { mutableStateOf(false) }
+    val tapEnabled = linkAvailable && !ambient && !wakeGuardActive
+
+    LaunchedEffect(controlsVisible, touchingControls, controlsFocused, awaitingReleaseAfterReveal, ambient, linkAvailable) {
+        if (linkAvailable && !ambient && controlsVisible && !touchingControls && !controlsFocused && !awaitingReleaseAfterReveal) {
+            delay(WRIST_CONTROLS_IDLE_MS)
+            controlsVisible = false
+        }
+    }
+
     Box(
         modifier =
         Modifier
@@ -152,13 +234,59 @@ fun WristScreen(
             .background(Color.Black)
             .testTag("wrist_tap_area")
             .then(
-                if (linkAvailable) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onTap,
-                    )
+                if (tapEnabled) {
+                    Modifier
+                        .pointerInput(tapEnabled, controlsVisible) {
+                            if (controlsVisible) return@pointerInput
+                            coroutineScope {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    var revealedByThisHold = false
+                                    var withinSlop = true
+                                    val holdJob =
+                                        launch {
+                                            delay(WRIST_REVEAL_HOLD_MS)
+                                            if (withinSlop) {
+                                                revealedByThisHold = true
+                                                awaitingReleaseAfterReveal = true
+                                                controlsVisible = true
+                                            }
+                                        }
+                                    try {
+                                        while (true) {
+                                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                                            val active = event.changes.count { it.pressed }
+                                            if (active > 1) {
+                                                withinSlop = false
+                                                holdJob.cancel()
+                                            }
+                                            event.changes.forEach { change ->
+                                                val distDp = hypot(change.position.x - down.position.x, change.position.y - down.position.y) / density
+                                                if (distDp >= WRIST_TAP_MAX_TRAVEL_DP) {
+                                                    withinSlop = false
+                                                    holdJob.cancel()
+                                                }
+                                                if (revealedByThisHold && (change.changedToUpIgnoreConsumed() || !change.pressed)) {
+                                                    change.consume()
+                                                }
+                                            }
+                                            if (event.changes.none { it.pressed }) break
+                                        }
+                                    } finally {
+                                        holdJob.cancel()
+                                        if (revealedByThisHold) {
+                                            awaitingReleaseAfterReveal = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onTap,
+                        )
                 } else {
                     Modifier
                 },
@@ -167,7 +295,24 @@ fun WristScreen(
     ) {
         if (ambient) return@Box
         Column(
-            modifier = Modifier.testTag("wrist_content").fillMaxWidth(),
+            modifier =
+            Modifier
+                .testTag("wrist_content")
+                .fillMaxWidth()
+                .onFocusChanged { controlsFocused = it.hasFocus }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        touchingControls = true
+                        try {
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            touchingControls = false
+                        }
+                    }
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -200,46 +345,49 @@ fun WristScreen(
                     ),
                     modifier = Modifier.testTag("wrist_label"),
                 )
-                Spacer(Modifier.height(12.dp))
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier =
-                    Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("wrist_arm")
-                        // Arming is a tap; switching the night's REM gate off takes a hold, so a brushed wrist cannot.
-                        .combinedClickable(
-                            role = Role.Button,
-                            onClick =
-                            if (!heartRate) {
-                                onAllowHeartRate
-                            } else if (armed) {
-                                ({})
-                            } else {
-                                onArm
-                            },
-                            onLongClickLabel = stringResource(R.string.disarm_action),
-                            onLongClick = if (heartRate && armed) onDisarm else null,
-                        ).padding(8.dp),
-                ) {
+                if (controlsVisible) {
+                    Spacer(Modifier.height(12.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier =
+                        Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("wrist_arm")
+                            // Arming is a tap; switching the night's REM gate off takes a hold, so a brushed wrist cannot.
+                            .combinedClickable(
+                                enabled = !awaitingReleaseAfterReveal,
+                                role = Role.Button,
+                                onClick =
+                                if (!heartRate) {
+                                    onAllowHeartRate
+                                } else if (armed) {
+                                    ({})
+                                } else {
+                                    onArm
+                                },
+                                onLongClickLabel = stringResource(R.string.disarm_action),
+                                onLongClick = if (heartRate && armed && !awaitingReleaseAfterReveal) onDisarm else null,
+                            ).padding(8.dp),
+                    ) {
+                        BasicText(
+                            text =
+                            stringResource(
+                                if (!heartRate) {
+                                    R.string.allow_heart_rate
+                                } else if (armed) {
+                                    R.string.armed
+                                } else {
+                                    R.string.arm
+                                },
+                            ),
+                            style = TextStyle(color = AmberPrimary, fontSize = 14.sp, textAlign = TextAlign.Center),
+                        )
+                    }
                     BasicText(
-                        text =
-                        stringResource(
-                            if (!heartRate) {
-                                R.string.allow_heart_rate
-                            } else if (armed) {
-                                R.string.armed
-                            } else {
-                                R.string.arm
-                            },
-                        ),
-                        style = TextStyle(color = AmberPrimary, fontSize = 14.sp, textAlign = TextAlign.Center),
+                        text = stringResource(R.string.charge_tip),
+                        style = TextStyle(color = AmberAccent, fontSize = 14.sp, textAlign = TextAlign.Center),
                     )
                 }
-                BasicText(
-                    text = stringResource(R.string.charge_tip),
-                    style = TextStyle(color = AmberAccent, fontSize = 14.sp, textAlign = TextAlign.Center),
-                )
             }
         }
     }

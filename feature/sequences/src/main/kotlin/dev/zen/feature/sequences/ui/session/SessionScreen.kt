@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material3.Icon
@@ -33,25 +31,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.common.BlindInputAction
+import dev.zen.core.common.BlindInputMode
+import dev.zen.core.common.BlindInputReducer
 import dev.zen.core.common.DurationFormatter
 import dev.zen.core.designsystem.component.ApertureSpec
 import dev.zen.core.designsystem.component.HoldToConfirmButton
@@ -60,8 +64,10 @@ import dev.zen.core.designsystem.component.KeepScreenOnEffect
 import dev.zen.core.designsystem.component.ScreenBrightnessEffect
 import dev.zen.core.designsystem.component.SessionAperture
 import dev.zen.core.designsystem.component.ZeroPhotonVeil
+import dev.zen.core.designsystem.component.blindInputSurface
 import dev.zen.core.designsystem.component.hiddenUnderVeil
 import dev.zen.core.designsystem.component.immersiveSafe
+import dev.zen.core.designsystem.component.rememberBlindInputController
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
@@ -111,10 +117,13 @@ fun SessionRouteScreen(
 }
 
 /**
- * Eyes-closed session canvas (plan §4.5). Count stages count a breath per tap anywhere; other
- * stages wake the dim controls. After [veilDelayMs] without a touch the Zero-Photon veil falls
- * (true `#000000`, brightness 0.01); in a Count stage a tap on the veil still counts without lifting
- * it, and a long press brings the controls back. Skip and End need a 1.5 s hold, so no dialogs.
+ * Eyes-closed session canvas (plan §4.5, updated for plan 0004 §2.3, §3.2, U3.1).
+ *
+ * After [veilDelayMs] without touch or focus, the Zero-Photon black veil falls. Under the veil,
+ * [BlindInputReducer] enforces exclusive tap vs. 900 ms reveal: Count sits count a breath on tap
+ * (`<= 220 ms`, `< 12 dp`) without lifting the veil; other stages ignore raw taps; holding 900 ms
+ * reveals controls, keeping Skip/End disabled until the reveal finger releases, then hides again
+ * after 4 s of inactivity (paused by touch or accessibility focus).
  */
 @Composable
 fun SessionScreen(
@@ -131,50 +140,100 @@ fun SessionScreen(
     mutedOutput: AudioOutput? = null,
 ) {
     var veiled by remember { mutableStateOf(false) }
+    var revealedFromVeil by remember { mutableStateOf(false) }
     var wakeCount by remember { mutableIntStateOf(0) }
     var touching by remember { mutableStateOf(false) }
+    var controlsFocused by remember { mutableStateOf(false) }
     val veilAllowed = veilEnabled && !model.isPaused
     val delayMs = veilDelayMs(model.phase, dimAfterSeconds)
 
-    LaunchedEffect(wakeCount, veilAllowed, delayMs, touching) {
-        if (!veilAllowed) {
-            veiled = false
-            return@LaunchedEffect
-        }
-        // A stage change under the veil keeps it down; only a touch lifts it. A finger on the lit
-        // screen (a hold on Skip or End) stops the countdown until it lifts.
-        if (veiled || touching) return@LaunchedEffect
-        delay(delayMs)
-        veiled = true
-    }
-    val wake: () -> Unit = {
+    val currentOnCountTap by rememberUpdatedState(onCountTap)
+    lateinit var veilBlindController: dev.zen.core.designsystem.component.BlindInputController
+    val revealFromVeil: () -> Unit = {
+        revealedFromVeil = true
         veiled = false
         wakeCount += 1
     }
+    val currentRevealFromVeil by rememberUpdatedState(revealFromVeil)
+    val veilMode = if (model.acceptsCountTaps) BlindInputMode.COUNT_SIT else BlindInputMode.OTHER_SIT
+    veilBlindController =
+        rememberBlindInputController(mode = veilMode) { action ->
+            when (action) {
+                BlindInputAction.COUNT_TAP -> currentOnCountTap()
+                BlindInputAction.REVEAL_CONTROLS -> currentRevealFromVeil()
+                else -> Unit
+            }
+        }
+    val awaitingReleaseAfterReveal = veilBlindController.state.awaitingReleaseAfterReveal
+
+    LaunchedEffect(veiled) {
+        if (veiled) {
+            veilBlindController.hideControls()
+        }
+    }
+
+    LaunchedEffect(wakeCount, veilAllowed, delayMs, revealedFromVeil, touching, controlsFocused, awaitingReleaseAfterReveal) {
+        if (!veilAllowed) {
+            veiled = false
+            revealedFromVeil = false
+            return@LaunchedEffect
+        }
+        // A stage change under the veil keeps it down; a finger or semantic focus freezes the timer.
+        if (veiled || touching || controlsFocused || awaitingReleaseAfterReveal) return@LaunchedEffect
+        delay(if (revealedFromVeil) BlindInputReducer.REVEAL_IDLE_TIMEOUT_MS else delayMs)
+        veiled = true
+        revealedFromVeil = false
+    }
+
+    val wake: () -> Unit = {
+        veiled = false
+        revealedFromVeil = false
+        wakeCount += 1
+    }
+    val returnToDarkness: () -> Unit = {
+        if (veilAllowed) {
+            veiled = true
+            revealedFromVeil = false
+        }
+    }
+
+    // Freeze hidden under-veil UI state so a 250 ms timer tick does not recompose invisible chrome.
+    var displayModel by remember { mutableStateOf(model) }
+    if (!veiled) {
+        displayModel = model
+    }
+
     ScreenBrightnessEffect(dimmed = veiled)
     // An edge swipe in the dark must not drop to a lit screen: a sit is left only through End.
     BackHandler {}
 
-    val readout = readoutFor(model)
+    val readout = readoutFor(displayModel)
     val countLabel = stringResource(R.string.session_cd_count_breath)
     val wakeLabel = stringResource(R.string.session_cd_show_controls)
     val countHint = stringResource(R.string.session_count_hint)
 
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).onTouchChange { touching = it }) {
+    Box(
+        modifier =
+        modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .testTag("session_root")
+            .onTouchChange { touching = it },
+    ) {
         Box(
             modifier =
             Modifier
                 .fillMaxSize()
                 .hiddenUnderVeil(veiled)
                 .testTag("session_canvas")
-                .semantics { contentDescription = if (model.acceptsCountTaps) countHint else wakeLabel }
+                .semantics { contentDescription = if (displayModel.acceptsCountTaps) countHint else wakeLabel }
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClickLabel = if (model.acceptsCountTaps) countLabel else wakeLabel,
+                    onClickLabel = if (displayModel.acceptsCountTaps) countLabel else wakeLabel,
                     onLongClick = wake,
                     onClick = {
-                        if (model.acceptsCountTaps) onCountTap()
+                        if (displayModel.acceptsCountTaps) onCountTap()
                         wake()
                     },
                 ),
@@ -185,43 +244,44 @@ fun SessionScreen(
             Modifier
                 .fillMaxSize()
                 .hiddenUnderVeil(veiled)
+                .onFocusChanged { controlsFocused = it.hasFocus }
                 .windowInsetsPadding(WindowInsets.immersiveSafe)
                 .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            SessionHeader(model, mutedOutput)
+            SessionHeader(displayModel, mutedOutput)
             val apertureSpec =
                 when {
-                    model.isRepeatStage ->
+                    displayModel.isRepeatStage ->
                         ApertureSpec.Repeat(
-                            stepProgress = model.stageProgress,
-                            isBreak = model.repeatStepName == "Break",
+                            stepProgress = displayModel.stageProgress,
+                            isBreak = displayModel.repeatStepName == "Break",
                         )
 
-                    model.phase == SessionPhase.COUNT ->
+                    displayModel.phase == SessionPhase.COUNT ->
                         ApertureSpec.Count(
-                            current = model.currentCount,
-                            target = model.targetCount,
-                            waveElevation = model.waveElevation,
+                            current = displayModel.currentCount,
+                            target = displayModel.targetCount,
+                            waveElevation = displayModel.waveElevation,
                         )
 
-                    model.phase == SessionPhase.OPEN_BEFORE_HORIZON || model.phase == SessionPhase.OPEN_PAST_HORIZON ->
+                    displayModel.phase == SessionPhase.OPEN_BEFORE_HORIZON || displayModel.phase == SessionPhase.OPEN_PAST_HORIZON ->
                         ApertureSpec.OpenHorizon(
-                            minimumProgress = model.stageProgress,
-                            horizonReached = model.phase == SessionPhase.OPEN_PAST_HORIZON,
+                            minimumProgress = displayModel.stageProgress,
+                            horizonReached = displayModel.phase == SessionPhase.OPEN_PAST_HORIZON,
                         )
 
                     else ->
                         ApertureSpec.Timed(
-                            progress = model.stageProgress,
-                            waveElevation = model.waveElevation,
+                            progress = displayModel.stageProgress,
+                            waveElevation = displayModel.waveElevation,
                         )
                 }
 
             SessionAperture(
                 spec = apertureSpec,
-                dimmed = model.isPaused,
+                dimmed = displayModel.isPaused,
                 // Shrinks (never grows) when 200% text leaves less height, so the controls stay on screen.
                 modifier =
                 Modifier
@@ -236,16 +296,16 @@ fun SessionScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (model.isRepeatStage) {
+                    if (displayModel.isRepeatStage) {
                         Text(
-                            text = model.repeatStepName.orEmpty(),
+                            text = displayModel.repeatStepName.orEmpty(),
                             style = ZenTheme.typographyTokens.sanctumTitle,
                             color = MaterialTheme.colorScheme.onBackground,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.testTag("session_repeat_step"),
                         )
                         Text(
-                            text = model.repeatRoundLabel.orEmpty(),
+                            text = displayModel.repeatRoundLabel.orEmpty(),
                             style = ZenTheme.typographyTokens.secondaryReadable,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -254,7 +314,7 @@ fun SessionScreen(
                     }
                     FittedReadout(
                         text = readout.main,
-                        style = if (model.phase == SessionPhase.COUNT) ZenTheme.typographyTokens.countReadout else ZenTheme.typographyTokens.timerHero,
+                        style = if (displayModel.phase == SessionPhase.COUNT) ZenTheme.typographyTokens.countReadout else ZenTheme.typographyTokens.timerHero,
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.fillMaxWidth().testTag("session_readout"),
                     )
@@ -269,7 +329,7 @@ fun SessionScreen(
                     }
                 }
             }
-            if (model.phase == SessionPhase.COUNT) {
+            if (displayModel.phase == SessionPhase.COUNT) {
                 Text(
                     text = stringResource(R.string.session_count_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -278,10 +338,16 @@ fun SessionScreen(
                 )
             }
             SessionControls(
-                isPaused = model.isPaused,
-                onTogglePause = onTogglePause,
+                isPaused = displayModel.isPaused,
+                holdsEnabled = !awaitingReleaseAfterReveal,
+                showReturnToDarkness = revealedFromVeil && veilAllowed,
+                onTogglePause = {
+                    wakeCount += 1
+                    onTogglePause()
+                },
                 onSkip = onSkip,
                 onEnd = onEnd,
+                onReturnToDarkness = returnToDarkness,
                 onHoldStart = onHoldStart,
                 onHoldCancel = onHoldCancel,
             )
@@ -289,32 +355,42 @@ fun SessionScreen(
 
         ZeroPhotonVeil(
             visible = veiled,
-            onTap = { if (model.acceptsCountTaps) onCountTap() else wake() },
-            onLongPress = wake,
-            onTapLabel = if (model.acceptsCountTaps) countLabel else wakeLabel,
-            onLongPressLabel = wakeLabel,
-        ) { contentColor ->
-            FittedReadout(
-                text = readout.main,
-                style = ZenTheme.typographyTokens.timerMedium,
-                color = contentColor,
-                modifier = Modifier.fillMaxWidth(READOUT_WIDTH_FRACTION),
-            )
+            pitchBlack = true,
+            surfaceSemantics =
+            Modifier.semantics {
+                if (model.acceptsCountTaps) {
+                    onClick(label = countLabel) {
+                        currentOnCountTap()
+                        true
+                    }
+                    customActions =
+                        listOf(
+                            CustomAccessibilityAction(wakeLabel) {
+                                currentRevealFromVeil()
+                                true
+                            },
+                        )
+                } else {
+                    onClick(label = wakeLabel) {
+                        currentRevealFromVeil()
+                        true
+                    }
+                }
+            },
+        )
+        // Keeps the active reveal-hold gesture alive across the veil's exit animation until PointerUp.
+        if (veiled || awaitingReleaseAfterReveal) {
+            Box(Modifier.fillMaxSize().blindInputSurface(veilBlindController))
         }
     }
 }
 
 /** Reports whether any finger is on this layout or its children, without consuming anything. */
 private fun Modifier.onTouchChange(onChange: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
-    awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        onChange(true)
-        try {
-            do {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-            } while (event.changes.any { it.pressed })
-        } finally {
-            onChange(false)
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            onChange(event.changes.any { it.pressed })
         }
     }
 }
@@ -364,9 +440,12 @@ private fun SessionHeader(model: SessionScreenModel, mutedOutput: AudioOutput?) 
 @Composable
 private fun SessionControls(
     isPaused: Boolean,
+    holdsEnabled: Boolean,
+    showReturnToDarkness: Boolean,
     onTogglePause: () -> Unit,
     onSkip: () -> Unit,
     onEnd: () -> Unit,
+    onReturnToDarkness: () -> Unit,
     onHoldStart: () -> Unit,
     onHoldCancel: () -> Unit,
 ) {
@@ -375,11 +454,24 @@ private fun SessionControls(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        OutlinedButton(
-            onClick = onTogglePause,
-            modifier = Modifier.zenMinTouchTarget().testTag("session_pause"),
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(if (isPaused) R.string.session_action_resume else R.string.session_action_pause))
+            OutlinedButton(
+                onClick = onTogglePause,
+                modifier = Modifier.zenMinTouchTarget().testTag("session_pause"),
+            ) {
+                Text(stringResource(if (isPaused) R.string.session_action_resume else R.string.session_action_pause))
+            }
+            if (showReturnToDarkness) {
+                OutlinedButton(
+                    onClick = onReturnToDarkness,
+                    modifier = Modifier.zenMinTouchTarget().testTag("session_return_darkness"),
+                ) {
+                    Text(stringResource(R.string.session_return_darkness))
+                }
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -388,6 +480,7 @@ private fun SessionControls(
             HoldToConfirmButton(
                 label = stringResource(R.string.session_hold_skip),
                 onConfirm = onSkip,
+                enabled = holdsEnabled,
                 onHoldStart = onHoldStart,
                 onHoldCancel = onHoldCancel,
                 modifier = Modifier.weight(1f).testTag("session_skip"),
@@ -395,6 +488,7 @@ private fun SessionControls(
             HoldToConfirmButton(
                 label = stringResource(R.string.session_hold_end),
                 onConfirm = onEnd,
+                enabled = holdsEnabled,
                 onHoldStart = onHoldStart,
                 onHoldCancel = onHoldCancel,
                 modifier = Modifier.weight(1f).testTag("session_end"),

@@ -7,7 +7,9 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.Clock
 import dev.zen.core.wrist.WristCueDeclineHandler
+import dev.zen.core.wrist.WristHandshakeAck
 import dev.zen.core.wrist.WristLink
+import dev.zen.core.wrist.WristPracticeReceipt
 import dev.zen.core.wrist.WristProtocol
 import dev.zen.core.wrist.WristTapHandler
 import dev.zen.core.wrist.WristVerdicts
@@ -84,6 +86,39 @@ class ZenWristListenerService : WearableListenerService() {
                 WristProtocol.TAP -> {
                     val result = WristTapHandler.route(tapHandlers)
                     link.reply(sourceNodeId, WristProtocol.TAP_RESULT, WristProtocol.encode(result))
+                }
+
+                WristProtocol.HANDSHAKE -> {
+                    val request = WristProtocol.decodeHandshake(data)
+                    val ack =
+                        if (request == null) {
+                            WristHandshakeAck(
+                                protocolVersion = WristProtocol.PROTOCOL_VERSION,
+                                accepted = false,
+                                reason = WristProtocol.REASON_UNSUPPORTED_VERSION,
+                            )
+                        } else {
+                            WristTapHandler.handshake(tapHandlers, request)
+                        }
+                    link.reply(sourceNodeId, WristProtocol.HANDSHAKE_ACK, WristProtocol.encodeHandshakeAck(ack))
+                }
+
+                WristProtocol.PRACTICE_INPUT -> {
+                    val input = WristProtocol.decodePracticeInput(data)
+                    val receipt =
+                        if (input == null) {
+                            WristPracticeReceipt(
+                                protocolVersion = WristProtocol.PROTOCOL_VERSION,
+                                practiceToken = "",
+                                eventId = "",
+                                sourceSequence = 0L,
+                                status = WristProtocol.REASON_UNSUPPORTED_VERSION,
+                                detail = WristProtocol.REASON_UNSUPPORTED_VERSION,
+                            )
+                        } else {
+                            WristTapHandler.routePracticeInput(tapHandlers, input)
+                        }
+                    link.reply(sourceNodeId, WristProtocol.PRACTICE_RECEIPT, WristProtocol.encodePracticeReceipt(receipt))
                 }
             }
         }
