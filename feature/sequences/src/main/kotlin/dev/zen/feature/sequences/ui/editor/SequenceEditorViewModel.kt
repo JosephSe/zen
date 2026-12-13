@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.audio.BellPlayer
+import dev.zen.core.audio.HapticCuePlayer
+import dev.zen.core.audio.PranicWavePlayer
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.Clock
 import dev.zen.core.datastore.SettingsRepository
@@ -22,6 +24,7 @@ import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.convertTo
 import dev.zen.feature.sequences.domain.sanitized
+import dev.zen.feature.sequences.domain.toCue
 import dev.zen.feature.sequences.domain.waveConfig
 import dev.zen.feature.sequences.domain.withWave
 import dev.zen.feature.sequences.ui.mutedBellOutput
@@ -31,6 +34,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,17 +63,39 @@ import kotlin.time.Duration
  */
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class SequenceEditorViewModel
-@Inject
-constructor(
+class SequenceEditorViewModel private constructor(
     private val savedStateHandle: SavedStateHandle,
     private val repository: SequenceRepository,
     private val settingsRepository: SettingsRepository,
     private val bellPlayer: BellPlayer,
+    private val wavePlayer: PranicWavePlayer?,
+    private val haptics: HapticCuePlayer?,
     @param:ApplicationScope private val applicationScope: CoroutineScope,
     private val clock: Clock,
+    @Suppress("UNUSED_PARAMETER") marker: Int,
 ) : ViewModel(),
     SequenceEditorActions {
+    @Inject
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        repository: SequenceRepository,
+        settingsRepository: SettingsRepository,
+        bellPlayer: BellPlayer,
+        wavePlayer: PranicWavePlayer,
+        haptics: HapticCuePlayer,
+        @ApplicationScope applicationScope: CoroutineScope,
+        clock: Clock,
+    ) : this(savedStateHandle, repository, settingsRepository, bellPlayer, wavePlayer, haptics, applicationScope, clock, 0)
+
+    /** 6-argument constructor preserved for existing SequenceEditorViewModel unit tests. */
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        repository: SequenceRepository,
+        settingsRepository: SettingsRepository,
+        bellPlayer: BellPlayer,
+        applicationScope: CoroutineScope,
+        clock: Clock,
+    ) : this(savedStateHandle, repository, settingsRepository, bellPlayer, null, null, applicationScope, clock, 1)
     private val requestedId = SequenceId(savedStateHandle.get<Long>(ARG_SEQUENCE_ID) ?: 0L)
 
     private val _uiState = MutableStateFlow(SequenceEditorUiState())
@@ -82,6 +108,8 @@ constructor(
     private var nextKey = 0L
 
     @Volatile private var previewJob: Job? = null
+
+    @Volatile private var wavePreviewJob: Job? = null
 
     /** Earlier versions of the buffer for Undo; touched only on the main thread. */
     private val history = EditHistory<EditorSnapshot>()
@@ -127,7 +155,13 @@ constructor(
 
     override fun moveStage(fromKey: String, toKey: String) = edit { state -> state.moving(fromKey, toKey) }
 
-    override fun dragStage(fromKey: String, toKey: String) = edit(group = "drag:$fromKey", untilBroken = true) { state -> state.moving(fromKey, toKey) }
+    override fun dragStage(fromKey: String, toKey: String) {
+        val prevStages = _uiState.value.stages
+        edit(group = "drag:$fromKey", untilBroken = true) { state -> state.moving(fromKey, toKey) }
+        if (_uiState.value.stages != prevStages) {
+            haptics?.beadTick()
+        }
+    }
 
     override fun endStageDrag() = history.breakBurst()
 
@@ -244,6 +278,43 @@ constructor(
         previewJob?.cancel()
     }
 
+    override fun previewWaveCycle(wave: PranicWaveConfig) {
+        val player = wavePlayer ?: return
+        stopWavePreview()
+        previewJob?.cancel()
+        val sanitized = wave.sanitized()
+        val maxDurationMs = sanitized.cycleMs.coerceIn(1_000L, WAVE_PREVIEW_MAX_MS)
+        wavePreviewJob =
+            viewModelScope.launch {
+                val playback = settingsRepository.settings.first().toBellPlayback()
+                val startElapsed = clock.elapsedRealtime()
+                player.start(sanitized.toCue(), playback, offsetMs = 0L)
+                try {
+                    while (true) {
+                        val elapsed = (clock.elapsedRealtime() - startElapsed).coerceAtLeast(0L)
+                        if (elapsed >= maxDurationMs) break
+                        _uiState.update { it.copy(wavePreviewElapsedMs = elapsed) }
+                        delay(WAVE_PREVIEW_TICK_MS)
+                    }
+                } finally {
+                    player.stopWithFade(WAVE_PREVIEW_FADE_MS)
+                    _uiState.update { it.copy(wavePreviewElapsedMs = null) }
+                }
+            }
+    }
+
+    override fun stopWavePreview() {
+        val hadJob = wavePreviewJob != null
+        wavePreviewJob?.cancel()
+        wavePreviewJob = null
+        if (hadJob) {
+            wavePlayer?.stopWithFade(WAVE_PREVIEW_FADE_MS)
+        }
+        if (_uiState.value.wavePreviewElapsedMs != null) {
+            _uiState.update { it.copy(wavePreviewElapsedMs = null) }
+        }
+    }
+
     /** Persists immediately (even an untouched draft) and then requests navigation to the session. */
     override fun start(depth: SadhanaDepth) {
         viewModelScope.launch {
@@ -258,6 +329,7 @@ constructor(
 
     override fun onCleared() {
         previewJob?.cancel()
+        stopWavePreview()
         // viewModelScope is already cancelled here; flush any edit still inside the debounce window.
         if (_uiState.value.revision > savedRevision) {
             applicationScope.launch { persist() }
@@ -399,5 +471,8 @@ constructor(
         /** Matches the property name of `SequenceEditorRoute.sequenceId`. */
         const val ARG_SEQUENCE_ID = "sequenceId"
         const val AUTOSAVE_DEBOUNCE_MS = 500L
+        const val WAVE_PREVIEW_MAX_MS = 60_000L
+        const val WAVE_PREVIEW_FADE_MS = 120L
+        const val WAVE_PREVIEW_TICK_MS = 32L
     }
 }

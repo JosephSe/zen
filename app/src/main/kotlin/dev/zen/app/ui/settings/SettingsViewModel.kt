@@ -94,11 +94,23 @@ constructor(
     fun onReleaseNightSafeLatch(now: LocalTime = LocalTime.now()) {
         viewModelScope.launch {
             settingsRepository.update { current ->
-                val disableAuto = current.autoNightAmber && isNightAmberWindow(now)
+                val disableAuto = current.autoNightAmber && isNightAmberWindow(now, current.nightWindowSchedule)
                 current.copy(
                     theme = if (current.theme == ThemeMode.NIGHT_AMBER) ThemeMode.CALM_DARK else current.theme,
                     autoNightAmber = if (disableAuto) false else current.autoNightAmber,
                     nightSafeLatched = false,
+                )
+            }
+        }
+    }
+
+    /** Updates the editable circadian night window for shift-work schedules (plan 0004 §2.2, U2.1). */
+    fun onNightWindowChanged(startMinutes: Int, endMinutes: Int) {
+        viewModelScope.launch {
+            settingsRepository.update { current ->
+                current.copy(
+                    nightWindowStartMinutes = startMinutes,
+                    nightWindowEndMinutes = endMinutes,
                 )
             }
         }

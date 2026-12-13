@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.zen.core.common.LightPolicy
+import dev.zen.core.common.NightWindowSchedule
 import dev.zen.core.common.ThemeMode
 import java.time.LocalTime
 
@@ -127,6 +128,7 @@ fun ZenTheme(
         ),
     nightSafeLatched: Boolean = false,
     lightPolicy: LightPolicy? = null,
+    nightWindowSchedule: NightWindowSchedule = NightWindowSchedule(),
     reducedMotion: Boolean = isReducedMotionEnabled(),
     content: @Composable () -> Unit,
 ) {
@@ -139,6 +141,7 @@ fun ZenTheme(
             themeMode = themeMode,
             autoNightAmber = autoNightAmber,
             localTime = localTime,
+            schedule = nightWindowSchedule,
         )
     val effectiveTheme =
         resolveEffectiveTheme(
@@ -148,6 +151,7 @@ fun ZenTheme(
             localTime = localTime,
             nightSafeLatched = nightSafeLatched,
             lightPolicy = resolvedPolicy,
+            schedule = nightWindowSchedule,
         )
 
     val targetColorScheme =

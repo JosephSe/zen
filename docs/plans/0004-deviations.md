@@ -45,3 +45,36 @@ This document records implementation adjustments and physical-device QA evidence
 - **Pixel 9 Pro XL dark-room & accessibility walkthrough:** Verify visually in a dark room that cold launch, process-death active-night recovery, and Day → Night-safe (`120 ms` / `180 ms`) transition emit zero app-owned white flash (noting OS mic indicator / system bars separately), and verify TalkBack + `200%` font scale on `SettingsScreen` and `NightSafeSheet` (phone was unplugged before completing the interactive dark-room pass).
 - **Pixel Watch 1st Gen (`:wear`):** Sideload `:wear` onto physical Pixel Watch 1st Gen and confirm `#000000` launch with no white/compass splash leak, `Companion link unavailable in strict-offline mode` / `Use phone controls` UI, and zero Data Layer payload/reply transmission.
 
+---
+
+## U2 — Sanctum and Sequence Instrument
+
+1. **Sanctum Topology, Face Resolver & Editable Circadian Window (`U2.1`):**
+   - Retired the 4-tab `ZenBottomBar` and `ZenInstrumentTopBar` (`ZenAppChrome.kt` removed) in favor of Sanctum (`HomeRoute`) with `QuietHeader("Zen", actionLabel = "Instrument")`, a `56 dp` `Sit | Tonight` segmented control supporting tap and gated horizontal swipe (`≥ 48 dp` travel, `|dx| ≥ 1.5 × |dy|`), and fixed `56 dp` `Studio` / `Journal` text doors that disappear on nested and active routes.
+   - `SanctumFaceResolver` enforces `activeRuntime > explicitRoute > unexpiredManualFace > userScheduleSuggestion > lastFace` using an editable `NightWindowSchedule` in `ZenSettings` (default `21:00–07:00`, shift-work presets in Settings). Open Sanctum holds its resolved face in memory so a `06:59 → 07:00` clock tick never rearranges an open route beneath the user's finger.
+   - `ReadinessClassifier` surfaces only actionable `BLOCKING` / `DEGRADED` exceptions immediately above `Begin` / `Hold 1.5 s to arm`; healthy diagnostics and informational watch/Health Connect states stay out of Sanctum. Legacy routes (`SequencesListRoute`, `LiminalHomeRoute`, `LiminalInsightsRoute`, `NightSetupRoute`, etc.) remain registered for deep links (`ACTION_VIEW_PERMISSION_USAGE`).
+
+2. **Truthful `SequenceScore`, Non-Destructive Editor Depth Preview & `SessionAperture` (`U2.2`):**
+   - `SequenceScoreMapper` formats mixed-unit summaries (`"9 min timed + 24 breaths + open rest"`) without collapsing Count stages or OpenHorizon into fabricated minutes, while preserving the legacy `SequenceSummary.label()` helper for existing unit-test contracts.
+   - `SequenceEditorScreen` replaces `StageStrip` with truthful summaries, an explicit `"Editing saved practice"` vs. `"Previewing Short/Deep — saved values unchanged"` banner, and a non-destructive `Preview depth` bar (`Short · Daily · Deep` + `Begin with these values`) that never mutates saved Room data. Drag-handle reorder emits one H1 detent (`beadTick()`) per slot crossed while preserving 500 ms autosave, grouped Undo, TalkBack move actions, and Repeat caps (108 rounds / 1,000 expanded stages).
+   - `SessionScreen` replaces `TimerRing` (and deletes the independent 4-second breathing glow) with `SessionAperture`: a single `120°` `2 dp` Timed arc, single Count bead notch, open-ended OpenHorizon horizontal line with minimum notch, and two-line Repeat step/round display, reading monotonic `PranicWaveMath` elevation whenever a stage has a wave.
+
+3. **Phase-Linked `WaveSculptor` & Floor Finder Calibration Fingerprint (`U2.3`):**
+   - `WaveSculptorCanvas` plots one horizontal `144–216 Hz` synthesis-pitch cycle with four `48 dp` drag handles (`0.5 s` steps), inhale/exhale ratio linking, press-and-hold (plus accessible Start/Stop) one-cycle preview (`≤ 60 s`, `120 ms` raised-cosine release fade in `PcmWaveSynth` / `PranicWavePlayerImpl`), live phase cursor, and optional Evolution cap ghost trace. At `200%` font scale, the canvas becomes decorative while accessible numeric controls stay primary.
+   - Because Room remains at `v6` through `U2` (Plan 0004 §7.2; `liminal_profiles.calibration_fingerprint_json` is scheduled for `F1` Room `v8`), `U2.3` persists per-profile `CalibrationFingerprint` (`routeId`, `routeLabel`, `audioOutputName`, `streamStep`, `soundId`, `envelopeVersion`, `placementModeName`, `bracketMinDb`, `bracketMaxDb`) in non-backed-up `ZenSettings` DataStore via `CalibrationFingerprintCodec`.
+   - `AndroidAudioRouteMonitor` uses `AudioManager.registerAudioDeviceCallback` to detect route changes (`[S12]`), stopping an in-progress calibration ladder immediately on route change and invalidating `"Calibrated"` status whenever route, stream, volume step, tone, or placement changes. An optional second pass computes `AudibilityBracketResult`, flagging `> 6 dB` divergence (`Room or placement changed — keep the quieter plan or retry`) and always retaining the quieter floor without raising output.
+
+### Physical QA Record (`U2`, §9.3)
+
+| Field | Recorded Value |
+|---|---|
+| Date (UTC) | `2026-12-13` |
+| Phone device | Google Pixel 9 Pro XL (`47221FDAS006J4`) — connected via USB in `unauthorized` ADB state during build/test run |
+| Watch device | Not connected over ADB during this cycle |
+| Automated gates | `./gradlew spotlessApply testDebugUnitTest lintDebug` **PASS** (all 11 modules); `./gradlew assembleDebug :app:assembleRelease :wear:assembleRelease` **PASS**; `python3 tools/releasecheck/check_release.py` **PASS** |
+
+**Remaining mandatory hardware QA blockers before closing `U2` physical verification:**
+- **Pixel 9 Pro XL (`47221FDAS006J4`):** Authorize USB debugging, sideload `U2` APK in place (`:app:installDebug`), verify Begin from pinned sit in `≤ 2` deliberate actions with zero unrelated diagnostics, verify `Sit | Tonight` face switching (tap + gated swipe), `Studio`/`Journal` Back return, `SequenceScore`, `SessionAperture`, `WaveSculptor` hold audition, and Floor Finder route invalidation + second-pass bracket on hardware (plus `200%` font scale and TalkBack walkthrough).
+- **Pixel Watch 1st Gen (`:wear`):** Confirm existing Count behavior remains unchanged or honestly unavailable under `STRICT_OFFLINE_BLOCKED` transport policy.
+
+

@@ -1,5 +1,7 @@
 package dev.zen.feature.sequences.ui.editor
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -37,9 +39,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -49,10 +56,14 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.zen.core.audio.BellCatalog
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.component.DurationPicker
 import dev.zen.core.designsystem.component.SingleChoiceRow
+import dev.zen.core.designsystem.component.WaveSculptorCanvas
+import dev.zen.core.designsystem.component.WaveSculptorMath
 import dev.zen.core.designsystem.component.ZenModalBottomSheet
 import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.ZenTheme
@@ -72,6 +83,7 @@ import dev.zen.feature.sequences.domain.WaveModality
 import dev.zen.feature.sequences.domain.WavePreset
 import dev.zen.feature.sequences.domain.formatClock
 import dev.zen.feature.sequences.domain.playedStages
+import dev.zen.feature.sequences.domain.toTiming
 import dev.zen.feature.sequences.domain.waveConfig
 import dev.zen.feature.sequences.ui.MutedOutputWarning
 import java.util.Locale
@@ -112,10 +124,32 @@ internal fun StageSpecSheet(
     isPreviewPlaying: Boolean = false,
     onPreviewBell: (Bell) -> Unit = {},
     onStopPreview: () -> Unit = {},
+    previewDepth: SadhanaDepth = SadhanaDepth.DAILY,
+    wavePreviewElapsedMs: Long? = null,
+    onPreviewWave: (PranicWaveConfig) -> Unit = {},
+    onStopWavePreview: () -> Unit = {},
 ) {
-    // A step-bell preview stops with the sheet, as the bell sheet's does.
+    // A step-bell or wave preview stops with the sheet and on backgrounding (plan 0004 §6.3).
     val currentStopPreview by rememberUpdatedState(onStopPreview)
-    DisposableEffect(Unit) { onDispose { currentStopPreview() } }
+    val currentStopWave by rememberUpdatedState(onStopWavePreview)
+    DisposableEffect(Unit) {
+        onDispose {
+            currentStopPreview()
+            currentStopWave()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        currentStopPreview()
+        currentStopWave()
+    }
+    val depthLabel =
+        stringResource(
+            when (previewDepth) {
+                SadhanaDepth.SHORT -> R.string.depth_short
+                SadhanaDepth.DAILY -> R.string.depth_daily
+                SadhanaDepth.DEEP -> R.string.depth_deep
+            },
+        )
     ZenModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier =
@@ -125,6 +159,17 @@ internal fun StageSpecSheet(
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            Text(
+                text =
+                if (previewDepth == SadhanaDepth.DAILY) {
+                    stringResource(R.string.editor_mode_editing_saved)
+                } else {
+                    stringResource(R.string.editor_mode_previewing, depthLabel)
+                },
+                style = ZenTheme.typographyTokens.instrumentLabel,
+                color = if (previewDepth == SadhanaDepth.DAILY) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("stage_sheet_mode_banner"),
+            )
             StageKindPicker(
                 selected = spec.kind,
                 onKindChange = onKindChange,
@@ -164,6 +209,9 @@ internal fun StageSpecSheet(
                     onWaveEnabledChange = onWaveEnabledChange,
                     onWaveChange = onWaveChange,
                     onAutoCountChange = onAutoCountChange,
+                    wavePreviewElapsedMs = wavePreviewElapsedMs,
+                    onPreviewWave = onPreviewWave,
+                    onStopWavePreview = onStopWavePreview,
                 )
             }
 
@@ -615,7 +663,7 @@ private fun OpenHorizonSpecEditor(
     }
 }
 
-/** Organic Pranic Wave controls (plan 0003 §1.2) for Timed and Count stages. */
+/** Phase-linked Wave Sculptor & accessible numeric editor (plan 0004 §3.5, §6.3, U2.3). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PranicWaveEditor(
@@ -623,8 +671,18 @@ private fun PranicWaveEditor(
     onWaveEnabledChange: (Boolean) -> Unit,
     onWaveChange: (PranicWaveConfig) -> Unit,
     onAutoCountChange: (Boolean) -> Unit,
+    wavePreviewElapsedMs: Long? = null,
+    onPreviewWave: (PranicWaveConfig) -> Unit = {},
+    onStopWavePreview: () -> Unit = {},
 ) {
     val wave = spec.waveConfig
+    var linkInhaleExhale by rememberSaveable { mutableStateOf(true) }
+    var showEvolutionGhost by rememberSaveable { mutableStateOf(false) }
+    val isAuditioning = wavePreviewElapsedMs != null
+    val currentWave by rememberUpdatedState(wave)
+    val currentPreview by rememberUpdatedState(onPreviewWave)
+    val currentStop by rememberUpdatedState(onStopWavePreview)
+
     Column(
         modifier = Modifier.testTag("wave_editor"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -639,6 +697,91 @@ private fun PranicWaveEditor(
         )
         if (wave == null) return@Column
 
+        WaveSculptorCanvas(
+            timing = wave.toTiming(),
+            linkInhaleExhale = linkInhaleExhale,
+            onTimingChange = { timing ->
+                onWaveChange(
+                    wave.copy(
+                        inhaleMs = timing.inhaleMs,
+                        crownHoldMs = timing.crownHoldMs,
+                        exhaleMs = timing.exhaleMs,
+                        rootHoldMs = timing.rootHoldMs,
+                    ),
+                )
+            },
+            showEvolutionGhost = showEvolutionGhost,
+            previewElapsedMs = wavePreviewElapsedMs,
+            minBreathMs = PranicWaveRules.BREATH_MS_MIN,
+            maxBreathMs = PranicWaveRules.BREATH_MS_MAX,
+            minHoldMs = PranicWaveRules.HOLD_MS_MIN,
+            maxHoldMs = PranicWaveRules.HOLD_MS_MAX,
+        )
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = linkInhaleExhale,
+                onClick = { linkInhaleExhale = !linkInhaleExhale },
+                label = { Text(stringResource(R.string.wave_link_ratio)) },
+                modifier = Modifier.zenMinTouchTarget().testTag("wave_link_ratio"),
+            )
+            FilterChip(
+                selected = showEvolutionGhost,
+                onClick = { showEvolutionGhost = !showEvolutionGhost },
+                label = { Text(stringResource(R.string.wave_evolution_ghost_toggle)) },
+                modifier = Modifier.zenMinTouchTarget().testTag("wave_evolution_ghost_toggle"),
+            )
+        }
+
+        if (showEvolutionGhost) {
+            Text(
+                text = stringResource(R.string.wave_evolution_ghost_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("wave_evolution_ghost_note"),
+            )
+        }
+
+        // Press-and-hold preview (120 ms fade on release) + accessible Start/Stop toggle on click (plan 0004 §3.5).
+        OutlinedButton(
+            onClick = {
+                if (isAuditioning) currentStop() else currentWave?.let { currentPreview(it) }
+            },
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .zenMinTouchTarget()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        currentWave?.let { currentPreview(it) }
+                        try {
+                            do {
+                                val event = awaitPointerEvent()
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            currentStop()
+                        }
+                    }
+                }
+                .testTag("wave_hear_cycle"),
+        ) {
+            Icon(
+                imageVector = if (isAuditioning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                contentDescription = null,
+            )
+            Text(
+                text =
+                stringResource(
+                    if (isAuditioning) R.string.wave_stop_cycle_preview else R.string.wave_hear_one_cycle,
+                ),
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+
         SectionLabel(stringResource(R.string.spec_wave_presets))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WavePreset.entries.forEach { preset ->
@@ -651,12 +794,35 @@ private fun PranicWaveEditor(
             }
         }
 
+        SectionLabel(stringResource(R.string.wave_exact_values_heading))
         val breathRange = PranicWaveRules.BREATH_MS_MIN.toSeconds()..PranicWaveRules.BREATH_MS_MAX.toSeconds()
         val holdRange = PranicWaveRules.HOLD_MS_MIN.toSeconds()..PranicWaveRules.HOLD_MS_MAX.toSeconds()
-        SecondsSlider(R.string.spec_wave_inhale, wave.inhaleMs, breathRange, "wave_inhale") { onWaveChange(wave.copy(inhaleMs = it)) }
+        SecondsSlider(R.string.spec_wave_inhale, wave.inhaleMs, breathRange, "wave_inhale") { newInhale ->
+            val updated =
+                WaveSculptorMath.applyInhaleChange(
+                    current = wave.toTiming(),
+                    newInhaleMs = newInhale,
+                    linkRatio = linkInhaleExhale,
+                    minBreathMs = PranicWaveRules.BREATH_MS_MIN,
+                    maxBreathMs = PranicWaveRules.BREATH_MS_MAX,
+                )
+            onWaveChange(wave.copy(inhaleMs = updated.inhaleMs, exhaleMs = updated.exhaleMs))
+        }
         SecondsSlider(R.string.spec_wave_crown_hold, wave.crownHoldMs, holdRange, "wave_crown_hold") { onWaveChange(wave.copy(crownHoldMs = it)) }
-        SecondsSlider(R.string.spec_wave_exhale, wave.exhaleMs, breathRange, "wave_exhale") { onWaveChange(wave.copy(exhaleMs = it)) }
+        SecondsSlider(R.string.spec_wave_exhale, wave.exhaleMs, breathRange, "wave_exhale") { newExhale ->
+            val updated =
+                WaveSculptorMath.applyExhaleChange(
+                    current = wave.toTiming(),
+                    newExhaleMs = newExhale,
+                    linkRatio = linkInhaleExhale,
+                    minBreathMs = PranicWaveRules.BREATH_MS_MIN,
+                    maxBreathMs = PranicWaveRules.BREATH_MS_MAX,
+                )
+            onWaveChange(wave.copy(inhaleMs = updated.inhaleMs, exhaleMs = updated.exhaleMs))
+        }
         SecondsSlider(R.string.spec_wave_root_hold, wave.rootHoldMs, holdRange, "wave_root_hold") { onWaveChange(wave.copy(rootHoldMs = it)) }
+
+        SectionLabel(stringResource(R.string.wave_evolution_heading))
         WaveSlider(
             label = stringResource(R.string.spec_wave_slowing),
             valueText = stringResource(R.string.spec_wave_slowing_value, String.format(Locale.ROOT, "%.1f", wave.lengtheningPctPerSixCycles)),
@@ -694,6 +860,7 @@ private fun PranicWaveEditor(
         )
 
         if (spec is StageSpec.Count) {
+            SectionLabel(stringResource(R.string.wave_count_authority_label))
             SwitchRow(
                 title = stringResource(R.string.spec_wave_auto_count),
                 subtitle = stringResource(R.string.spec_wave_auto_count_hint),

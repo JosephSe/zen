@@ -43,6 +43,23 @@ class PcmWaveSynth(
     /** Wave-time of the next sample to render. */
     private var positionSamples: Long
 
+    @Volatile private var fadeOutTotalSamples: Long = 0L
+    private var fadeOutElapsedSamples: Long = 0L
+
+    /** Returns `true` once a requested fade-out has smoothly reached zero amplitude. */
+    val fadeOutFinished: Boolean
+        get() = fadeOutTotalSamples > 0L && fadeOutElapsedSamples >= fadeOutTotalSamples
+
+    /**
+     * Begins a click-free raised-cosine fade-out over [fadeMs] (plan 0004 §3.5: 120 ms preview
+     * release fade). Safe to call from another thread.
+     */
+    fun beginFadeOut(fadeMs: Long) {
+        if (fadeOutTotalSamples <= 0L) {
+            fadeOutTotalSamples = toSamples(fadeMs.coerceAtLeast(1L)).coerceAtLeast(1L)
+        }
+    }
+
     init {
         val position = PranicWaveMath.positionAt(timing, startAtMs)
         cycle = position.cycle
@@ -68,8 +85,16 @@ class PcmWaveSynth(
                     WavePhase.CROWN_HOLD, WavePhase.ROOT_HOLD -> 0.0
                 }
             val ramp = if (rendered < startRampSamples) raisedCosine(rendered.toDouble() / startRampSamples) else 1.0
+            val fadeOut =
+                if (fadeOutTotalSamples > 0L) {
+                    val remaining = (fadeOutTotalSamples - fadeOutElapsedSamples).coerceAtLeast(0L)
+                    fadeOutElapsedSamples++
+                    if (remaining <= 0L) 0.0 else raisedCosine(remaining.toDouble() / fadeOutTotalSamples)
+                } else {
+                    1.0
+                }
             val voice = (1 - fifthLevel) * sin(oscFundamental) + fifthLevel * sin(oscFifth)
-            out[i] = (peak * envelope * ramp * voice * Short.MAX_VALUE).roundToInt().coerceIn(-Short.MAX_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            out[i] = (peak * envelope * ramp * fadeOut * voice * Short.MAX_VALUE).roundToInt().coerceIn(-Short.MAX_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
 
             oscFundamental = (oscFundamental + TWO_PI * frequency / sampleRate) % TWO_PI
             oscFifth = (oscFifth + TWO_PI * frequency * FIFTH_RATIO / sampleRate) % TWO_PI

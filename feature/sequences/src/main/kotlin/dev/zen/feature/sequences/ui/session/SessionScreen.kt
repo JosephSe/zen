@@ -53,11 +53,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.DurationFormatter
+import dev.zen.core.designsystem.component.ApertureSpec
 import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.ImmersiveModeEffect
 import dev.zen.core.designsystem.component.KeepScreenOnEffect
 import dev.zen.core.designsystem.component.ScreenBrightnessEffect
-import dev.zen.core.designsystem.component.TimerRing
+import dev.zen.core.designsystem.component.SessionAperture
 import dev.zen.core.designsystem.component.ZeroPhotonVeil
 import dev.zen.core.designsystem.component.hiddenUnderVeil
 import dev.zen.core.designsystem.component.immersiveSafe
@@ -190,10 +191,36 @@ fun SessionScreen(
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             SessionHeader(model, mutedOutput)
-            TimerRing(
-                progress = model.stageProgress,
-                outerProgress = model.sequenceProgress,
-                breathing = model.phase == SessionPhase.OPEN_PAST_HORIZON && !model.isPaused,
+            val apertureSpec =
+                when {
+                    model.isRepeatStage ->
+                        ApertureSpec.Repeat(
+                            stepProgress = model.stageProgress,
+                            isBreak = model.repeatStepName == "Break",
+                        )
+
+                    model.phase == SessionPhase.COUNT ->
+                        ApertureSpec.Count(
+                            current = model.currentCount,
+                            target = model.targetCount,
+                            waveElevation = model.waveElevation,
+                        )
+
+                    model.phase == SessionPhase.OPEN_BEFORE_HORIZON || model.phase == SessionPhase.OPEN_PAST_HORIZON ->
+                        ApertureSpec.OpenHorizon(
+                            minimumProgress = model.stageProgress,
+                            horizonReached = model.phase == SessionPhase.OPEN_PAST_HORIZON,
+                        )
+
+                    else ->
+                        ApertureSpec.Timed(
+                            progress = model.stageProgress,
+                            waveElevation = model.waveElevation,
+                        )
+                }
+
+            SessionAperture(
+                spec = apertureSpec,
                 dimmed = model.isPaused,
                 // Shrinks (never grows) when 200% text leaves less height, so the controls stay on screen.
                 modifier =
@@ -207,7 +234,24 @@ fun SessionScreen(
                 Column(
                     modifier = Modifier.fillMaxWidth(READOUT_WIDTH_FRACTION),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    if (model.isRepeatStage) {
+                        Text(
+                            text = model.repeatStepName.orEmpty(),
+                            style = ZenTheme.typographyTokens.sanctumTitle,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("session_repeat_step"),
+                        )
+                        Text(
+                            text = model.repeatRoundLabel.orEmpty(),
+                            style = ZenTheme.typographyTokens.secondaryReadable,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("session_repeat_round"),
+                        )
+                    }
                     FittedReadout(
                         text = readout.main,
                         style = if (model.phase == SessionPhase.COUNT) ZenTheme.typographyTokens.countReadout else ZenTheme.typographyTokens.timerHero,

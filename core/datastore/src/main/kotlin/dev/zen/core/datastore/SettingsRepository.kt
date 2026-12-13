@@ -7,8 +7,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.common.NightWindowSchedule
+import dev.zen.core.common.SanctumFace
 import dev.zen.core.common.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -78,6 +81,17 @@ constructor(
             prefs[KEY_THEME] = updated.theme.name
             prefs[KEY_AUTO_NIGHT_AMBER] = updated.autoNightAmber
             prefs[KEY_NIGHT_SAFE_LATCHED] = updated.nightSafeLatched
+            prefs[KEY_NIGHT_WINDOW_START_MIN] = updated.nightWindowStartMinutes
+            prefs[KEY_NIGHT_WINDOW_END_MIN] = updated.nightWindowEndMinutes
+            if (updated.sanctumManualFace != null && updated.sanctumManualFaceExpiresAtEpochMs != null) {
+                prefs[KEY_SANCTUM_MANUAL_FACE] = updated.sanctumManualFace.name
+                prefs[KEY_SANCTUM_MANUAL_FACE_EXPIRES_MS] = updated.sanctumManualFaceExpiresAtEpochMs
+            } else {
+                prefs.remove(KEY_SANCTUM_MANUAL_FACE)
+                prefs.remove(KEY_SANCTUM_MANUAL_FACE_EXPIRES_MS)
+            }
+            prefs[KEY_SANCTUM_LAST_FACE] = updated.sanctumLastFace.name
+            prefs[KEY_CALIBRATION_FINGERPRINTS_JSON] = updated.calibrationFingerprintsJson
             prefs[KEY_DEFAULT_STAGE_BELL] = updated.defaultStageBell
             prefs[KEY_DEFAULT_FINAL_BELL] = updated.defaultFinalBell
             prefs[KEY_TEMPLATES_SEEDED] = updated.templatesSeeded
@@ -163,6 +177,22 @@ constructor(
             } ?: defaults.theme,
             autoNightAmber = this[KEY_AUTO_NIGHT_AMBER] ?: defaults.autoNightAmber,
             nightSafeLatched = this[KEY_NIGHT_SAFE_LATCHED] ?: defaults.nightSafeLatched,
+            nightWindowStartMinutes =
+            (this[KEY_NIGHT_WINDOW_START_MIN] ?: defaults.nightWindowStartMinutes)
+                .coerceIn(0, NightWindowSchedule.MINUTES_PER_DAY - 1),
+            nightWindowEndMinutes =
+            (this[KEY_NIGHT_WINDOW_END_MIN] ?: defaults.nightWindowEndMinutes)
+                .coerceIn(0, NightWindowSchedule.MINUTES_PER_DAY - 1),
+            sanctumManualFace =
+            this[KEY_SANCTUM_MANUAL_FACE]?.let { raw ->
+                runCatching { SanctumFace.valueOf(raw) }.getOrNull()
+            },
+            sanctumManualFaceExpiresAtEpochMs = this[KEY_SANCTUM_MANUAL_FACE_EXPIRES_MS],
+            sanctumLastFace =
+            this[KEY_SANCTUM_LAST_FACE]?.let { raw ->
+                runCatching { SanctumFace.valueOf(raw) }.getOrDefault(defaults.sanctumLastFace)
+            } ?: defaults.sanctumLastFace,
+            calibrationFingerprintsJson = this[KEY_CALIBRATION_FINGERPRINTS_JSON].orEmpty(),
             defaultStageBell =
             this[KEY_DEFAULT_STAGE_BELL]?.takeIf { it.isNotBlank() } ?: defaults.defaultStageBell,
             defaultFinalBell =
@@ -180,6 +210,8 @@ constructor(
     private fun ZenSettings.sanitized(): ZenSettings = copy(
         bellVolumePct = bellVolumePct.coerceIn(MIN_BELL_VOLUME_PCT, MAX_BELL_VOLUME_PCT),
         dimAfterSeconds = dimAfterSeconds.coerceAtLeast(0),
+        nightWindowStartMinutes = nightWindowStartMinutes.coerceIn(0, NightWindowSchedule.MINUTES_PER_DAY - 1),
+        nightWindowEndMinutes = nightWindowEndMinutes.coerceIn(0, NightWindowSchedule.MINUTES_PER_DAY - 1),
         defaultStageBell = defaultStageBell.ifBlank { "bowl_soft" },
         defaultFinalBell = defaultFinalBell.ifBlank { "gong_temple" },
         liminalSilenceGateMinutes = sanitizedGate(liminalSilenceGateMinutes),
@@ -203,6 +235,12 @@ constructor(
         val KEY_THEME = stringPreferencesKey("theme")
         val KEY_AUTO_NIGHT_AMBER = booleanPreferencesKey("auto_night_amber")
         val KEY_NIGHT_SAFE_LATCHED = booleanPreferencesKey("night_safe_latched")
+        val KEY_NIGHT_WINDOW_START_MIN = intPreferencesKey("night_window_start_minutes")
+        val KEY_NIGHT_WINDOW_END_MIN = intPreferencesKey("night_window_end_minutes")
+        val KEY_SANCTUM_MANUAL_FACE = stringPreferencesKey("sanctum_manual_face")
+        val KEY_SANCTUM_MANUAL_FACE_EXPIRES_MS = longPreferencesKey("sanctum_manual_face_expires_ms")
+        val KEY_SANCTUM_LAST_FACE = stringPreferencesKey("sanctum_last_face")
+        val KEY_CALIBRATION_FINGERPRINTS_JSON = stringPreferencesKey("calibration_fingerprints_json")
         val KEY_DEFAULT_STAGE_BELL = stringPreferencesKey("default_stage_bell")
         val KEY_DEFAULT_FINAL_BELL = stringPreferencesKey("default_final_bell")
         val KEY_TEMPLATES_SEEDED = booleanPreferencesKey("templates_seeded")

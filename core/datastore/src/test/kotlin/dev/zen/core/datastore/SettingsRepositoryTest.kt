@@ -140,4 +140,38 @@ class SettingsRepositoryTest {
         repo.update { it.copy(liminalSilenceGateMinutes = 420) }
         assertThat(repo.settings.first().liminalSilenceGateMinutes).isEqualTo(420)
     }
+
+    @Test
+    fun sanctumFaceAndNightWindowPersist_andClearManualFaceWhenNull() = runTest {
+        val ds =
+            PreferenceDataStoreFactory.create(
+                scope = backgroundScope,
+                produceFile = { tempFolder.newFile("zen_settings_sanctum.preferences_pb") },
+            )
+        val repo = SettingsRepositoryImpl(ds)
+
+        repo.update {
+            it.copy(
+                nightWindowStartMinutes = 22 * 60 + 30,
+                nightWindowEndMinutes = 6 * 60 + 15,
+                sanctumManualFace = dev.zen.core.common.SanctumFace.TONIGHT,
+                sanctumManualFaceExpiresAtEpochMs = 1_765_000_000_000L,
+                sanctumLastFace = dev.zen.core.common.SanctumFace.TONIGHT,
+                calibrationFingerprintsJson = """{"1":{"routeId":"speaker"}}""",
+            )
+        }
+
+        val saved = repo.settings.first()
+        assertThat(saved.nightWindowStartMinutes).isEqualTo(22 * 60 + 30)
+        assertThat(saved.nightWindowEndMinutes).isEqualTo(6 * 60 + 15)
+        assertThat(saved.sanctumManualFace).isEqualTo(dev.zen.core.common.SanctumFace.TONIGHT)
+        assertThat(saved.sanctumManualFaceExpiresAtEpochMs).isEqualTo(1_765_000_000_000L)
+        assertThat(saved.sanctumLastFace).isEqualTo(dev.zen.core.common.SanctumFace.TONIGHT)
+        assertThat(saved.calibrationFingerprintsJson).contains("speaker")
+
+        repo.update { it.copy(sanctumManualFace = null, sanctumManualFaceExpiresAtEpochMs = null) }
+        val cleared = repo.settings.first()
+        assertThat(cleared.sanctumManualFace).isNull()
+        assertThat(cleared.sanctumManualFaceExpiresAtEpochMs).isNull()
+    }
 }

@@ -986,9 +986,9 @@ All checkboxes are intentionally unchecked. This plan is not inserted into the a
 
 ### U2 — Sanctum and sequence instrument
 
-- [ ] **U2.1 Stable topology:** add Sanctum face resolver, fixed Studio/Journal doors, exception-only readiness; preserve old route redirects and active-practice precedence.
-- [ ] **U2.2 Sequence Score:** replace primary strip/ring usage with truthful stage geometry and aperture; preserve Repeat logical identity, limits, depth scaling, Start behavior, autosave, and Undo.
-- [ ] **U2.3 Wave and Floor:** phase-linked Wave Sculptor and accessible numeric alternatives; Floor Finder route/fingerprint presentation without changing validated ladder timing.
+- [x] **U2.1 Stable topology:** add Sanctum face resolver, fixed Studio/Journal doors, exception-only readiness; preserve old route redirects and active-practice precedence.
+- [x] **U2.2 Sequence Score:** replace primary strip/ring usage with truthful stage geometry and aperture; preserve Repeat logical identity, limits, depth scaling, Start behavior, autosave, and Undo.
+- [x] **U2.3 Wave and Floor:** phase-linked Wave Sculptor and accessible numeric alternatives; Floor Finder route/fingerprint presentation without changing validated ladder timing.
 
 **Independent release:** a substantially calmer phone UI over existing practice engines. No automatic physiology or new night protocols.
 

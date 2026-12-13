@@ -56,6 +56,12 @@ interface SequenceEditorActions {
 
     fun stopBellPreview()
 
+    /** Plays up to one cycle (capped at 60 s) of [wave] from phase origin (plan 0004 §3.5, U2.3). */
+    fun previewWaveCycle(wave: PranicWaveConfig) = Unit
+
+    /** Stops any running wave preview with a smooth 120 ms fade. */
+    fun stopWavePreview() = Unit
+
     /** Goes back one editing step (a burst of typing or dragging counts as one); autosaved like any edit. */
     fun undo()
 

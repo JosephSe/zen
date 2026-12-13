@@ -1,48 +1,32 @@
 package dev.zen.app.ui.home
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RadioButtonChecked
-import androidx.compose.material.icons.rounded.SelfImprovement
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Watch
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -53,12 +37,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -67,26 +54,28 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.app.R
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.DurationFormatter
+import dev.zen.core.common.ReadinessAction
+import dev.zen.core.common.ReadinessException
+import dev.zen.core.common.ReadinessSeverity
+import dev.zen.core.common.SanctumFace
 import dev.zen.core.designsystem.FeatureEntry
+import dev.zen.core.designsystem.component.HoldToConfirmButton
+import dev.zen.core.designsystem.component.InstrumentAxis
 import dev.zen.core.designsystem.component.InstrumentCard
-import dev.zen.core.designsystem.component.InstrumentGhostButton
-import dev.zen.core.designsystem.component.InstrumentIconSquare
-import dev.zen.core.designsystem.component.InstrumentPrimaryButton
-import dev.zen.core.designsystem.component.InstrumentProgressRail
-import dev.zen.core.designsystem.component.InstrumentSecondaryButton
-import dev.zen.core.designsystem.component.RecessedWell
-import dev.zen.core.designsystem.component.SectionEyebrow
-import dev.zen.core.designsystem.component.SegmentedInstrumentBar
-import dev.zen.core.designsystem.component.StatusBadge
-import dev.zen.core.designsystem.component.TelemetryRow
-import dev.zen.core.designsystem.theme.ZenDimens
+import dev.zen.core.designsystem.component.PrimaryAction
+import dev.zen.core.designsystem.component.QuietHeader
+import dev.zen.core.designsystem.component.SequenceScore
+import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
-import dev.zen.feature.liminal.data.HealthAccess
+import dev.zen.feature.liminal.domain.CalibrationMatch
+import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.sequences.domain.SadhanaDepth
+import dev.zen.feature.sequences.domain.SadhanaScaler
 import dev.zen.feature.sequences.domain.SequenceId
-import kotlin.math.roundToInt
-import kotlin.time.Duration.Companion.milliseconds
+import dev.zen.feature.sequences.domain.toScoreItems
+import dev.zen.feature.sequences.domain.truthfulSummaryLabel
+import kotlin.math.abs
 
 @Composable
 fun HomeRouteScreen(
@@ -98,10 +87,13 @@ fun HomeRouteScreen(
     modifier: Modifier = Modifier,
     onStartSequence: (SequenceId, SadhanaDepth) -> Unit = { _, _ -> },
     onOpenSequenceEditor: (SequenceId) -> Unit = {},
-    onOpenLiminalTab: () -> Unit = {},
-    onOpenSadhanaTab: () -> Unit = {},
+    onOpenStudio: () -> Unit = {},
+    onOpenJournal: () -> Unit = {},
+    onOpenNightSetup: () -> Unit = {},
+    onOpenNight: () -> Unit = {},
     onOpenCalibration: (Long) -> Unit = {},
-    embeddedInShell: Boolean = false,
+    onReleaseNightSafeLatch: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") embeddedInShell: Boolean = false,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val sortedEntries = remember(featureEntries) { featureEntries.sortedBy { it.order } }
@@ -113,24 +105,28 @@ fun HomeRouteScreen(
         onDispose { viewModel.stopTotemPreview() }
     }
 
-    HomeHubScreen(
+    SanctumScreen(
         uiState = uiState,
         featureEntries = sortedEntries,
         onFeatureClick = onFeatureClick,
+        onSelectFace = viewModel::selectFace,
         onReturnToActiveSession = onReturnToActiveSession,
         onOpenSettings = onOpenSettings,
         onStartSequence = onStartSequence,
         onOpenSequenceEditor = onOpenSequenceEditor,
-        onOpenLiminalTab = onOpenLiminalTab,
-        onOpenSadhanaTab = onOpenSadhanaTab,
+        onOpenStudio = onOpenStudio,
+        onOpenJournal = onOpenJournal,
+        onOpenNightSetup = onOpenNightSetup,
+        onArmTonight = { viewModel.armTonight(onArmed = onOpenNight) },
+        onHoldStart = viewModel::onHoldStart,
+        onHoldCancel = viewModel::onHoldCancel,
         onOpenCalibration = onOpenCalibration,
-        onPreviewTotem = viewModel::previewTotem,
-        embeddedInShell = embeddedInShell,
+        onReleaseNightSafeLatch = onReleaseNightSafeLatch,
         modifier = modifier,
     )
 }
 
-/** Legacy entry point preserved for existing standalone HomeScreen unit tests. */
+/** Standalone entry point preserved for legacy HomeScreen unit tests. */
 @Composable
 fun HomeScreen(
     featureEntries: List<FeatureEntry>,
@@ -140,202 +136,309 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    HomeHubScreen(
-        uiState = HomeUiState(activePractice = activePractice),
+    SanctumScreen(
+        uiState = HomeUiState(activePractice = activePractice, faceResolved = true),
         featureEntries = featureEntries,
         onFeatureClick = onFeatureClick,
+        onSelectFace = {},
         onReturnToActiveSession = onReturnToActiveSession,
         onOpenSettings = onOpenSettings,
         onStartSequence = { _, _ -> },
         onOpenSequenceEditor = {},
-        onOpenLiminalTab = {},
-        onOpenSadhanaTab = {},
+        onOpenStudio = {},
+        onOpenJournal = {},
+        onOpenNightSetup = {},
+        onArmTonight = {},
+        onHoldStart = {},
+        onHoldCancel = {},
         onOpenCalibration = {},
-        onPreviewTotem = {},
-        embeddedInShell = false,
+        onReleaseNightSafeLatch = {},
         modifier = modifier,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Sanctum — Zen's stable entry surface (plan 0004 §2.1, §6.1, §6.2, U2.1).
+ *
+ * Hierarchy: `QuietHeader → SanctumFaceSelector → ActivePractice? → FaceContent → DoorRow`.
+ * Healthy diagnostics, redundant Mala cards, and persistent offline badges are absent.
+ */
 @Composable
-fun HomeHubScreen(
+fun SanctumScreen(
     uiState: HomeUiState,
     featureEntries: List<FeatureEntry>,
     onFeatureClick: (FeatureEntry) -> Unit,
+    onSelectFace: (SanctumFace) -> Unit,
     onReturnToActiveSession: (ActivePracticeType) -> Unit,
     onOpenSettings: () -> Unit,
     onStartSequence: (SequenceId, SadhanaDepth) -> Unit,
     onOpenSequenceEditor: (SequenceId) -> Unit,
-    onOpenLiminalTab: () -> Unit,
-    onOpenSadhanaTab: () -> Unit,
+    onOpenStudio: () -> Unit,
+    onOpenJournal: () -> Unit,
+    onOpenNightSetup: () -> Unit,
+    onArmTonight: () -> Unit,
+    onHoldStart: () -> Unit,
+    onHoldCancel: () -> Unit,
     onOpenCalibration: (Long) -> Unit,
-    onPreviewTotem: () -> Unit,
-    embeddedInShell: Boolean,
+    onReleaseNightSafeLatch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sortedEntries = remember(featureEntries) { featureEntries.sortedBy { it.order } }
     var selectedDepth by rememberSaveable { mutableStateOf(SadhanaDepth.DAILY) }
+    val spacing = ZenTheme.spacing
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            if (!embeddedInShell) {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(
-                                text = stringResource(R.string.home_title),
-                                style = MaterialTheme.typography.headlineMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.home_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = onOpenSettings,
-                            modifier = Modifier.zenMinTouchTarget().testTag("home_settings_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = stringResource(R.string.cd_open_settings),
-                            )
-                        }
-                    },
-                    colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        titleContentColor = MaterialTheme.colorScheme.onBackground,
-                        actionIconContentColor = MaterialTheme.colorScheme.onBackground,
-                    ),
-                )
-            }
-        },
+        modifier = modifier.fillMaxSize().testTag("sanctum_screen"),
         containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            QuietHeader(
+                title = stringResource(R.string.home_title),
+                actionLabel = stringResource(R.string.sanctum_instrument_action),
+                onActionClick = onOpenSettings,
+                actionTestTag = "home_settings_button",
+            )
+        },
+        bottomBar = {
+            SanctumDoorRow(
+                onOpenStudio = onOpenStudio,
+                onOpenJournal = onOpenJournal,
+            )
+        },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding =
-            PaddingValues(
-                horizontal = ZenDimens.ScreenPadding,
-                vertical = 14.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxSize().padding(innerPadding).testTag("sanctum_scroll"),
+            contentPadding = PaddingValues(horizontal = spacing.pageGutter, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            // 1. System Diagnostic Sub-Bar
-            if (uiState.reliability != null || embeddedInShell) {
-                item(key = "diagnostic_bar") {
-                    SystemDiagnosticBar(
-                        exactAlarmsOk = uiState.reliability?.exactAlarmsAllowed ?: true,
-                        batteryUnconstrained = uiState.reliability?.ignoringBatteryOptimizations ?: true,
-                        veilArmed = uiState.zeroPhotonVeil,
-                        onClick = onOpenSettings,
-                    )
-                }
-            }
-
-            // 2. Active Sanctum Banner (when a sit or Liminal night is running)
+            // Active practice takes precedence if the user escaped back to Sanctum while running.
             if (uiState.activePractice != ActivePracticeType.NONE) {
                 item(key = "active_banner") {
-                    ActiveSanctumBanner(
+                    ActivePracticeReturnRow(
                         activePractice = uiState.activePractice,
                         sanctum = uiState.activeSanctum,
-                        onClick = { onReturnToActiveSession(uiState.activePractice) },
+                        onReturn = { onReturnToActiveSession(uiState.activePractice) },
                     )
                 }
             }
 
-            // 3. Rich Command Center Cards (when live data is available)
-            val hasRichData = uiState.primarySequence != null || uiState.liminalSummary != null
-            if (hasRichData) {
-                item(key = "harness_eyebrow") {
-                    SectionEyebrow(
-                        label = stringResource(R.string.hub_section_harness),
-                        trailing = stringResource(R.string.hub_calibrated_590nm),
+            val hasSanctumContent = uiState.primarySequence != null || uiState.liminalSummary != null || sortedEntries.isEmpty()
+            if (hasSanctumContent) {
+                // Explicit 2-position face selector: Sit | Tonight (56 dp, tap + gated horizontal swipe).
+                item(key = "face_selector") {
+                    SanctumFaceSelector(
+                        selected = uiState.selectedFace,
+                        onSelect = onSelectFace,
                     )
                 }
 
-                uiState.primarySequence?.let { seq ->
-                    item(key = "hub_primary_sadhana") {
-                        PrimarySadhanaCard(
-                            sequence = seq,
-                            selectedDepth = selectedDepth,
-                            onSelectDepth = { selectedDepth = it },
-                            onStart = { onStartSequence(seq.id, selectedDepth) },
-                            onTune = { onOpenSequenceEditor(seq.id) },
-                        )
-                    }
-                }
+                when (uiState.selectedFace) {
+                    SanctumFace.SIT -> {
+                        item(key = "sit_face") {
+                            SitSanctumFace(
+                                uiState = uiState,
+                                selectedDepth = selectedDepth,
+                                onSelectDepth = { selectedDepth = it },
+                                onBegin = { id -> onStartSequence(id, selectedDepth) },
+                                onAdjustPractice = onOpenSequenceEditor,
+                                onChoosePractice = onOpenStudio,
+                                onExceptionAction = { action ->
+                                    when (action) {
+                                        ReadinessAction.FIX_EXACT_ALARMS,
+                                        ReadinessAction.FIX_AUDIO_VOLUME,
+                                        ReadinessAction.OPEN_INSTRUMENT,
+                                        -> onOpenSettings()
 
-                uiState.liminalSummary?.let { liminal ->
-                    item(key = "hub_liminal_lab") {
-                        LiminalGatewayCard(
-                            liminal = liminal,
-                            previewingTotem = uiState.previewingTotem,
-                            practiceActive = uiState.activePractice != ActivePracticeType.NONE,
-                            onPreviewTotem = onPreviewTotem,
-                            onArmClick = onOpenLiminalTab,
-                        )
-                    }
-                }
+                                        ReadinessAction.RECALIBRATE_FLOOR ->
+                                            uiState.liminalSummary?.let { onOpenCalibration(it.profileId) } ?: onOpenNightSetup()
 
-                uiState.primarySequence?.let { seq ->
-                    val targetBreaths = seq.countTargetBreaths
-                    if (targetBreaths != null) {
-                        item(key = "hub_zero_look_mala") {
-                            ZeroLookMalaCard(
-                                targetBreaths = targetBreaths,
-                                onLaunchMala = { onStartSequence(seq.id, SadhanaDepth.DAILY) },
-                                onOpenSadhana = onOpenSadhanaTab,
+                                        ReadinessAction.REVIEW_TONIGHT -> onOpenNightSetup()
+                                    }
+                                },
                             )
                         }
                     }
-                }
 
-                uiState.liminalSummary?.let { liminal ->
-                    item(key = "hub_acoustic_calibration") {
-                        AcousticCalibrationCard(
-                            liminal = liminal,
-                            onCalibrate = { onOpenCalibration(liminal.profileId) },
-                        )
-                    }
-                }
+                    SanctumFace.TONIGHT -> {
+                        item(key = "tonight_face") {
+                            TonightSanctumFace(
+                                uiState = uiState,
+                                onArmTonight = onArmTonight,
+                                onHoldStart = onHoldStart,
+                                onHoldCancel = onHoldCancel,
+                                onReviewTonight = onOpenNightSetup,
+                                onReleaseNightSafeLatch = onReleaseNightSafeLatch,
+                                onExceptionAction = { action ->
+                                    when (action) {
+                                        ReadinessAction.FIX_EXACT_ALARMS,
+                                        ReadinessAction.FIX_AUDIO_VOLUME,
+                                        ReadinessAction.OPEN_INSTRUMENT,
+                                        -> onOpenSettings()
 
-                item(key = "hub_hardware_footer") {
-                    HardwareStatusFooter(
-                        watchReachable = uiState.watchReachable,
-                        watchTransportAvailable = uiState.watchTransportAvailable,
-                        wristGateEnabled = uiState.liminalSummary?.wristGateEnabled == true && uiState.watchTransportAvailable,
-                        healthAccess = uiState.healthAccess,
-                    )
-                }
-            } else if (sortedEntries.isEmpty()) {
-                item(key = "empty_hub") {
-                    InstrumentCard {
-                        Text(
-                            text = stringResource(R.string.home_empty_title),
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        Text(
-                            text = stringResource(R.string.home_empty_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        InstrumentPrimaryButton(
-                            text = stringResource(R.string.home_open_settings),
-                            onClick = onOpenSettings,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                                        ReadinessAction.RECALIBRATE_FLOOR ->
+                                            uiState.liminalSummary?.let { onOpenCalibration(it.profileId) } ?: onOpenNightSetup()
+
+                                        ReadinessAction.REVIEW_TONIGHT -> onOpenNightSetup()
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             } else {
-                // Fallback when rendered directly with featureEntries (e.g., standalone tests)
+                // Standalone fallback when tests render HomeScreen directly with custom FeatureEntries.
                 items(items = sortedEntries, key = { it.id }) { entry ->
-                    FeatureEntryCard(entry = entry, onClick = { onFeatureClick(entry) })
+                    FeatureEntryRow(entry = entry, onClick = { onFeatureClick(entry) })
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 56 dp segmented Sit | Tonight selector (plan 0004 §2.1).
+ *
+ * Switches on tap, or via an optional horizontal swipe starting strictly inside this control
+ * (`>= 48 dp` horizontal travel and `|dx| >= 1.5 * |dy|`). Whole-page swipe is intentionally absent.
+ */
+@Composable
+fun SanctumFaceSelector(
+    selected: SanctumFace,
+    onSelect: (SanctumFace) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val minSwipePx = with(density) { 48.dp.toPx() }
+    val largeFont = isLargeFontScale()
+
+    Surface(
+        modifier =
+        modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .pointerInput(selected, minSwipePx) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val start = down.position
+                    var end = start
+                    do {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        end = change.position
+                    } while (event.changes.any { it.pressed })
+                    val dx = end.x - start.x
+                    val dy = end.y - start.y
+                    if (abs(dx) >= minSwipePx && abs(dx) >= 1.5f * abs(dy)) {
+                        val target = if (dx < 0f) SanctumFace.TONIGHT else SanctumFace.SIT
+                        if (target != selected) onSelect(target)
+                    }
+                }
+            }
+            .testTag("sanctum_face_selector"),
+        shape = RoundedCornerShape(10.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, ZenTheme.colors.hairline),
+    ) {
+        val content: @Composable () -> Unit = {
+            SanctumFace.entries.forEach { face ->
+                val isSelected = face == selected
+                val label =
+                    stringResource(
+                        when (face) {
+                            SanctumFace.SIT -> R.string.sanctum_face_sit
+                            SanctumFace.TONIGHT -> R.string.sanctum_face_tonight
+                        },
+                    )
+                Surface(
+                    modifier =
+                    Modifier
+                        .then(if (largeFont) Modifier.fillMaxWidth() else Modifier)
+                        .defaultMinSize(minHeight = 56.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Tab,
+                            onClick = { onSelect(face) },
+                        )
+                        .semantics { this.selected = isSelected }
+                        .testTag("sanctum_face_${face.name}"),
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                    tonalElevation = 0.dp,
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleMedium,
+                            color =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        if (largeFont) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(4.dp).selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                content()
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(4.dp).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                SanctumFace.entries.forEach { face ->
+                    val isSelected = face == selected
+                    val label =
+                        stringResource(
+                            when (face) {
+                                SanctumFace.SIT -> R.string.sanctum_face_sit
+                                SanctumFace.TONIGHT -> R.string.sanctum_face_tonight
+                            },
+                        )
+                    Surface(
+                        modifier =
+                        Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 56.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.Tab,
+                                onClick = { onSelect(face) },
+                            )
+                            .semantics { this.selected = isSelected }
+                            .testTag("sanctum_face_${face.name}"),
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        tonalElevation = 0.dp,
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleMedium,
+                                color =
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -343,69 +446,107 @@ fun HomeHubScreen(
 }
 
 @Composable
-private fun SystemDiagnosticBar(
-    exactAlarmsOk: Boolean,
-    batteryUnconstrained: Boolean,
-    veilArmed: Boolean,
-    onClick: () -> Unit,
+private fun SitSanctumFace(
+    uiState: HomeUiState,
+    selectedDepth: SadhanaDepth,
+    onSelectDepth: (SadhanaDepth) -> Unit,
+    onBegin: (SequenceId) -> Unit,
+    onAdjustPractice: (SequenceId) -> Unit,
+    onChoosePractice: () -> Unit,
+    onExceptionAction: (ReadinessAction) -> Unit,
 ) {
-    RecessedWell(
-        modifier =
-        Modifier
-            .zenMinTouchTarget()
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.cd_open_settings), onClick = onClick)
-            .testTag("hub_diagnostic_bar"),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    val sequenceUi = uiState.primarySequence
+    if (sequenceUi == null) {
+        Column(
+            modifier = Modifier.fillMaxWidth().testTag("sanctum_sit_empty"),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f),
+            Text(
+                text = stringResource(R.string.sanctum_choose_practice),
+                style = ZenTheme.typographyTokens.sanctumTitle,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = stringResource(R.string.sanctum_choose_practice_body),
+                style = ZenTheme.typographyTokens.secondaryReadable,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            PrimaryAction(
+                text = stringResource(R.string.sanctum_choose_practice),
+                onClick = onChoosePractice,
+                modifier = Modifier.fillMaxWidth().testTag("sanctum_choose_practice"),
+            )
+        }
+        return
+    }
+
+    val scaledPreview = remember(sequenceUi.sequence, selectedDepth) {
+        SadhanaScaler.scale(sequenceUi.sequence, selectedDepth)
+    }
+    val unchangedNote = stringResource(R.string.sanctum_repeat_unchanged)
+    val scoreItems = remember(sequenceUi.sequence, selectedDepth, unchangedNote) {
+        sequenceUi.sequence.toScoreItems(depth = selectedDepth, unchangedRepeatNote = unchangedNote)
+    }
+    val truthfulSummary = remember(scaledPreview) { scaledPreview.truthfulSummaryLabel() }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("sanctum_sit_face"),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(R.string.sanctum_your_practice),
+                style = ZenTheme.typographyTokens.instrumentLabel,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = sequenceUi.name.ifBlank { stringResource(R.string.hub_default_sadhana_name) },
+                style = ZenTheme.typographyTokens.sanctumTitle,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.testTag("sanctum_pinned_title"),
+            )
+            Text(
+                text = truthfulSummary,
+                style = ZenTheme.typographyTokens.secondaryReadable,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("sanctum_truthful_summary"),
+            )
+        }
+
+        SequenceScore(items = scoreItems)
+
+        DepthStopsRow(
+            selected = selectedDepth,
+            onSelect = onSelectDepth,
+        )
+
+        // Exception-only readiness: absent when healthy (plan 0004 §6.1).
+        if (uiState.sitExceptions.isNotEmpty()) {
+            ReadinessExceptionsBlock(
+                exceptions = uiState.sitExceptions,
+                onAction = onExceptionAction,
+            )
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PrimaryAction(
+                text = stringResource(R.string.sanctum_begin),
+                onClick = { onBegin(sequenceUi.id) },
+                enabled = uiState.canStartSit,
+                modifier = Modifier.fillMaxWidth().testTag("sanctum_begin"),
+            )
+            TextButton(
+                onClick = { onAdjustPractice(sequenceUi.id) },
+                modifier = Modifier.zenMinTouchTarget().testTag("sanctum_adjust_practice"),
             ) {
-                val alarmColor = if (exactAlarmsOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                Box(
-                    modifier = Modifier.size(6.dp).clip(CircleShape).background(alarmColor),
-                )
                 Text(
-                    text = stringResource(if (exactAlarmsOk) R.string.hub_diag_exact_ok else R.string.hub_diag_exact_fix),
-                    style = ZenTheme.typographyTokens.labelStatus,
-                    color = alarmColor,
-                    maxLines = 1,
-                )
-                Text(
-                    text = "/",
-                    style = ZenTheme.typographyTokens.labelMono,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-                Text(
-                    text = stringResource(if (batteryUnconstrained) R.string.hub_diag_battery_ok else R.string.hub_diag_battery_fix),
-                    style = ZenTheme.typographyTokens.labelMono,
-                    color = if (batteryUnconstrained) MaterialTheme.colorScheme.onSurfaceVariant else ZenTheme.colors.amberWarning,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(6.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.VisibilityOff,
-                    contentDescription = null,
-                    tint = if (veilArmed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.size(13.dp),
-                )
-                Text(
-                    text = stringResource(if (veilArmed) R.string.hub_diag_veil_armed else R.string.hub_diag_veil_off),
-                    style = ZenTheme.typographyTokens.labelStatus,
-                    color = if (veilArmed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-                    maxLines = 1,
+                    text = stringResource(R.string.sanctum_adjust_practice),
+                    style = ZenTheme.typographyTokens.instrumentLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -413,17 +554,243 @@ private fun SystemDiagnosticBar(
 }
 
 @Composable
-private fun ActiveSanctumBanner(
+private fun TonightSanctumFace(
+    uiState: HomeUiState,
+    onArmTonight: () -> Unit,
+    onHoldStart: () -> Unit,
+    onHoldCancel: () -> Unit,
+    onReviewTonight: () -> Unit,
+    onReleaseNightSafeLatch: () -> Unit,
+    onExceptionAction: (ReadinessAction) -> Unit,
+) {
+    val liminal = uiState.liminalSummary
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("sanctum_tonight_face"),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(R.string.sanctum_tonight_heading),
+                style = ZenTheme.typographyTokens.instrumentLabel,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text =
+                stringResource(
+                    if (liminal?.mode == LiminalMode.WBTB_CANWILD) {
+                        R.string.sanctum_tonight_wbtb
+                    } else {
+                        R.string.sanctum_tonight_passive
+                    },
+                ),
+                style = ZenTheme.typographyTokens.sanctumTitle,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+
+        if (liminal != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.sanctum_tonight_contract_sound),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                val calibrationLine =
+                    when (liminal.calibrationMatch) {
+                        CalibrationMatch.Matched ->
+                            stringResource(R.string.sanctum_tonight_calibrated, liminal.totemName, liminal.routeLabel)
+
+                        CalibrationMatch.UnverifiedLegacy ->
+                            stringResource(R.string.sanctum_tonight_unverified, liminal.totemName, liminal.routeLabel)
+
+                        is CalibrationMatch.Mismatch ->
+                            stringResource(R.string.sanctum_tonight_mismatch, liminal.routeLabel)
+                    }
+                Text(
+                    text = calibrationLine,
+                    style = ZenTheme.typographyTokens.secondaryReadable,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("sanctum_tonight_calibration_status"),
+                )
+            }
+        }
+
+        if (uiState.tonightExceptions.isNotEmpty()) {
+            ReadinessExceptionsBlock(
+                exceptions = uiState.tonightExceptions,
+                onAction = onExceptionAction,
+            )
+        }
+
+        uiState.armErrorMessage?.let { errorMsg ->
+            Text(
+                text = errorMsg,
+                style = ZenTheme.typographyTokens.secondaryReadable,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("sanctum_arm_error"),
+            )
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HoldToConfirmButton(
+                label = stringResource(R.string.sanctum_hold_to_arm),
+                onConfirm = onArmTonight,
+                enabled = uiState.canArmTonight,
+                onHoldStart = onHoldStart,
+                onHoldCancel = onHoldCancel,
+                modifier = Modifier.fillMaxWidth().testTag("sanctum_arm_tonight"),
+            )
+            TextButton(
+                onClick = onReviewTonight,
+                modifier = Modifier.zenMinTouchTarget().testTag("sanctum_review_tonight"),
+            ) {
+                Text(
+                    text = stringResource(R.string.sanctum_review_tonight),
+                    style = ZenTheme.typographyTokens.instrumentLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (uiState.nightSafeLatched && uiState.activePractice == ActivePracticeType.NONE) {
+                TextButton(
+                    onClick = onReleaseNightSafeLatch,
+                    modifier = Modifier.zenMinTouchTarget().testTag("sanctum_use_daytime_light"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_use_daytime_light),
+                        style = ZenTheme.typographyTokens.instrumentLabel,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DepthStopsRow(
+    selected: SadhanaDepth,
+    onSelect: (SadhanaDepth) -> Unit,
+) {
+    val largeFont = isLargeFontScale()
+    val stopContent: @Composable (SadhanaDepth, Modifier) -> Unit = { depth, mod ->
+        val isSelected = depth == selected
+        val label =
+            stringResource(
+                when (depth) {
+                    SadhanaDepth.SHORT -> R.string.sanctum_depth_short
+                    SadhanaDepth.DAILY -> R.string.sanctum_depth_daily
+                    SadhanaDepth.DEEP -> R.string.sanctum_depth_deep
+                },
+            )
+        Surface(
+            modifier =
+            mod
+                .defaultMinSize(minHeight = ZenTheme.spacing.minControlHeight)
+                .clip(RoundedCornerShape(8.dp))
+                .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(depth) })
+                .semantics { this.selected = isSelected }
+                .testTag("sanctum_depth_${depth.name}"),
+            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+            border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+            tonalElevation = 0.dp,
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = ZenTheme.typographyTokens.instrumentLabel,
+                    color =
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+
+    if (largeFont) {
+        Column(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            SadhanaDepth.entries.forEach { depth -> stopContent(depth, Modifier.fillMaxWidth()) }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SadhanaDepth.entries.forEach { depth -> stopContent(depth, Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun ReadinessExceptionsBlock(
+    exceptions: List<ReadinessException>,
+    onAction: (ReadinessAction) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("sanctum_readiness_exception"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        InstrumentAxis()
+        exceptions.forEach { ex ->
+            val actionLabel =
+                when (ex.action) {
+                    ReadinessAction.RECALIBRATE_FLOOR -> stringResource(R.string.sanctum_recalibrate_action)
+                    ReadinessAction.REVIEW_TONIGHT -> stringResource(R.string.sanctum_review_tonight)
+                    else -> stringResource(R.string.sanctum_fix_action)
+                }
+            val textColor =
+                if (ex.severity == ReadinessSeverity.BLOCKING) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = ex.message,
+                    style = ZenTheme.typographyTokens.secondaryReadable,
+                    color = textColor,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                TextButton(
+                    onClick = { onAction(ex.action) },
+                    modifier = Modifier.zenMinTouchTarget().testTag("readiness_fix_${ex.id}"),
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = ZenTheme.typographyTokens.instrumentLabel,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        InstrumentAxis()
+    }
+}
+
+@Composable
+private fun ActivePracticeReturnRow(
     activePractice: ActivePracticeType,
     sanctum: ActiveSanctumUi?,
-    onClick: () -> Unit,
+    onReturn: () -> Unit,
 ) {
-    val accent =
-        if (activePractice == ActivePracticeType.LIMINAL) {
-            MaterialTheme.colorScheme.secondary
-        } else {
-            MaterialTheme.colorScheme.primary
-        }
     val fallbackTitle =
         stringResource(
             when (activePractice) {
@@ -433,616 +800,106 @@ private fun ActiveSanctumBanner(
             },
         )
     InstrumentCard(
-        onClick = onClick,
-        borderColor = accent.copy(alpha = 0.55f),
+        onClick = onReturn,
+        borderColor = MaterialTheme.colorScheme.primary,
         modifier = Modifier.zenMinTouchTarget().testTag("active_practice_banner"),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(accent))
-                    Text(
-                        text = stringResource(R.string.hub_active_sanctum),
-                        style = ZenTheme.typographyTokens.labelStatus,
-                        color = accent,
-                    )
-                    if (sanctum != null) {
-                        Text(
-                            text = "· ${sanctum.stageBadge}",
-                            style = ZenTheme.typographyTokens.labelMono,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = sanctum?.title ?: fallbackTitle,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                if (sanctum != null) {
-                    Text(
-                        text = sanctum.subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = sanctum?.subtitle ?: stringResource(R.string.sanctum_return_active),
+                    style = ZenTheme.typographyTokens.secondaryReadable,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (sanctum != null) {
                 Spacer(Modifier.width(12.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = DurationFormatter.formatCountUp(sanctum.elapsedMs),
-                        style = ZenTheme.typographyTokens.timerMedium,
-                        color = accent,
-                    )
-                    Text(
-                        text = stringResource(R.string.hub_elapsed_label),
-                        style = ZenTheme.typographyTokens.labelMono,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                }
-            }
-        }
-        InstrumentProgressRail(
-            progress = sanctum?.progress ?: 0.5f,
-            color = accent,
-        )
-    }
-}
-
-@Composable
-private fun PrimarySadhanaCard(
-    sequence: HubSequenceUi,
-    selectedDepth: SadhanaDepth,
-    onSelectDepth: (SadhanaDepth) -> Unit,
-    onStart: () -> Unit,
-    onTune: () -> Unit,
-) {
-    val activePreview = sequence.depthPreviews.firstOrNull { it.depth == selectedDepth }
-    val openSuffix = "+"
-    val durationBadge = activePreview?.summary?.label(openSuffix)?.uppercase() ?: ""
-    val depthLabel =
-        when (selectedDepth) {
-            SadhanaDepth.SHORT -> stringResource(R.string.hub_depth_short)
-            SadhanaDepth.DAILY -> stringResource(R.string.hub_depth_daily)
-            SadhanaDepth.DEEP -> stringResource(R.string.hub_depth_deep)
-        }
-
-    InstrumentCard(modifier = Modifier.testTag("hub_primary_sadhana_card")) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SelfImprovement,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.hub_primary_ritual),
-                        style = ZenTheme.typographyTokens.labelMono,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
                 Text(
-                    text = sequence.name.ifBlank { stringResource(R.string.hub_default_sadhana_name) },
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            if (durationBadge.isNotBlank()) {
-                StatusBadge(text = durationBadge)
-            }
-        }
-
-        // Recessed Acoustic Snapshot
-        RecessedWell(contentPadding = PaddingValues(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(R.string.hub_acoustic_profile_label),
-                        style = ZenTheme.typographyTokens.labelMono,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                    Text(
-                        text =
-                        stringResource(
-                            if (sequence.hasAscendingBowls) {
-                                R.string.hub_ladder_bowls_spec
-                            } else {
-                                R.string.hub_standard_bowls_spec
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                if (sequence.hasPranicWave) {
-                    Spacer(Modifier.width(8.dp))
-                    StatusBadge(
-                        text = stringResource(R.string.hub_pranic_wave_badge),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        dotColor = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
-
-        // Inline Short · Daily · Deep Selector
-        SegmentedInstrumentBar(
-            options = SadhanaDepth.entries,
-            selected = selectedDepth,
-            onSelect = onSelectDepth,
-            label = { depth ->
-                val shortName =
-                    when (depth) {
-                        SadhanaDepth.SHORT -> "SHORT"
-                        SadhanaDepth.DAILY -> "DAILY"
-                        SadhanaDepth.DEEP -> "DEEP"
-                    }
-                val mins = sequence.depthPreviews.firstOrNull { it.depth == depth }?.summary?.label("+")
-                if (mins != null) "$shortName · $mins" else shortName
-            },
-            optionModifier = { Modifier.testTag("hub_depth_${it.name}") },
-        )
-
-        // Primary Start CTA + Tune square button
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            InstrumentPrimaryButton(
-                text = stringResource(R.string.hub_start_sadhana_cta, depthLabel),
-                icon = Icons.Rounded.PlayArrow,
-                onClick = onStart,
-                modifier = Modifier.weight(1f).testTag("hub_start_sadhana"),
-            )
-            InstrumentIconSquare(
-                icon = Icons.Rounded.Tune,
-                contentDescription = stringResource(R.string.cd_tune_sequence),
-                onClick = onTune,
-                modifier = Modifier.testTag("hub_tune_sadhana"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun LiminalGatewayCard(
-    liminal: HubLiminalUi,
-    previewingTotem: Boolean,
-    practiceActive: Boolean,
-    onPreviewTotem: () -> Unit,
-    onArmClick: () -> Unit,
-) {
-    val startH = liminal.silenceGateMinutes / 60
-    val startM = liminal.silenceGateMinutes % 60
-    val endMinutes = liminal.silenceGateMinutes + 120
-    val windowText = String.format("%02d:%02d — %02d:%02d", startH, startM, endMinutes / 60, endMinutes % 60)
-
-    InstrumentCard(
-        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f),
-        modifier = Modifier.testTag("hub_liminal_card"),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DarkMode,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.hub_oneiric_engine),
-                        style = ZenTheme.typographyTokens.labelMono,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.hub_liminal_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            StatusBadge(
-                text = stringResource(R.string.hub_tlr_ready),
-                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                contentColor = MaterialTheme.colorScheme.secondary,
-            )
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            TelemetryRow(
-                label = stringResource(R.string.hub_late_rem_window),
-                value = windowText,
-            )
-            TelemetryRow(
-                label = stringResource(R.string.hub_whisper_floor_trigger),
-                value = formatHubDb(liminal.cueLevelDb),
-                valueColor = MaterialTheme.colorScheme.secondary,
-            )
-            TelemetryRow(
-                label = stringResource(R.string.hub_totem_label),
-                value = liminal.totemName,
-                leadingValue = {
-                    Box(
-                        modifier =
-                        Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondary),
-                    )
-                },
-            )
-        }
-
-        // Totem waveform + Preview trigger
-        RecessedWell(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    MiniWaveformGlyph(color = MaterialTheme.colorScheme.secondary)
-                    Text(
-                        text = "${liminal.profileName} · ${formatHubDb(liminal.whisperFloorDb)}",
-                        style = ZenTheme.typographyTokens.labelMono,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                InstrumentGhostButton(
-                    text = stringResource(if (previewingTotem) R.string.hub_stop_preview else R.string.hub_totem_preview),
-                    icon = if (previewingTotem) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
-                    onClick = onPreviewTotem,
-                    enabled = !practiceActive || previewingTotem,
-                    contentColor = MaterialTheme.colorScheme.secondary,
-                    borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
-                    modifier = Modifier.testTag("hub_totem_preview"),
-                )
-            }
-        }
-
-        InstrumentSecondaryButton(
-            text = stringResource(R.string.hub_arm_liminal_cta),
-            icon = Icons.Rounded.DarkMode,
-            onClick = onArmClick,
-            modifier = Modifier.fillMaxWidth().testTag("hub_arm_liminal"),
-        )
-    }
-}
-
-@Composable
-private fun ZeroLookMalaCard(
-    targetBreaths: Int,
-    onLaunchMala: () -> Unit,
-    onOpenSadhana: () -> Unit,
-) {
-    InstrumentCard(
-        onClick = onOpenSadhana,
-        modifier = Modifier.testTag("hub_mala_card"),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.RadioButtonChecked,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = stringResource(R.string.hub_mala_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            StatusBadge(text = stringResource(R.string.hub_mala_vol_badge))
-        }
-        Text(
-            text = stringResource(R.string.hub_mala_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        RecessedWell(contentPadding = PaddingValues(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(R.string.hub_mala_target_label),
-                        style = ZenTheme.typographyTokens.labelMono,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = targetBreaths.toString(),
-                            style = ZenTheme.typographyTokens.cadenceMetric,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.hub_mala_breaths_unit),
-                            style = ZenTheme.typographyTokens.labelMono,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 2.dp),
-                        )
-                    }
-                }
-                InstrumentGhostButton(
-                    text = stringResource(R.string.hub_mala_launch_cta),
-                    icon = Icons.Rounded.TouchApp,
-                    onClick = onLaunchMala,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AcousticCalibrationCard(
-    liminal: HubLiminalUi,
-    onCalibrate: () -> Unit,
-) {
-    InstrumentCard(
-        onClick = onCalibrate,
-        modifier = Modifier.testTag("hub_calibration_card"),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = stringResource(R.string.hub_calibration_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            StatusBadge(text = liminal.profileName.uppercase())
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.hub_calibration_subtitle),
+                    text = DurationFormatter.formatCountUp(sanctum.elapsedMs),
                     style = ZenTheme.typographyTokens.labelMono,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.primary,
                 )
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            }
+        }
+    }
+}
+
+/**
+ * Fixed bottom Studio / Journal doors (plan 0004 §2.1, §6.1, §6.2).
+ *
+ * Ordinary 56 dp text buttons that appear only on Sanctum and disappear on nested and active routes.
+ */
+@Composable
+private fun SanctumDoorRow(
+    onOpenStudio: () -> Unit,
+    onOpenJournal: () -> Unit,
+) {
+    val spacing = ZenTheme.spacing
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("sanctum_door_row"),
+        color = MaterialTheme.colorScheme.background,
+        tonalElevation = 0.dp,
+    ) {
+        Column(modifier = Modifier.navigationBarsPadding()) {
+            InstrumentAxis()
+            Row(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.pageGutter, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minWidth = 88.dp, minHeight = 56.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClick = onOpenStudio)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .testTag("door_studio"),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
-                        text = formatHubDb(liminal.whisperFloorDb),
-                        style = ZenTheme.typographyTokens.cadenceMetric,
-                        color = MaterialTheme.colorScheme.primary,
+                        text = stringResource(R.string.door_studio),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        textAlign = TextAlign.Start,
                     )
+                }
+                Box(
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minWidth = 88.dp, minHeight = 56.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClick = onOpenJournal)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .testTag("door_journal"),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
                     Text(
-                        text = stringResource(R.string.hub_calibration_status),
-                        style = ZenTheme.typographyTokens.labelStatus,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 4.dp),
+                        text = stringResource(R.string.door_journal),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        textAlign = TextAlign.End,
                     )
                 }
             }
-            MiniLevelBars(accentColor = MaterialTheme.colorScheme.primary)
         }
     }
 }
 
 @Composable
-private fun HardwareStatusFooter(
-    watchReachable: Boolean?,
-    watchTransportAvailable: Boolean,
-    wristGateEnabled: Boolean,
-    healthAccess: HealthAccess,
-) {
-    RecessedWell(
-        contentPadding = PaddingValues(12.dp),
-        modifier = Modifier.testTag("hub_hardware_footer"),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Watch,
-                    contentDescription = null,
-                    tint = if (watchReachable == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text =
-                    stringResource(
-                        if (!watchTransportAvailable) {
-                            R.string.hub_watch_strict_offline
-                        } else {
-                            when (watchReachable) {
-                                true -> R.string.hub_watch_connected
-                                false -> R.string.hub_watch_standby
-                                null -> R.string.hub_watch_checking
-                            }
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            StatusBadge(
-                text = stringResource(if (wristGateEnabled) R.string.hub_wrist_gate_armed else R.string.hub_wrist_gate_off),
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                contentColor = if (wristGateEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                dotColor = if (wristGateEnabled) MaterialTheme.colorScheme.primary else null,
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.HealthAndSafety,
-                    contentDescription = null,
-                    tint = if (healthAccess == HealthAccess.GRANTED) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text =
-                    stringResource(
-                        when (healthAccess) {
-                            HealthAccess.GRANTED -> R.string.hub_health_synced
-                            HealthAccess.NOT_GRANTED -> R.string.hub_health_optional
-                            HealthAccess.UNAVAILABLE -> R.string.hub_health_unavailable
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Shield,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.size(13.dp),
-                )
-                Text(
-                    text = stringResource(R.string.hub_on_device_badge),
-                    style = ZenTheme.typographyTokens.labelStatus,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiniWaveformGlyph(color: androidx.compose.ui.graphics.Color) {
-    val heights = listOf(0.35f, 0.7f, 1.0f, 0.55f, 0.8f, 0.3f)
-    Canvas(modifier = Modifier.size(width = 36.dp, height = 18.dp)) {
-        val barWidth = 3.dp.toPx()
-        val gap = (size.width - barWidth * heights.size) / (heights.size - 1)
-        heights.forEachIndexed { idx, frac ->
-            val h = size.height * frac
-            val x = idx * (barWidth + gap)
-            val y = (size.height - h) / 2f
-            drawRoundRect(
-                color = color.copy(alpha = 0.55f + frac * 0.45f),
-                topLeft = Offset(x, y),
-                size = Size(barWidth, h),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun MiniLevelBars(accentColor: androidx.compose.ui.graphics.Color) {
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val heights = listOf(0.35f, 0.55f, 0.4f, 0.9f, 0.45f)
-    Canvas(modifier = Modifier.size(width = 44.dp, height = 24.dp)) {
-        val barWidth = 5.dp.toPx()
-        val gap = (size.width - barWidth * heights.size) / (heights.size - 1)
-        heights.forEachIndexed { idx, frac ->
-            val h = size.height * frac
-            val x = idx * (barWidth + gap)
-            drawRoundRect(
-                color = if (idx == 2) accentColor else track,
-                topLeft = Offset(x, size.height - h),
-                size = Size(barWidth, h),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun FeatureEntryCard(
+private fun FeatureEntryRow(
     entry: FeatureEntry,
     onClick: () -> Unit,
 ) {
@@ -1050,34 +907,15 @@ private fun FeatureEntryCard(
         onClick = onClick,
         modifier = Modifier.zenMinTouchTarget().testTag("feature_card_${entry.id}"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Icon(
-                imageVector = entry.icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(26.dp),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(entry.titleRes),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(entry.subtitleRes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        Text(
+            text = stringResource(entry.titleRes),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = stringResource(entry.subtitleRes),
+            style = ZenTheme.typographyTokens.secondaryReadable,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
-}
-
-private fun formatHubDb(db: Float): String {
-    val n = db.roundToInt()
-    return if (n < 0) "−${-n} dB" else "$n dB"
 }

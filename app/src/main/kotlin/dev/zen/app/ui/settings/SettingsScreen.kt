@@ -101,6 +101,7 @@ fun SettingsRouteScreen(
         onShowCompletionNotificationChanged = viewModel::onShowCompletionNotificationChanged,
         onLatchNightSafe = viewModel::onLatchNightSafe,
         onReleaseNightSafeLatch = viewModel::onReleaseNightSafeLatch,
+        onNightWindowChanged = viewModel::onNightWindowChanged,
         modifier = modifier,
         onOpenWatchSetup = onOpenWatchSetup,
     )
@@ -126,6 +127,7 @@ fun SettingsScreen(
     onOpenWatchSetup: () -> Unit = {},
     onLatchNightSafe: () -> Unit = {},
     onReleaseNightSafeLatch: () -> Unit = {},
+    onNightWindowChanged: (Int, Int) -> Unit = { _, _ -> },
 ) {
     val settings = uiState.settings
     var showSovereigntySheet by rememberSaveable { mutableStateOf(false) }
@@ -305,6 +307,46 @@ fun SettingsScreen(
                                         )
                                     },
                                 )
+                            }
+                        }
+                    }
+                    if (settings.autoNightAmber) {
+                        val startHour = settings.nightWindowStartMinutes / 60
+                        val endHour = settings.nightWindowEndMinutes / 60
+                        Column(
+                            modifier = Modifier.fillMaxWidth().testTag("settings_night_window"),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text =
+                                "Night schedule: %02d:00–%02d:00 (used for Night-safe light & Tonight suggestion)"
+                                    .format(startHour, endHour),
+                                style = ZenTheme.typographyTokens.secondaryReadable,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                listOf(
+                                    Triple("21:00–07:00", 21 * 60, 7 * 60),
+                                    Triple("22:00–06:00", 22 * 60, 6 * 60),
+                                    Triple("20:00–05:00", 20 * 60, 5 * 60),
+                                    Triple("09:00–17:00", 9 * 60, 17 * 60),
+                                ).forEach { (label, startMin, endMin) ->
+                                    val selected =
+                                        settings.nightWindowStartMinutes == startMin &&
+                                            settings.nightWindowEndMinutes == endMin
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onNightWindowChanged(startMin, endMin) },
+                                        label = { Text(label) },
+                                        modifier =
+                                        Modifier
+                                            .zenMinTouchTarget(spacing.minControlHeight)
+                                            .testTag("night_window_${startMin}_$endMin"),
+                                    )
+                                }
                             }
                         }
                     }

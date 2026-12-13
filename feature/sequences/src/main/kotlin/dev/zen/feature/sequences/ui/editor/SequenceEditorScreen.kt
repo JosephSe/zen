@@ -61,7 +61,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.zen.core.designsystem.component.StageStrip
+import dev.zen.core.designsystem.component.InstrumentAxis
+import dev.zen.core.designsystem.component.PrimaryAction
+import dev.zen.core.designsystem.component.SequenceScore
 import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.ZenDimens
@@ -69,9 +71,11 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
 import dev.zen.feature.sequences.domain.SadhanaDepth
+import dev.zen.feature.sequences.domain.SadhanaScaler
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
-import dev.zen.feature.sequences.ui.list.toCard
+import dev.zen.feature.sequences.domain.toScoreItems
+import dev.zen.feature.sequences.domain.truthfulSummaryLabel
 import dev.zen.feature.sequences.ui.start.StartDepthSheet
 import dev.zen.feature.sequences.ui.start.depthPreviews
 import sh.calvin.reorderable.ReorderableItem
@@ -115,6 +119,7 @@ fun SequenceEditorScreen(
     var specSheetKey by rememberSaveable { mutableStateOf<String?>(null) }
     var bellTarget by remember { mutableStateOf<BellTarget?>(null) }
     var startSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var previewDepth by rememberSaveable { mutableStateOf(SadhanaDepth.DAILY) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -173,6 +178,8 @@ fun SequenceEditorScreen(
             else ->
                 EditorContent(
                     uiState = uiState,
+                    previewDepth = previewDepth,
+                    onPreviewDepthChange = { previewDepth = it },
                     actions = actions,
                     onOpenSpec = { specSheetKey = it },
                     onOpenBell = { bellTarget = it },
@@ -199,6 +206,10 @@ fun SequenceEditorScreen(
             isPreviewPlaying = uiState.isBellPreviewPlaying,
             onPreviewBell = actions::previewBell,
             onStopPreview = actions::stopBellPreview,
+            previewDepth = previewDepth,
+            wavePreviewElapsedMs = uiState.wavePreviewElapsedMs,
+            onPreviewWave = actions::previewWaveCycle,
+            onStopWavePreview = actions::stopWavePreview,
         )
     }
 
@@ -267,6 +278,8 @@ fun SequenceEditorScreen(
 @Composable
 private fun EditorContent(
     uiState: SequenceEditorUiState,
+    previewDepth: SadhanaDepth,
+    onPreviewDepthChange: (SadhanaDepth) -> Unit,
     actions: SequenceEditorActions,
     onOpenSpec: (String) -> Unit,
     onOpenBell: (BellTarget) -> Unit,
@@ -289,7 +302,11 @@ private fun EditorContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "header") {
-            EditorHeader(uiState = uiState, onNameChange = actions::setName)
+            EditorHeader(
+                uiState = uiState,
+                previewDepth = previewDepth,
+                onNameChange = actions::setName,
+            )
         }
         item(key = "stages_header") {
             SectionLabel(stringResource(R.string.editor_stages_header))
@@ -357,18 +374,46 @@ private fun EditorContent(
         item(key = "settings") {
             SequenceSettingsSection(uiState = uiState, actions = actions, onOpenBell = onOpenBell)
         }
+        item(key = "preview_depth_bar") {
+            EditorDepthPreviewBar(
+                selectedDepth = previewDepth,
+                onSelectDepth = onPreviewDepthChange,
+                onBeginWithDepth = { actions.start(previewDepth) },
+                enabled = uiState.isEditable,
+            )
+        }
     }
 }
 
 @Composable
 private fun EditorHeader(
     uiState: SequenceEditorUiState,
+    previewDepth: SadhanaDepth,
     onNameChange: (String) -> Unit,
 ) {
     // Local text state: the field never waits on a StateFlow round-trip, so the cursor never jumps.
     // Not saveable: the buffer is the truth, and only Undo changes it behind the field's back.
     var name by remember(uiState.undoGeneration) { mutableStateOf(uiState.name) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val savedSequence = remember(uiState.stages, uiState.name, uiState.harmonicProgression) {
+        uiState.toSequence(PersistedMeta(createdAt = Instant.EPOCH))
+    }
+    val scaledPreview = remember(savedSequence, previewDepth) { SadhanaScaler.scale(savedSequence, previewDepth) }
+    val depthLabel =
+        stringResource(
+            when (previewDepth) {
+                SadhanaDepth.SHORT -> R.string.depth_short
+                SadhanaDepth.DAILY -> R.string.depth_daily
+                SadhanaDepth.DEEP -> R.string.depth_deep
+            },
+        )
+    val modeBanner =
+        if (previewDepth == SadhanaDepth.DAILY) {
+            stringResource(R.string.editor_mode_editing_saved)
+        } else {
+            stringResource(R.string.editor_mode_previewing, depthLabel)
+        }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = name,
             onValueChange = {
@@ -381,12 +426,62 @@ private fun EditorHeader(
             modifier = Modifier.fillMaxWidth().testTag("editor_name"),
         )
         Text(
-            text = uiState.summary.label(stringResource(R.string.sequences_open_suffix)),
+            text = scaledPreview.truthfulSummaryLabel(),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("editor_summary"),
         )
-        StageStrip(segments = uiState.previewSegments())
+        Text(
+            text = modeBanner,
+            style = ZenTheme.typographyTokens.instrumentLabel,
+            color = if (previewDepth == SadhanaDepth.DAILY) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.testTag("editor_mode_banner"),
+        )
+        InstrumentAxis()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditorDepthPreviewBar(
+    selectedDepth: SadhanaDepth,
+    onSelectDepth: (SadhanaDepth) -> Unit,
+    onBeginWithDepth: () -> Unit,
+    enabled: Boolean,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp).testTag("editor_depth_preview_bar"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        InstrumentAxis()
+        SectionLabel(stringResource(R.string.editor_preview_depth_label))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SadhanaDepth.entries.forEach { depth ->
+                val label =
+                    stringResource(
+                        when (depth) {
+                            SadhanaDepth.SHORT -> R.string.depth_short
+                            SadhanaDepth.DAILY -> R.string.depth_daily
+                            SadhanaDepth.DEEP -> R.string.depth_deep
+                        },
+                    )
+                FilterChip(
+                    selected = selectedDepth == depth,
+                    onClick = { onSelectDepth(depth) },
+                    label = { Text(label) },
+                    modifier = Modifier.zenMinTouchTarget().testTag("editor_preview_depth_${depth.name}"),
+                )
+            }
+        }
+        PrimaryAction(
+            text = stringResource(R.string.editor_begin_with_values),
+            onClick = onBeginWithDepth,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().testTag("editor_begin_with_preview"),
+        )
     }
 }
 
@@ -566,5 +661,3 @@ private fun SequenceSettingsSection(
         }
     }
 }
-
-private fun SequenceEditorUiState.previewSegments() = toSequence(PersistedMeta(createdAt = Instant.EPOCH)).toCard().segments
