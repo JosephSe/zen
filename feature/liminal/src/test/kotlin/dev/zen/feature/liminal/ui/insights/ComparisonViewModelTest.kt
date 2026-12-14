@@ -57,6 +57,20 @@ class ComparisonViewModelTest {
         assertThat(sleep.reads).hasSize(2)
     }
 
+    @Test
+    fun refreshHealthClearsStagesWhenTheGrantIsRevoked() = runTest(mainDispatcherRule.testDispatcher) {
+        lateinit var sleep: FakeSleepStageSource
+        val vm = viewModel(mapOf(8L to "com.example.a")) { sleep = it }
+        assertThat(vm.uiState.value.sleepRead).isTrue()
+        assertThat(vm.uiState.value.report?.rem?.inRem).isEqualTo(1)
+        sleep.access = HealthAccess.NOT_GRANTED
+        vm.refreshHealth()
+        runCurrent()
+        assertThat(vm.uiState.value.sleepRead).isFalse()
+        assertThat(vm.uiState.value.report?.rem).isNull()
+        assertThat(sleep.reads).hasSize(1)
+    }
+
     private fun TestScope.viewModel(
         preferred: Map<Long, String>,
         hook: (FakeSleepStageSource) -> Unit = {},

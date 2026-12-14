@@ -79,9 +79,12 @@ constructor(
         protocol.value = mode
     }
 
-    /** Re-reads sleep after the owner returns from Health Connect with permission already granted. */
+    /**
+     * Re-reads sleep when the owner returns from Health Connect.
+     * A new grant reads the stages. A revoked grant clears them instead of keeping the last read.
+     */
     fun refreshHealth() {
-        if (sleep.access() == HealthAccess.GRANTED) healthReads.update { it + 1 }
+        healthReads.update { it + 1 }
     }
 
     private suspend fun readSleep(list: List<NightRecord>, origins: Map<Long, String>): Assembled {
