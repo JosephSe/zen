@@ -15,6 +15,7 @@ import dev.zen.app.ui.settings.SettingsRouteScreen
 import dev.zen.app.ui.settings.SettingsViewModel
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.designsystem.FeatureEntry
+import dev.zen.feature.liminal.navigation.CompareQuestionRoute
 import dev.zen.feature.liminal.navigation.LiminalHomeRoute
 import dev.zen.feature.liminal.navigation.LiminalInsightsRoute
 import dev.zen.feature.liminal.navigation.NightHistoryRoute
@@ -108,6 +109,7 @@ fun ZenNavHost(
                 onOpenSitHistory = { navController.navigate(HistoryRoute) },
                 onOpenNightHistory = { navController.navigate(NightHistoryRoute) },
                 onOpenInsights = { navController.navigate(LiminalInsightsRoute) },
+                onOpenComparison = { navController.navigate(CompareQuestionRoute) { launchSingleTop = true } },
             )
         }
 

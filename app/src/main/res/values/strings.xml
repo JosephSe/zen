@@ -162,4 +162,6 @@
     <string name="journal_night_history_subtitle">Bookmarks, voice recalls, and overnight logs</string>
     <string name="journal_insights_title">Sleep &amp; correlations</string>
     <string name="journal_insights_subtitle">Read sleep already on this device and compare nights</string>
+    <string name="journal_compare_title">Compare a question</string>
+    <string name="journal_compare_subtitle">Denominators, missing recall, and imported labels</string>
 </resources>

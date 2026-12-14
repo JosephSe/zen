@@ -7,8 +7,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.IoDispatcher
 import dev.zen.core.common.PendingDeletion
+import dev.zen.core.common.ThemeMode
 import dev.zen.core.datastore.RecallDraftStore
 import dev.zen.core.datastore.SettingsRepository
+import dev.zen.core.designsystem.theme.releasedDaytimeSettings
 import dev.zen.feature.liminal.data.AcousticProfileRepository
 import dev.zen.feature.liminal.data.HealthAccess
 import dev.zen.feature.liminal.data.NightHistoryRepository
@@ -25,6 +27,8 @@ import dev.zen.feature.liminal.domain.PracticeSit
 import dev.zen.feature.liminal.domain.RecallStatus
 import dev.zen.feature.liminal.domain.RemHitRate
 import dev.zen.feature.liminal.domain.RemWindowAdvisor
+import dev.zen.feature.liminal.domain.SleepBandKind
+import dev.zen.feature.liminal.domain.SleepStage
 import dev.zen.feature.liminal.domain.SleepStageInterval
 import dev.zen.feature.liminal.domain.SweetSpot
 import dev.zen.feature.liminal.domain.SweetSpots
@@ -54,6 +58,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.LocalTime
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
@@ -96,17 +101,40 @@ data class NightSummaryUiState(
     val evidenceRequested: Boolean = false,
     /** Aligned tracks. Null keeps the older chart for callers that have not built one. */
     val trace: NightTrace? = null,
+    /** Wall time of the sleep read that produced [sleepStages]. Null until a read returns. */
+    val sleepReadAtWall: Long? = null,
 ) {
     val surface: JournalSurface
         get() = journalSurface(record?.recallStatus ?: RecallStatus.UNKNOWN, evidenceRequested)
 
-    /** Ghost Chimes that landed in wearable REM; `null` without stages. */
+    /**
+     * Ghost chimes inside a selected, known stage. A night that still needs a source, and Unknown
+     * bands, are left out. This is the legacy fraction, scored on the assembled trace.
+     */
     val remHitRate: RemHitRate?
         get() {
             val night = record ?: return null
-            val read = sleepStages?.takeIf { it.isNotEmpty() } ?: return null
-            return RemWindowAdvisor.hitRate(night, read)
+            val built = trace
+            val intervals =
+                if (built != null) {
+                    if (!built.sleepRead || built.sleep.needsChoice) return null
+                    built.sleepBands.filter { it.kind != SleepBandKind.UNKNOWN }.map { band ->
+                        SleepStageInterval(band.startWall, band.endWall, band.kind.toStage())
+                    }
+                } else {
+                    sleepStages?.takeIf { it.isNotEmpty() } ?: return null
+                }
+            if (intervals.isEmpty()) return null
+            return RemWindowAdvisor.hitRate(night, intervals)
         }
+}
+
+private fun SleepBandKind.toStage(): SleepStage = when (this) {
+    SleepBandKind.AWAKE -> SleepStage.AWAKE
+    SleepBandKind.REM -> SleepStage.REM
+    SleepBandKind.LIGHT -> SleepStage.LIGHT
+    SleepBandKind.DEEP -> SleepStage.DEEP
+    SleepBandKind.UNKNOWN -> SleepStage.UNKNOWN
 }
 
 /**
@@ -205,6 +233,7 @@ constructor(
     /** Bumped to read the stages again with the permission unchanged. */
     private val healthReads = MutableStateFlow(0)
     private val stages = MutableStateFlow<List<SleepStageInterval>?>(null)
+    private val sleepReadAt = MutableStateFlow<Long?>(null)
 
     /** File names of deleted memos, by their Undo key: the bookmark's wall time. */
     private val deletedNames = ConcurrentHashMap<Long, String>()
@@ -222,8 +251,8 @@ constructor(
     private val memoState = combine(durations, playback, deletion.hiddenIds, deletion.pendingId, ::MemoState)
 
     private val extras =
-        combine(memoState, health, healthDenied, stages) { memo, access, denied, read ->
-            Extras(memo, access, denied && access != HealthAccess.GRANTED, read)
+        combine(memoState, health, healthDenied, stages, sleepReadAt) { memo, access, denied, read, readAt ->
+            Extras(memo, access, denied && access != HealthAccess.GRANTED, read, readAt)
         }
 
     val uiState: StateFlow<NightSummaryUiState> =
@@ -256,6 +285,7 @@ constructor(
                     healthDenied = extra.healthDenied,
                     sleepStages = extra.stages,
                     evidenceRequested = recall.evidence,
+                    sleepReadAtWall = extra.readAt,
                     trace =
                     night?.let { current ->
                         NightTraceBuilder.build(
@@ -276,13 +306,15 @@ constructor(
         viewModelScope.launch {
             combine(record.map { it?.record }.distinctUntilChangedBy { it?.id }, health, healthReads) { night, access, _ -> night to access }
                 .collectLatest { (night, access) ->
-                    stages.value =
+                    val read =
                         if (night == null || access != HealthAccess.GRANTED) {
                             null
                         } else {
                             val (from, to) = RemWindowAdvisor.windowOf(night)
                             RemWindowAdvisor.stagesFor(night, sleep.stages(from, to))
                         }
+                    stages.value = read
+                    sleepReadAt.value = if (read == null) null else System.currentTimeMillis()
                 }
         }
         // Memo lengths are read from the files once, off the main thread.
@@ -497,10 +529,25 @@ constructor(
         evidenceRequested.value = true
     }
 
-    /** Releases the night-safe latch. It does not change the theme preference. */
+    /**
+     * Releases Night Amber on this journal night. Inside the night window, auto night amber turns
+     * off so the clock does not restore it. An explicit Night Amber theme returns to Calm dark.
+     */
     fun useDaytimeLight() {
         val repository = settings ?: return
-        appScope.launch { repository.setNightSafeLatched(false) }
+        appScope.launch {
+            repository.update { current ->
+                val (theme, auto) =
+                    releasedDaytimeSettings(
+                        theme = current.theme,
+                        autoNightAmber = current.autoNightAmber,
+                        schedule = current.nightWindowSchedule,
+                        now = LocalTime.now(),
+                        restoredTheme = ThemeMode.CALM_DARK,
+                    )
+                current.copy(theme = theme, autoNightAmber = auto, nightSafeLatched = false)
+            }
+        }
     }
 
     fun chooseOrigin(originId: String) {
@@ -582,6 +629,7 @@ constructor(
         val health: HealthAccess,
         val healthDenied: Boolean,
         val stages: List<SleepStageInterval>?,
+        val readAt: Long?,
     )
 
     companion object {

@@ -570,6 +570,17 @@ private fun GateAdviceBlock(state: InsightsUiState, rem: RemOverview, onTuneGate
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.testTag("insights_rem_onset"),
         )
+        val sources = rem.sleepSources
+        Text(
+            text =
+            if (sources.isEmpty()) {
+                stringResource(R.string.insights_gate_source_unlabeled)
+            } else {
+                stringResource(R.string.insights_gate_source, sources.joinToString())
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag("insights_gate_source"),
+        )
         if (state.nightArmed) {
             Text(
                 text = stringResource(R.string.insights_gate_armed),

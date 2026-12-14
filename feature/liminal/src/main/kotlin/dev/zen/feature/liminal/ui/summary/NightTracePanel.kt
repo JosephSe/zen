@@ -21,7 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -41,7 +44,10 @@ import kotlin.math.abs
 private const val PAN_SLOP_DP = 12f
 private const val CURSOR_SLOP_DP = 24f
 
-/** Previous, whole-night, and next windows. A full window steps into a half; a zoomed window pans by half its span. */
+/**
+ * Previous, whole-night, and next windows.
+ * A full window opens each half. A shorter window pans by half its span and keeps that span.
+ */
 internal fun traceWindow(
     fullStart: Long,
     fullEnd: Long,
@@ -50,25 +56,46 @@ internal fun traceWindow(
     step: Int,
 ): Pair<Long, Long> {
     if (step == 0 || fullEnd <= fullStart) return fullStart to fullEnd
-    val span = (viewEnd - viewStart).coerceAtLeast(1L)
-    val atFull = viewStart <= fullStart && viewEnd >= fullEnd
-    val width = if (atFull) (span / 2L).coerceAtLeast(1L) else span
+    val fullSpan = fullEnd - fullStart
+    val span = (viewEnd - viewStart).coerceIn(1L, fullSpan)
+    val atFull = span >= fullSpan
+    val width = if (atFull) (fullSpan / 2L).coerceAtLeast(1L) else span
     val shift = if (atFull) 0L else width / 2L
     val rawStart =
         when {
             step < 0 && atFull -> fullStart
             step < 0 -> viewStart - shift
-            atFull -> fullStart + span / 2L
+            atFull -> fullStart + fullSpan / 2L
             else -> viewStart + shift
         }
-    val start = rawStart.coerceIn(fullStart, (fullEnd - 1L).coerceAtLeast(fullStart))
-    val end = (start + width).coerceIn(start + 1L, fullEnd)
-    return start to end
+    val maxStart = (fullEnd - width).coerceAtLeast(fullStart)
+    val start = rawStart.coerceIn(fullStart, maxStart)
+    return start to (start + width).coerceAtMost(fullEnd)
+}
+
+/**
+ * Moves the visible span by [dxFraction] of its width.
+ * Positive [dxFraction] follows a finger moving right, toward earlier time, and the span does not change.
+ */
+internal fun panWindow(
+    fullStart: Long,
+    fullEnd: Long,
+    viewStart: Long,
+    viewEnd: Long,
+    dxFraction: Float,
+): Pair<Long, Long> {
+    val fullSpan = (fullEnd - fullStart).coerceAtLeast(1L)
+    val span = (viewEnd - viewStart).coerceIn(1L, fullSpan)
+    if (span >= fullSpan) return fullStart to fullEnd
+    val shift = (dxFraction * span).toLong()
+    val start = (viewStart - shift).coerceIn(fullStart, fullEnd - span)
+    return start to (start + span)
 }
 
 /**
  * Four-track night trace (plan 0004 §3.7, U4.2).
- * Unknown sleep is outlined, not filled as Light. Gaps are empty. At large type the list is primary.
+ * Known stages are separate rows. Unknown is hatched, not filled as Light. Gaps are empty.
+ * At large type the list is primary and the canvas is decorative.
  */
 @Composable
 internal fun NightTracePanel(
@@ -76,6 +103,8 @@ internal fun NightTracePanel(
     onChooseOrigin: (String) -> Unit,
     onCompare: () -> Unit,
     modifier: Modifier = Modifier,
+    clock: (Long) -> String = { "" },
+    sleepReadAtWall: Long? = null,
 ) {
     val fullStart = trace.windowStart
     val fullEnd = trace.windowEnd
@@ -106,6 +135,7 @@ internal fun NightTracePanel(
         } else if (trace.sleepBands.isEmpty()) {
             Text(text = stringResource(R.string.trace_sleep_empty), style = MaterialTheme.typography.bodyMedium)
         }
+        SleepProvenance(trace, sleepReadAtWall, clock, sourceTag = "trace_source", readTag = "trace_read_at")
         if (trace.uncertainOutputs > 0) {
             Text(
                 text = stringResource(R.string.trace_uncertain, trace.uncertainOutputs),
@@ -117,15 +147,13 @@ internal fun NightTracePanel(
             trace = trace,
             viewStart = viewStart,
             viewEnd = viewEnd,
+            selectedIndex = selected,
             largeFont = largeFont,
             onSelect = { selected = it },
             onPan = { dxFraction ->
-                val span = (viewEnd - viewStart).coerceAtLeast(1L)
-                val shift = (dxFraction * span).toLong()
-                val movedStart = (viewStart - shift).coerceIn(fullStart, (fullEnd - 1L).coerceAtLeast(fullStart))
-                val movedEnd = (movedStart + span).coerceIn(movedStart + 1L, fullEnd)
-                viewStart = movedStart
-                viewEnd = movedEnd
+                val (start, end) = panWindow(fullStart, fullEnd, viewStart, viewEnd, dxFraction)
+                viewStart = start
+                viewEnd = end
             },
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -155,7 +183,7 @@ internal fun NightTracePanel(
         }
         selected?.let { index -> trace.facts.getOrNull(index) }?.let { fact ->
             Text(
-                text = factLabel(fact, unknownLabel, gapLabel),
+                text = timedFact(fact, clock, unknownLabel, gapLabel),
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.testTag("trace_selected"),
             )
@@ -165,7 +193,7 @@ internal fun NightTracePanel(
                 onClick = { selected = index },
                 modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("trace_fact_$index"),
             ) {
-                Text(factLabel(fact, unknownLabel, gapLabel))
+                Text(timedFact(fact, clock, unknownLabel, gapLabel))
             }
         }
         TextButton(
@@ -178,10 +206,39 @@ internal fun NightTracePanel(
 }
 
 @Composable
+internal fun SleepProvenance(
+    trace: NightTrace?,
+    readAtWall: Long?,
+    clock: (Long) -> String,
+    sourceTag: String,
+    readTag: String,
+) {
+    if (trace?.sleepRead != true || trace.sleep.needsChoice) return
+    val source = trace.sleep.selectedOriginId?.takeIf { it.isNotBlank() }
+    Text(
+        text =
+        if (source == null) {
+            stringResource(R.string.trace_source_unlabeled)
+        } else {
+            stringResource(R.string.trace_source, source)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.testTag(sourceTag),
+    )
+    val readAt = readAtWall?.let(clock)?.takeIf { it.isNotEmpty() } ?: return
+    Text(
+        text = stringResource(R.string.trace_read_at, readAt),
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.testTag(readTag),
+    )
+}
+
+@Composable
 private fun TraceCanvas(
     trace: NightTrace,
     viewStart: Long,
     viewEnd: Long,
+    selectedIndex: Int?,
     largeFont: Boolean,
     onSelect: (Int?) -> Unit,
     onPan: (Float) -> Unit,
@@ -229,7 +286,7 @@ private fun TraceCanvas(
                         if (dragged && size.width > 0) {
                             val delta = change.position.x - previousX
                             previousX = change.position.x
-                            onPan(-delta / size.width)
+                            onPan(delta / size.width)
                         }
                     }
                 }
@@ -239,30 +296,41 @@ private fun TraceCanvas(
         modifier =
         Modifier
             .fillMaxWidth()
-            .height(112.dp)
+            .height(200.dp)
             .then(input)
             .testTag("trace_canvas"),
     ) {
         val span = (viewEnd - viewStart).coerceAtLeast(1L).toFloat()
-        fun xOf(wall: Long): Float = ((wall - viewStart).toFloat() / span).coerceIn(0f, 1f) * size.width
-        val row = size.height / 4f
+
+        fun xOf(wall: Long): Float = ((wall - viewStart).toFloat() / span) * size.width
+
+        fun segment(startWall: Long, endWall: Long): Pair<Float, Float>? {
+            val from = maxOf(startWall, viewStart)
+            val to = minOf(endWall, viewEnd)
+            if (to <= from) return null
+            return xOf(from) to xOf(to)
+        }
+
+        fun markX(wall: Long): Float? = if (wall < viewStart || wall >= viewEnd) null else xOf(wall)
+
+        val track = size.height / 4f
+        val lane = track / 5f
         trace.practice.forEach { sit ->
-            val left = xOf(sit.startWall)
-            val right = xOf(sit.endWall)
+            val (left, right) = segment(sit.startWall, sit.endWall) ?: return@forEach
             drawRoundRect(
                 color = practiceColor,
-                topLeft = Offset(left, row * 0.25f),
-                size = Size((right - left).coerceAtLeast(2f), row * 0.5f),
+                topLeft = Offset(left, track * 0.25f),
+                size = Size((right - left).coerceAtLeast(2f), track * 0.5f),
                 cornerRadius = CornerRadius(4f, 4f),
             )
         }
         trace.sleepBands.forEach { band ->
-            val left = xOf(band.startWall)
-            val right = xOf(band.endWall)
-            val top = row + row * 0.2f
-            val bandSize = Size((right - left).coerceAtLeast(2f), row * 0.6f)
+            val (left, right) = segment(band.startWall, band.endWall) ?: return@forEach
+            val top = track + lane * band.kind.lane() + lane * 0.15f
+            val width = (right - left).coerceAtLeast(2f)
+            val bandHeight = lane * 0.7f
             if (band.kind == SleepBandKind.UNKNOWN) {
-                drawRect(color = unknownColor, topLeft = Offset(left, top), size = bandSize, style = Stroke(width = 2f))
+                drawHatched(unknownColor, left, top, width, bandHeight)
             } else {
                 val color =
                     when (band.kind) {
@@ -272,23 +340,54 @@ private fun TraceCanvas(
                         SleepBandKind.DEEP -> deep
                         SleepBandKind.UNKNOWN -> unknownColor
                     }
-                drawRect(color = color, topLeft = Offset(left, top), size = bandSize)
+                drawRect(color = color, topLeft = Offset(left, top), size = Size(width, bandHeight))
             }
         }
         trace.outputs.forEach { mark ->
-            val x = xOf(mark.atWall)
-            val y = row * 2.5f
+            val x = markX(mark.atWall) ?: return@forEach
+            val y = track * 2.5f
             if (mark.kind == OutputKind.SKIPPED) {
                 drawLine(cueColor, Offset(x - 4f, y - 4f), Offset(x + 4f, y + 4f), strokeWidth = 2f)
                 drawLine(cueColor, Offset(x - 4f, y + 4f), Offset(x + 4f, y - 4f), strokeWidth = 2f)
             } else {
-                drawLine(cueColor, Offset(x, row * 2f), Offset(x, row * 3f), strokeWidth = 2f)
+                drawLine(cueColor, Offset(x, track * 2f), Offset(x, track * 3f), strokeWidth = 2f)
             }
         }
         trace.recalls.forEach { mark ->
-            drawCircle(color = recallColor, radius = 5f, center = Offset(xOf(mark.atWall), row * 3.5f))
+            val x = markX(mark.atWall) ?: return@forEach
+            drawCircle(color = recallColor, radius = 5f, center = Offset(x, track * 3.5f))
+        }
+        selectedIndex?.let { trace.facts.getOrNull(it)?.atWall }?.let { markX(it) }?.let { x ->
+            drawLine(cueColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2f)
         }
     }
+}
+
+private fun SleepBandKind.lane(): Int = when (this) {
+    SleepBandKind.AWAKE -> 0
+    SleepBandKind.REM -> 1
+    SleepBandKind.LIGHT -> 2
+    SleepBandKind.DEEP -> 3
+    SleepBandKind.UNKNOWN -> 4
+}
+
+private fun DrawScope.drawHatched(color: Color, left: Float, top: Float, width: Float, height: Float) {
+    drawRect(color = color, topLeft = Offset(left, top), size = Size(width, height), style = Stroke(width = 2f))
+    clipRect(left, top, left + width, top + height) {
+        var x = left - height
+        val end = left + width
+        while (x < end) {
+            drawLine(color, Offset(x, top + height), Offset(x + height, top), strokeWidth = 2f)
+            x += 8f
+        }
+    }
+}
+
+@Composable
+private fun timedFact(fact: TraceFact, clock: (Long) -> String, unknown: String, gap: String): String {
+    val label = factLabel(fact, unknown, gap)
+    val time = clock(fact.atWall)
+    return if (time.isEmpty()) label else "$time · $label"
 }
 
 @Composable

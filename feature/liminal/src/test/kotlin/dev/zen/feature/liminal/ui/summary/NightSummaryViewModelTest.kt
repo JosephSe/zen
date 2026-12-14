@@ -3,8 +3,12 @@ package dev.zen.feature.liminal.ui.summary
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.common.ThemeMode
 import dev.zen.core.datastore.RecallDraftStore
+import dev.zen.core.datastore.SettingsRepository
+import dev.zen.core.datastore.ZenSettings
 import dev.zen.core.testing.FakeClock
+import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.liminal.data.HealthAccess
 import dev.zen.feature.liminal.domain.AcousticProfile
@@ -65,6 +69,7 @@ class NightSummaryViewModelTest {
     private fun TestScope.viewModel(
         sessionId: Long = 0L,
         drafts: RecallDraftStore = RecallDraftStore.None,
+        settings: SettingsRepository? = null,
     ): NightSummaryViewModel {
         val vm =
             NightSummaryViewModel(
@@ -77,6 +82,7 @@ class NightSummaryViewModelTest {
                 io = mainDispatcherRule.testDispatcher,
                 sleep = sleep,
                 drafts = drafts,
+                settings = settings,
             )
         backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
@@ -278,6 +284,43 @@ class NightSummaryViewModelTest {
         assertThat(drafts.texts.value[2L]).isEqualTo("not yet")
         assertThat(drafts.clearedPrompts).containsExactly(2L)
         assertThat(history.journalSaves).isEmpty()
+
+        vm.saveRecall()
+        runCurrent()
+        val completed = history.nights.value.single { it.id == 2L }
+        assertThat(completed.notes).isEqualTo("not yet")
+        assertThat(completed.recallStatus).isEqualTo(RecallStatus.COMPLETE)
+    }
+
+    @Test
+    fun wearable_twoOriginsWithoutAChoice_doesNotScoreASplicedHitRate() = runTest(mainDispatcherRule.testDispatcher) {
+        val night = history.nights.value.single { it.id == 2L }
+        sleep.stages =
+            listOf(
+                SleepStageInterval(night.startedWall, night.endedWall, SleepStage.REM, originId = "a", recordId = "1", modifiedAtWall = 1),
+                SleepStageInterval(night.startedWall, night.endedWall, SleepStage.LIGHT, originId = "b", recordId = "2", modifiedAtWall = 1),
+            )
+        sleep.access = HealthAccess.GRANTED
+        val state = viewModel(2L).uiState.value
+        assertThat(state.remHitRate).isNull()
+        assertThat(state.trace?.sleep?.needsChoice).isTrue()
+    }
+
+    @Test
+    fun wearable_unknownStage_isNotAHitRateDenominator() = runTest(mainDispatcherRule.testDispatcher) {
+        sleep.stages = listOf(SleepStageInterval(WALL0 + 280 * MIN, WALL0 + 330 * MIN, SleepStage.UNKNOWN))
+        sleep.access = HealthAccess.GRANTED
+        assertThat(viewModel(2L).uiState.value.remHitRate).isNull()
+    }
+
+    @Test
+    fun useDaytimeLight_clearsTheLatchWithoutReplacingADayTheme() = runTest(mainDispatcherRule.testDispatcher) {
+        val repo = FakeSettingsRepository(ZenSettings(theme = ThemeMode.DYNAMIC, autoNightAmber = false, nightSafeLatched = true))
+        val vm = viewModel(2L, settings = repo)
+        vm.useDaytimeLight()
+        runCurrent()
+        assertThat(repo.current.nightSafeLatched).isFalse()
+        assertThat(repo.current.theme).isEqualTo(ThemeMode.DYNAMIC)
     }
 
     private class MemoryDrafts : RecallDraftStore {

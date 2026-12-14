@@ -21,10 +21,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
@@ -32,6 +36,8 @@ import dev.zen.feature.liminal.domain.ComparisonReport
 import dev.zen.feature.liminal.domain.CountFraction
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.ui.summary.modeName
+import java.util.Date
+import java.text.DateFormat as JavaDateFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +46,7 @@ fun ComparisonRouteScreen(
     onBack: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshHealth() }
     ComparisonScreen(state = state, onBack = onBack, onProtocol = viewModel::setProtocol)
 }
 
@@ -103,6 +110,16 @@ fun ComparisonScreen(
 
 @Composable
 private fun ComparisonBody(report: ComparisonReport, state: ComparisonUiState) {
+    val context = LocalContext.current
+    val date = remember { JavaDateFormat.getDateInstance(JavaDateFormat.MEDIUM) }
+    val periodStart = report.periodStartWall
+    val periodEnd = report.periodEndWall
+    if (periodStart != null && periodEnd != null) {
+        Text(
+            text = stringResource(R.string.compare_period, date.format(Date(periodStart)), date.format(Date(periodEnd))),
+            modifier = Modifier.testTag("compare_period"),
+        )
+    }
     FractionLine(stringResource(R.string.compare_with), report.withEveningSit, "compare_with")
     FractionLine(stringResource(R.string.compare_without), report.withoutEveningSit, "compare_without")
     Text(
@@ -117,16 +134,9 @@ private fun ComparisonBody(report: ComparisonReport, state: ComparisonUiState) {
         text = stringResource(R.string.compare_no_bookmark, report.noBookmark),
         modifier = Modifier.testTag("compare_no_bookmark"),
     )
-    Text(
-        text = stringResource(R.string.compare_excluded, report.excludedFromExperienceRate),
-        modifier = Modifier.testTag("compare_excluded"),
-    )
     if (report.protocolMix.isNotEmpty()) {
         Text(
-            text =
-            report.protocolMix.entries.joinToString { (mode, count) ->
-                "${mode.name} $count"
-            },
+            text = protocolMixLabel(report.protocolMix),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.testTag("compare_protocols"),
         )
@@ -154,6 +164,15 @@ private fun ComparisonBody(report: ComparisonReport, state: ComparisonUiState) {
             modifier = Modifier.testTag("compare_source_choice"),
         )
     }
+}
+
+@Composable
+private fun protocolMixLabel(mix: Map<LiminalMode, Int>): String {
+    val parts = ArrayList<String>(mix.size)
+    for ((mode, count) in mix) {
+        parts += stringResource(modeName(mode)) + " " + count
+    }
+    return parts.joinToString()
 }
 
 @Composable

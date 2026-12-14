@@ -27,6 +27,8 @@ class ComparisonQuestionTest {
         assertThat(report.noRecollectionReported).isEqualTo(1)
         assertThat(report.noBookmark).isEqualTo(3)
         assertThat(report.rem).isNull()
+        assertThat(report.periodStartWall).isEqualTo(noSit.startedWall)
+        assertThat(report.periodEndWall).isEqualTo(listOf(withSit, blank, later, unknown, noSit).maxOf { it.endedWall })
     }
 
     @Test
@@ -117,6 +119,23 @@ class ComparisonQuestionTest {
         assertThat(withAwake.inRem).isEqualTo(1)
         assertThat(missing.fullyCoveredFollowUp).isEqualTo(0)
         assertThat(missing.awakeLabelWithin3Min).isEqualTo(0)
+    }
+
+    @Test
+    fun unknownBandDoesNotCountAsACoveredFollowUp() {
+        val cue = NightFixtures.chime(10)
+        val night = NightFixtures.record(id = 11, events = listOf(cue)).copy(recallStatus = RecallStatus.COMPLETE, cuesFired = 1)
+        val bands = listOf(SleepBand(cue.atWall, cue.atWall + 4 * NightFixtures.MIN, SleepBandKind.UNKNOWN))
+        val rem =
+            ComparisonQuestions.recollections(
+                listOf(night),
+                emptyList(),
+                sleepByNightId = mapOf(night.id to bands),
+                sleepRead = true,
+            ).rem ?: error("unknown")
+        assertThat(rem.fullyCoveredFollowUp).isEqualTo(0)
+        assertThat(rem.awakeLabelWithin3Min).isEqualTo(0)
+        assertThat(rem.unknownStage).isEqualTo(1)
     }
 
     private fun night(

@@ -781,6 +781,7 @@ class NightScreensTest {
             }
         }
         composeTestRule.onNodeWithTag("summary_timeline").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("summary_done").assertDoesNotExist()
         composeTestRule.onNodeWithTag("summary_memo_${memo.atWall}").assertDoesNotExist()
         composeTestRule.onNodeWithTag("recall_keep_recordings").assertIsDisplayed()
         composeTestRule.onNodeWithTag("recall_save").performClick()

@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -44,6 +45,7 @@ constructor(
     private val drafts: RecallDraftStore,
 ) : ViewModel() {
     private val protocol = MutableStateFlow<LiminalMode?>(null)
+    private val healthReads = MutableStateFlow(0)
     private val nights = history.observeNightsWithEvents()
     private val sits = practiceLog.observeSits()
     private val assembled = MutableStateFlow(Assembled(emptyMap(), 0, sleepRead = false))
@@ -68,13 +70,18 @@ constructor(
 
     init {
         viewModelScope.launch {
-            combine(nights, drafts.observePreferredOrigins()) { list, origins -> list to origins }
+            combine(nights, drafts.observePreferredOrigins(), healthReads) { list, origins, _ -> list to origins }
                 .collect { (list, origins) -> assembled.value = readSleep(list, origins) }
         }
     }
 
     fun setProtocol(mode: LiminalMode?) {
         protocol.value = mode
+    }
+
+    /** Re-reads sleep after the owner returns from Health Connect with permission already granted. */
+    fun refreshHealth() {
+        if (sleep.access() == HealthAccess.GRANTED) healthReads.update { it + 1 }
     }
 
     private suspend fun readSleep(list: List<NightRecord>, origins: Map<Long, String>): Assembled {

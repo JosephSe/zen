@@ -42,6 +42,7 @@ fun JournalRouteScreen(
     onOpenSitHistory: () -> Unit,
     onOpenNightHistory: () -> Unit,
     onOpenInsights: () -> Unit,
+    onOpenComparison: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val spacing = ZenTheme.spacing
@@ -93,6 +94,13 @@ fun JournalRouteScreen(
                 subtitle = stringResource(R.string.journal_insights_subtitle),
                 onClick = onOpenInsights,
                 testTag = "journal_insights",
+            )
+            InstrumentAxis()
+            JournalDoorRow(
+                title = stringResource(R.string.journal_compare_title),
+                subtitle = stringResource(R.string.journal_compare_subtitle),
+                onClick = onOpenComparison,
+                testTag = "journal_compare",
             )
             InstrumentAxis()
         }

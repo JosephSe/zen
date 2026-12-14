@@ -47,7 +47,20 @@ class ComparisonViewModelTest {
         assertThat(state.report?.rem?.knownStage).isEqualTo(1)
     }
 
-    private fun TestScope.viewModel(preferred: Map<Long, String>): ComparisonViewModel {
+    @Test
+    fun refreshHealthReadsSleepAgainWhenItIsAlreadyGranted() = runTest(mainDispatcherRule.testDispatcher) {
+        lateinit var sleep: FakeSleepStageSource
+        val vm = viewModel(emptyMap()) { sleep = it }
+        assertThat(sleep.reads).hasSize(1)
+        vm.refreshHealth()
+        runCurrent()
+        assertThat(sleep.reads).hasSize(2)
+    }
+
+    private fun TestScope.viewModel(
+        preferred: Map<Long, String>,
+        hook: (FakeSleepStageSource) -> Unit = {},
+    ): ComparisonViewModel {
         val night = record(id = 8L, events = listOf(chime(30)))
         val history = FakeNightHistoryRepository(listOf(night))
         val sleep =
@@ -73,6 +86,7 @@ class ComparisonViewModelTest {
                     ),
                 ),
             )
+        hook(sleep)
         val vm =
             ComparisonViewModel(
                 history = history,

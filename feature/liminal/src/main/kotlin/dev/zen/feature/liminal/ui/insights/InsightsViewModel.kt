@@ -45,6 +45,8 @@ data class RemOverview(
     val latestSyncedStages: List<SleepStageInterval> = emptyList(),
     /** The night [latestSyncedStages] belongs to, so the chart never mixes two different nights. */
     val latestSyncedNight: NightRecord? = null,
+    /** Health Connect origins present on the nights in this overview. Empty when none were labeled. */
+    val sleepSources: List<String> = emptyList(),
 )
 
 data class InsightsUiState(
@@ -164,6 +166,10 @@ constructor(
             advice = RemWindowAdvisor.advise(synced.map { (night, stages) -> RemNight(night.lightsOutWall, stages) }),
             latestSyncedStages = synced.firstOrNull()?.second.orEmpty(),
             latestSyncedNight = synced.firstOrNull()?.first,
+            sleepSources =
+            synced
+                .flatMap { (_, stages) -> stages.mapNotNull { it.originId?.takeIf(String::isNotBlank) } }
+                .distinct(),
         )
     }
 

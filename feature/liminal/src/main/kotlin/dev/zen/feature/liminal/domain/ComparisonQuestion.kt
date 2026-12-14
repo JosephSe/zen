@@ -37,6 +37,9 @@ data class ComparisonReport(
     val protocolMix: Map<LiminalMode, Int>,
     val excludedFromExperienceRate: Int,
     val rem: RemOverlap?,
+    /** Earliest and latest night in the filtered set. Null when that set is empty. */
+    val periodStartWall: Long? = null,
+    val periodEndWall: Long? = null,
 )
 
 object ComparisonQuestions {
@@ -62,6 +65,8 @@ object ComparisonQuestions {
             protocolMix = filtered.groupingBy { it.mode }.eachCount(),
             excludedFromExperienceRate = filtered.count { it.recallStatus != RecallStatus.COMPLETE },
             rem = if (sleepRead) overlap(filtered, sleepByNightId) else null,
+            periodStartWall = filtered.minOfOrNull { it.startedWall },
+            periodEndWall = filtered.maxOfOrNull { it.endedWall },
         )
     }
 
@@ -124,12 +129,12 @@ object ComparisonQuestions {
         }
     }
 
-    /** True when [bands] cover every instant of `[fromWall, toWall)` with no gap. */
+    /** True when known stage labels cover every instant of `[fromWall, toWall)`. Unknown is a gap. */
     internal fun covers(bands: List<SleepBand>, fromWall: Long, toWall: Long): Boolean {
         if (toWall <= fromWall) return true
         var cursor = fromWall
         bands
-            .filter { it.endWall > fromWall && it.startWall < toWall }
+            .filter { it.kind != SleepBandKind.UNKNOWN && it.endWall > fromWall && it.startWall < toWall }
             .sortedBy { it.startWall }
             .forEach { band ->
                 if (band.startWall > cursor) return false
