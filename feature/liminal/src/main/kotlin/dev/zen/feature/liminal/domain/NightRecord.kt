@@ -47,6 +47,8 @@ data class NightRecord(
     val tags: Set<NightTag> = emptySet(),
     /** Oldest first. */
     val events: List<NightLogEvent> = emptyList(),
+    /** Explicit first-light answer. [RecallStatus.UNKNOWN] is not "no experience". */
+    val recallStatus: RecallStatus = RecallStatus.UNKNOWN,
 ) {
     /**
      * Lights-out: three minutes after the start when conditioning ran (any pulse played or it

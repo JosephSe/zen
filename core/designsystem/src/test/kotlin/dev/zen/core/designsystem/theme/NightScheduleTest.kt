@@ -108,4 +108,29 @@ class NightScheduleTest {
             ),
         ).isEqualTo(LightPolicy.BLACK)
     }
+
+    @Test
+    fun releasedDaytimeSettings_insideTheWindowTurnsAutoOffAndKeepsADayTheme() {
+        val (theme, auto) =
+            releasedDaytimeSettings(
+                theme = ThemeMode.DYNAMIC,
+                autoNightAmber = true,
+                now = LocalTime.of(22, 30),
+            )
+        assertThat(theme).isEqualTo(ThemeMode.DYNAMIC)
+        assertThat(auto).isFalse()
+    }
+
+    @Test
+    fun releasedDaytimeSettings_afterTheWindowRestoresThePreviousTheme() {
+        val (theme, auto) =
+            releasedDaytimeSettings(
+                theme = ThemeMode.NIGHT_AMBER,
+                autoNightAmber = true,
+                now = LocalTime.of(8, 30),
+                restoredTheme = ThemeMode.SYSTEM,
+            )
+        assertThat(theme).isEqualTo(ThemeMode.SYSTEM)
+        assertThat(auto).isTrue()
+    }
 }

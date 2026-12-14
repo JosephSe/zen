@@ -20,6 +20,7 @@ import dev.zen.core.common.ReadinessSeverity
 import dev.zen.core.common.SanctumEntryContext
 import dev.zen.core.common.SanctumFace
 import dev.zen.core.common.SanctumFaceResolver
+import dev.zen.core.datastore.RecallDraftStore
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.ZenSettings
 import dev.zen.core.scheduling.BackgroundReliability
@@ -124,6 +125,8 @@ data class HomeUiState(
     val previewingTotem: Boolean = false,
     val armingNight: Boolean = false,
     val armErrorMessage: String? = null,
+    /** Night whose recall is still unanswered. Null hides the Sanctum line. */
+    val unfinishedRecallNightId: Long? = null,
 ) {
     val canStartSit: Boolean
         get() = activePractice == ActivePracticeType.NONE && primarySequence != null
@@ -155,6 +158,7 @@ class HomeViewModel internal constructor(
     private val powerStatus: PowerStatus?,
     private val haptics: HapticCuePlayer?,
     private val zonedDateTimeProvider: () -> ZonedDateTime,
+    private val recallDrafts: RecallDraftStore? = null,
 ) : ViewModel() {
     @Inject
     constructor(
@@ -174,6 +178,7 @@ class HomeViewModel internal constructor(
         audioRouteMonitor: AudioRouteMonitor,
         powerStatus: PowerStatus,
         haptics: HapticCuePlayer,
+        recallDrafts: RecallDraftStore,
     ) : this(
         activePracticeCoordinator = activePracticeCoordinator,
         settingsRepository = settingsRepository,
@@ -192,6 +197,7 @@ class HomeViewModel internal constructor(
         powerStatus = powerStatus,
         haptics = haptics,
         zonedDateTimeProvider = { ZonedDateTime.now() },
+        recallDrafts = recallDrafts,
     )
 
     /** 11-argument constructor preserved for existing MainAndHomeViewModelTest. */
@@ -490,8 +496,10 @@ class HomeViewModel internal constructor(
             AuxiliaryState(face, watch, health, previewing, arming, err)
         }
 
+    private val unfinishedRecall = recallDrafts?.promptNightId ?: flowOf(null)
+
     val uiState: StateFlow<HomeUiState> =
-        combine(coreDataFlow, environmentFlow, auxiliaryFlow) { core, env, aux ->
+        combine(coreDataFlow, environmentFlow, auxiliaryFlow, unfinishedRecall) { core, env, aux, recallNightId ->
             val exactAlarmsAllowed = env.reliability?.exactAlarmsAllowed ?: true
             val sitMutedLabel =
                 when {
@@ -579,6 +587,7 @@ class HomeViewModel internal constructor(
                 previewingTotem = aux.previewing,
                 armingNight = aux.arming,
                 armErrorMessage = aux.armError,
+                unfinishedRecallNightId = recallNightId,
             )
         }.stateIn(
             scope = viewModelScope,

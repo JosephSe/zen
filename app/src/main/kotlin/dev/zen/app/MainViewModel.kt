@@ -9,6 +9,7 @@ import dev.zen.core.common.ThemeMode
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.ZenSettings
 import dev.zen.core.designsystem.theme.isNightAmberWindow
+import dev.zen.core.designsystem.theme.releasedDaytimeSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -113,12 +114,15 @@ class MainViewModel internal constructor(
         viewModelScope.launch {
             settingsRepository.update { current ->
                 if (current.theme != ThemeMode.NIGHT_AMBER) lastNonAmberTheme = current.theme
-                val disableAuto = current.autoNightAmber && isNightAmberWindow(localTimeProvider(), current.nightWindowSchedule)
-                current.copy(
-                    theme = if (current.theme == ThemeMode.NIGHT_AMBER) lastNonAmberTheme else current.theme,
-                    autoNightAmber = if (disableAuto) false else current.autoNightAmber,
-                    nightSafeLatched = false,
-                )
+                val (theme, auto) =
+                    releasedDaytimeSettings(
+                        theme = current.theme,
+                        autoNightAmber = current.autoNightAmber,
+                        schedule = current.nightWindowSchedule,
+                        now = localTimeProvider(),
+                        restoredTheme = lastNonAmberTheme,
+                    )
+                current.copy(theme = theme, autoNightAmber = auto, nightSafeLatched = false)
             }
         }
     }

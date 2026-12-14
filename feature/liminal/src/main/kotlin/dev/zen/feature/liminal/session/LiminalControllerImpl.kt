@@ -24,6 +24,7 @@ import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
 import dev.zen.core.datastore.ActiveLiminalDataStore
 import dev.zen.core.datastore.ActiveLiminalSnapshot
+import dev.zen.core.datastore.RecallDraftStore
 import dev.zen.core.wrist.WristCueDeclineHandler
 import dev.zen.core.wrist.WristLink
 import dev.zen.core.wrist.WristProtocol
@@ -40,6 +41,7 @@ import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.NightRuntime
 import dev.zen.feature.liminal.domain.NightTapKind
 import dev.zen.feature.liminal.domain.PlannedCue
+import dev.zen.feature.liminal.domain.RecallStatus
 import dev.zen.feature.liminal.domain.WristCueMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -74,6 +76,7 @@ constructor(
     private val wrist: WristLink,
     @param:ApplicationScope private val appScope: CoroutineScope,
     private val sensoryArbiter: SensoryArbiter,
+    private val recallDrafts: RecallDraftStore = RecallDraftStore.None,
 ) : LiminalController,
     WristCueDeclineHandler {
     constructor(
@@ -91,6 +94,7 @@ constructor(
         recorder: VoiceMemoRecorder,
         wrist: WristLink,
         appScope: CoroutineScope,
+        recallDrafts: RecallDraftStore = RecallDraftStore.None,
     ) : this(
         clock = clock,
         liminalDao = liminalDao,
@@ -107,6 +111,7 @@ constructor(
         wrist = wrist,
         appScope = appScope,
         sensoryArbiter = SensoryArbiterImpl(haptics, clock),
+        recallDrafts = recallDrafts,
     )
 
     private val mutex = Mutex()
@@ -488,33 +493,39 @@ constructor(
     private suspend fun log(token: String, runtime: NightRuntime, endedWall: Long): Boolean {
         val config = runtime.config
         return runCatching {
-            liminalDao.insertSessionWithEvents(
-                LiminalSessionEntity(
-                    mode = config.mode.name,
-                    placementMode = config.placementMode.name,
-                    profileName = config.profile.name,
-                    totemSoundId = config.profile.totemSoundId,
-                    startedAt = runtime.startedWall,
-                    endedAt = endedWall,
-                    conditioningCompleted = runtime.conditioningCompleted,
-                    cuesFired = runtime.count(NightEventKind.GHOST_CUE_FIRED),
-                    cuesDeferred = runtime.count(NightEventKind.GHOST_CUE_DEFERRED),
-                    bookmarksCount = runtime.count(NightEventKind.USER_BOOKMARK),
-                    outcome = (runtime.outcome ?: NightOutcome.COMPLETED).name,
-                    practiceToken = token,
-                ),
-                runtime.events.map { event ->
-                    LiminalEventEntity(
-                        sessionId = 0L,
-                        kind = event.kind.name,
-                        atWall = runtime.wallTimeOf(event.atElapsed),
-                        levelDb = event.levelDb,
-                        windowIndex = event.windowIndex,
-                        pulseIndex = event.pulseIndex,
-                        audioMemoPath = event.audioMemo,
-                    )
-                },
-            )
+            val id =
+                liminalDao.insertSessionWithEvents(
+                    LiminalSessionEntity(
+                        mode = config.mode.name,
+                        placementMode = config.placementMode.name,
+                        profileName = config.profile.name,
+                        totemSoundId = config.profile.totemSoundId,
+                        startedAt = runtime.startedWall,
+                        endedAt = endedWall,
+                        conditioningCompleted = runtime.conditioningCompleted,
+                        cuesFired = runtime.count(NightEventKind.GHOST_CUE_FIRED),
+                        cuesDeferred = runtime.count(NightEventKind.GHOST_CUE_DEFERRED),
+                        bookmarksCount = runtime.count(NightEventKind.USER_BOOKMARK),
+                        outcome = (runtime.outcome ?: NightOutcome.COMPLETED).name,
+                        practiceToken = token,
+                    ),
+                    runtime.events.map { event ->
+                        LiminalEventEntity(
+                            sessionId = 0L,
+                            kind = event.kind.name,
+                            atWall = runtime.wallTimeOf(event.atElapsed),
+                            levelDb = event.levelDb,
+                            windowIndex = event.windowIndex,
+                            pulseIndex = event.pulseIndex,
+                            audioMemoPath = event.audioMemo,
+                        )
+                    },
+                )
+            runCatching {
+                if (RecallStatus.parse(liminalDao.recallStatusOf(id)) == RecallStatus.UNKNOWN) {
+                    recallDrafts.markUnfinished(id)
+                }
+            }.onFailure { Log.w(TAG, "Could not mark unfinished recall", it) }
             true
         }.onFailure { Log.e(TAG, "Could not log night", it) }.getOrDefault(false)
     }

@@ -1,5 +1,6 @@
 package dev.zen.feature.liminal.ui.summary
 
+import android.media.AudioManager
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -56,12 +57,14 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.data.HealthAccess
+import dev.zen.feature.liminal.domain.JournalSurface
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightLogEvent
 import dev.zen.feature.liminal.domain.NightOutcome
 import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.NightTag
+import dev.zen.feature.liminal.domain.RecallStatus
 import dev.zen.feature.liminal.domain.SweetSpot
 import dev.zen.feature.liminal.domain.SweetSpots
 import dev.zen.feature.liminal.ui.components.HypnogramChart
@@ -78,6 +81,7 @@ import java.text.DateFormat as JavaDateFormat
 fun NightSummaryRouteScreen(
     viewModel: NightSummaryViewModel,
     onDone: () -> Unit,
+    onCompare: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -103,6 +107,12 @@ fun NightSummaryRouteScreen(
         onMemoDeleteTimeout = viewModel::commitDeleteMemo,
         onSyncWearable = requestHealth,
         onOpenHealthConnect = { openHealthConnectSettings(context) },
+        onSaveRecall = viewModel::saveRecall,
+        onLater = viewModel::deferRecall,
+        onShowEvidence = viewModel::showEvidence,
+        onUseDaytimeLight = viewModel::useDaytimeLight,
+        onChooseOrigin = viewModel::chooseOrigin,
+        onCompare = onCompare,
     )
 }
 
@@ -121,6 +131,12 @@ fun NightSummaryScreen(
     onMemoDeleteTimeout: (Long) -> Unit = {},
     onSyncWearable: () -> Unit = {},
     onOpenHealthConnect: () -> Unit = {},
+    onSaveRecall: () -> Unit = {},
+    onLater: () -> Unit = {},
+    onShowEvidence: () -> Unit = {},
+    onUseDaytimeLight: () -> Unit = {},
+    onChooseOrigin: (String) -> Unit = {},
+    onCompare: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val time = remember(context) { DateFormat.getTimeFormat(context) }
@@ -146,7 +162,17 @@ fun NightSummaryScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val record = state.record
-                if (record != null) {
+                if (record != null && state.surface == JournalSurface.RECALL) {
+                    FirstLightRecall(
+                        note = state.noteInput,
+                        hasRecordings = state.memos.isNotEmpty() || record.voiceMemos.isNotEmpty(),
+                        onNoteChange = onNoteChange,
+                        onSave = onSaveRecall,
+                        onLater = onLater,
+                        onUseDaytimeLight = onUseDaytimeLight,
+                        onShowEvidence = onShowEvidence,
+                    )
+                } else if (record != null) {
                     Text(
                         text = stringResource(outcomeTitle(record.outcome)),
                         style = MaterialTheme.typography.headlineMedium,
@@ -164,12 +190,30 @@ fun NightSummaryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Stats(record, clock)
-                    HypnogramChart(record, state.sweetSpots, state.sleepStages.orEmpty(), canvasTestTag = "summary_timeline")
-                    WearableSection(state, onSyncWearable, onOpenHealthConnect)
+                    if (state.trace != null) {
+                        NightTracePanel(
+                            trace = state.trace,
+                            onChooseOrigin = onChooseOrigin,
+                            onCompare = onCompare,
+                            clock = clock,
+                            sleepReadAtWall = state.sleepReadAtWall,
+                        )
+                    } else {
+                        HypnogramChart(record, state.sweetSpots, state.sleepStages.orEmpty(), canvasTestTag = "summary_timeline")
+                    }
+                    WearableSection(state, clock, onSyncWearable, onOpenHealthConnect)
                     SweetSpotSection(state, clock, onAdopt)
                     VoiceMemoSection(state, clock, onToggleMemo, onSeekMemo, onDeleteMemo)
-                    EventList(record, state.sweetSpots, clock)
+                    if (state.trace == null) EventList(record, state.sweetSpots, clock)
                     Journal(record.tags, state.noteInput, onTagToggled, onNoteChange)
+                    if (record.recallStatus != RecallStatus.COMPLETE) {
+                        OutlinedButton(
+                            onClick = onSaveRecall,
+                            modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("recall_commit"),
+                        ) {
+                            Text(stringResource(R.string.recall_commit))
+                        }
+                    }
                 } else if (!state.loading) {
                     Text(
                         text = stringResource(R.string.summary_unavailable),
@@ -177,11 +221,13 @@ fun NightSummaryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                InstrumentPrimaryButton(
-                    text = stringResource(R.string.summary_done),
-                    onClick = onDone,
-                    modifier = Modifier.fillMaxWidth().testTag("summary_done"),
-                )
+                if (record == null || state.surface != JournalSurface.RECALL) {
+                    InstrumentPrimaryButton(
+                        text = stringResource(R.string.summary_done),
+                        onClick = onDone,
+                        modifier = Modifier.fillMaxWidth().testTag("summary_done"),
+                    )
+                }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).systemBarsPadding())
         }
@@ -201,7 +247,12 @@ private fun Stats(record: NightRecord, clock: (Long) -> String) {
 
 /** Opt-in Health Connect sync and the REM Hit Rate (plan 0003 §4.2). */
 @Composable
-private fun WearableSection(state: NightSummaryUiState, onSyncWearable: () -> Unit, onOpenHealthConnect: () -> Unit) {
+private fun WearableSection(
+    state: NightSummaryUiState,
+    clock: (Long) -> String,
+    onSyncWearable: () -> Unit,
+    onOpenHealthConnect: () -> Unit,
+) {
     when (state.health) {
         HealthAccess.UNAVAILABLE -> Unit
 
@@ -220,6 +271,13 @@ private fun WearableSection(state: NightSummaryUiState, onSyncWearable: () -> Un
             val stages = state.sleepStages ?: return
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("summary_wearable")) {
                 Text(stringResource(R.string.summary_wearable_heading), style = MaterialTheme.typography.titleMedium)
+                SleepProvenance(
+                    trace = state.trace,
+                    readAtWall = state.sleepReadAtWall,
+                    clock = clock,
+                    sourceTag = "summary_sleep_source",
+                    readTag = "summary_sleep_read",
+                )
                 if (stages.isEmpty()) {
                     Text(
                         text = stringResource(R.string.summary_health_none),
@@ -311,6 +369,12 @@ private fun VoiceMemoSection(
         text = stringResource(R.string.summary_memos_hint),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+        text = memoRouteLabel(playbackRoute(LocalContext.current)),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("summary_memo_route"),
     )
     state.memos.forEach { memo ->
         key(memo.name) {
@@ -468,3 +532,42 @@ internal fun tagLabel(tag: NightTag): Int = when (tag) {
     NightTag.SLEPT_THROUGH -> R.string.tag_slept_through
     NightTag.WOKE_TOO_FULLY -> R.string.tag_woke_too_fully
 }
+
+/** Route and media stream shown before a memo is played. */
+internal data class MemoRoute(
+    val names: List<String>,
+    val volumeStep: Int?,
+    val volumeMax: Int?,
+)
+
+internal fun memoRouteLabel(route: MemoRoute): String {
+    val name = route.names.firstOrNull { it.isNotBlank() } ?: "not reported"
+    val stream =
+        if (route.volumeStep != null && route.volumeMax != null && route.volumeMax > 0) {
+            "Media, step ${route.volumeStep} of ${route.volumeMax}"
+        } else {
+            "Media"
+        }
+    return "Playback: $name. $stream."
+}
+
+private fun playbackRoute(context: android.content.Context): MemoRoute = runCatching {
+    val audio = context.getSystemService(AudioManager::class.java) ?: return MemoRoute(emptyList(), null, null)
+    val preferred =
+        listOf(
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+        )
+    val devices = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+    val chosen = preferred.firstNotNullOfOrNull { type -> devices.firstOrNull { it.type == type } } ?: devices.firstOrNull()
+    val name = chosen?.productName?.toString()?.takeIf { it.isNotBlank() } ?: chosen?.type?.toString()
+    MemoRoute(
+        names = listOfNotNull(name),
+        volumeStep = audio.getStreamVolume(AudioManager.STREAM_MUSIC),
+        volumeMax = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+    )
+}.getOrDefault(MemoRoute(emptyList(), null, null))

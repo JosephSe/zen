@@ -117,7 +117,7 @@ class InsightsScreensTest {
     fun summary_wearable_offersTheSyncThenShowsTheHitRate() {
         val events = mutableListOf<String>()
         val night = record(events = listOf(chime(300), chime(330)))
-        var state by mutableStateOf(NightSummaryUiState(loading = false, record = night, health = HealthAccess.NOT_GRANTED))
+        var state by mutableStateOf(NightSummaryUiState(loading = false, record = night, health = HealthAccess.NOT_GRANTED, evidenceRequested = true))
         composeTestRule.setContent {
             ZenTheme {
                 NightSummaryScreen(

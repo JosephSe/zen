@@ -38,7 +38,6 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.liminal.navigation.CalibrationRoute
 import dev.zen.feature.liminal.navigation.NightRoute
 import dev.zen.feature.liminal.navigation.NightSetupRoute
-import dev.zen.feature.liminal.navigation.NightSummaryRoute
 import dev.zen.feature.liminal.navigation.liminalGraph
 import dev.zen.feature.liminal.navigation.navigateToInsights
 import dev.zen.feature.liminal.navigation.navigateToNight
@@ -155,13 +154,17 @@ class MainActivity : ComponentActivity() {
                 openInsightsRequests.receiveAsFlow().collect { navController.navigateToInsights() }
             }
 
-            val onProtectedNightRoute =
-                currentDestination?.hasRoute<NightRoute>() == true ||
-                    currentDestination?.hasRoute<NightSummaryRoute>() == true ||
-                    activePractice == ActivePracticeType.LIMINAL
+            // A journal night does not force Night Amber. The latch from the live night holds
+            // first light, and "Use daytime light" can release it. Opening an older night must
+            // not latch the whole app.
+            val onActiveNight =
+                routeForcesNightSafe(
+                    onNightRoute = currentDestination?.hasRoute<NightRoute>() == true,
+                    liminalActive = activePractice == ActivePracticeType.LIMINAL,
+                )
 
-            LaunchedEffect(onProtectedNightRoute) {
-                if (onProtectedNightRoute && !settings.nightSafeLatched) {
+            LaunchedEffect(onActiveNight) {
+                if (onActiveNight && !settings.nightSafeLatched) {
                     mainViewModel.latchNightSafe()
                 }
             }
@@ -169,7 +172,7 @@ class MainActivity : ComponentActivity() {
             val routeLightPolicy =
                 when {
                     pendingLaunchRecovery != ActivePracticeType.NONE -> LightPolicy.BLACK
-                    onProtectedNightRoute -> LightPolicy.NIGHT_SAFE
+                    onActiveNight -> LightPolicy.NIGHT_SAFE
                     else -> null
                 }
 
@@ -279,3 +282,6 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == Intent.ACTION_VIEW_PERMISSION_USAGE) openInsightsRequests.trySend(Unit)
     }
 }
+
+/** Live night routes stay Night-safe. The journal summary follows the latch instead. */
+internal fun routeForcesNightSafe(onNightRoute: Boolean, liminalActive: Boolean): Boolean = onNightRoute || liminalActive

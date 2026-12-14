@@ -12,4 +12,5 @@
     <string name="strict_offline_use_phone">Use phone controls</string>
     <string name="channel_name">Wrist REM gate</string>
     <string name="notification_armed">Listening for REM before Ghost Chimes</string>
+    <string name="capture_pending_local">Pending on this watch</string>
 </resources>

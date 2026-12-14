@@ -8,6 +8,7 @@ import androidx.navigation.compose.composable
 import dev.zen.feature.liminal.ui.calibration.CalibrationRouteScreen
 import dev.zen.feature.liminal.ui.history.NightHistoryRouteScreen
 import dev.zen.feature.liminal.ui.home.LiminalHomeRouteScreen
+import dev.zen.feature.liminal.ui.insights.ComparisonRouteScreen
 import dev.zen.feature.liminal.ui.insights.InsightsRouteScreen
 import dev.zen.feature.liminal.ui.night.NightRouteScreen
 import dev.zen.feature.liminal.ui.profile.AcousticProfileRouteScreen
@@ -40,6 +41,10 @@ data object NightHistoryRoute
 
 @Serializable
 data object LiminalInsightsRoute
+
+/** Denominator-backed questions across logged nights. */
+@Serializable
+data object CompareQuestionRoute
 
 /** Tonight's plan, where the optional Pixel Watch is set up. */
 fun NavController.navigateToNightSetup() {
@@ -130,6 +135,13 @@ fun NavGraphBuilder.liminalGraph(
         NightSummaryRouteScreen(
             viewModel = hiltViewModel(),
             onDone = { navController.popBackStack() },
+            onCompare = { navController.navigate(CompareQuestionRoute) { launchSingleTop = true } },
+        )
+    }
+    composable<CompareQuestionRoute> {
+        ComparisonRouteScreen(
+            viewModel = hiltViewModel(),
+            onBack = { navController.popBackStack() },
         )
     }
     composable<LiminalInsightsRoute> {

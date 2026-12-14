@@ -128,6 +128,7 @@ class WristActivity : ComponentActivity() {
                     null -> null
                 }
             val status = rememberExpiringStatus(key = notice, text = noticeText, visibleMs = remainingMs)
+            val capturePending by WristRuntime.pendingTap.collectAsStateWithLifecycle()
             WristScreen(
                 label = status,
                 heartRate = heartRate,
@@ -135,6 +136,7 @@ class WristActivity : ComponentActivity() {
                 ambient = ambient,
                 wakeGuardActive = wakeGuardActive,
                 linkAvailable = linkAvailable,
+                capturePending = capturePending,
                 onTap = {
                     val withinGuard = ambient || (exitedAmbientAtElapsed != 0L && SystemClock.elapsedRealtime() - exitedAmbientAtElapsed < AMBIENT_WAKE_GUARD_MS)
                     if (linkAvailable && !withinGuard && WristRuntime.markTapPending()) {
@@ -211,6 +213,7 @@ fun WristScreen(
     ambient: Boolean = false,
     wakeGuardActive: Boolean = false,
     linkAvailable: Boolean = true,
+    capturePending: Boolean = false,
 ) {
     val configuration = LocalConfiguration.current
     val inset = if (configuration.isScreenRound) (configuration.screenWidthDp * ROUND_INSET_FRACTION).dp else SquareInset
@@ -345,6 +348,13 @@ fun WristScreen(
                     ),
                     modifier = Modifier.testTag("wrist_label"),
                 )
+                if (capturePending) {
+                    BasicText(
+                        text = stringResource(R.string.capture_pending_local),
+                        style = TextStyle(color = AmberPrimary, fontSize = 14.sp, textAlign = TextAlign.Center),
+                        modifier = Modifier.testTag("wrist_capture_pending"),
+                    )
+                }
                 if (controlsVisible) {
                     Spacer(Modifier.height(12.dp))
                     Box(

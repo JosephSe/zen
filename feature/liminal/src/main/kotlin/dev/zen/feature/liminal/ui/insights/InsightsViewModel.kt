@@ -8,6 +8,8 @@ import dev.zen.feature.liminal.data.HealthAccess
 import dev.zen.feature.liminal.data.NightHistoryRepository
 import dev.zen.feature.liminal.data.PracticeLogRepository
 import dev.zen.feature.liminal.data.SleepStageSource
+import dev.zen.feature.liminal.domain.ComparisonQuestions
+import dev.zen.feature.liminal.domain.ComparisonReport
 import dev.zen.feature.liminal.domain.GateAdvice
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.NightRecord
@@ -19,6 +21,7 @@ import dev.zen.feature.liminal.domain.RemWindowAdvisor
 import dev.zen.feature.liminal.domain.SleepStageInterval
 import dev.zen.feature.liminal.domain.SweetSpot
 import dev.zen.feature.liminal.domain.SweetSpots
+import dev.zen.feature.liminal.session.LiminalController
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,6 +45,8 @@ data class RemOverview(
     val latestSyncedStages: List<SleepStageInterval> = emptyList(),
     /** The night [latestSyncedStages] belongs to, so the chart never mixes two different nights. */
     val latestSyncedNight: NightRecord? = null,
+    /** Health Connect origins present on the nights in this overview. Empty when none were labeled. */
+    val sleepSources: List<String> = emptyList(),
 )
 
 data class InsightsUiState(
@@ -57,6 +62,10 @@ data class InsightsUiState(
     val rem: RemOverview? = null,
     /** `0` = protocol default. */
     val tunedGateMinutes: Int = 0,
+    /** Completed-recall fraction. Null until the log has been read. */
+    val comparison: ComparisonReport? = null,
+    /** An armed night keeps the silence gate it was given. */
+    val nightArmed: Boolean = false,
 ) {
     val defaultGateMinutes: Int get() = LiminalConfig.DEFAULT_SILENCE_GATE.inWholeMinutes.toInt()
 
@@ -79,6 +88,7 @@ constructor(
     practiceLog: PracticeLogRepository,
     private val sleep: SleepStageSource,
     private val settings: SettingsRepository,
+    private val controller: LiminalController,
 ) : ViewModel() {
     private val health = MutableStateFlow(sleep.access())
     private val healthDenied = MutableStateFlow(false)
@@ -88,7 +98,11 @@ constructor(
     private val nights = history.observeNightsWithEvents()
 
     private val practice =
-        combine(nights, practiceLog.observeSits()) { list, sits -> list to PracticeCorrelationAnalyzer.analyze(list, sits) }
+        combine(nights, practiceLog.observeSits()) { list, sits ->
+            Triple(list, PracticeCorrelationAnalyzer.analyze(list, sits), ComparisonQuestions.recollections(list, sits))
+        }
+
+    private val armed = controller.night.map { active -> active?.runtime?.isFinished == false }
 
     /** Re-read whenever the nights or the permission change. `null` while reading. */
     private val rem =
@@ -99,7 +113,7 @@ constructor(
     private val healthState = combine(health, healthDenied, rem) { access, denied, overview -> Triple(access, denied, overview) }
 
     val uiState: StateFlow<InsightsUiState> =
-        combine(practice, healthState, settings.settings.map { it.liminalSilenceGateMinutes }) { (list, insights), (access, denied, overview), gate ->
+        combine(practice, healthState, settings.settings.map { it.liminalSilenceGateMinutes }, armed) { (list, insights, comparison), (access, denied, overview), gate, nightArmed ->
             val latest = list.firstOrNull()
             InsightsUiState(
                 loading = false,
@@ -111,6 +125,8 @@ constructor(
                 healthDenied = denied && access != HealthAccess.GRANTED,
                 rem = overview,
                 tunedGateMinutes = gate,
+                comparison = comparison,
+                nightArmed = nightArmed,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), InsightsUiState())
 
@@ -130,6 +146,7 @@ constructor(
 
     /** 1-tap: Ghost Chimes start at the user's own late-REM onset from the next night on. */
     fun tuneGate() {
+        if (uiState.value.nightArmed) return
         val minutes = uiState.value.adviceGateMinutes ?: return
         viewModelScope.launch { settings.update { it.copy(liminalSilenceGateMinutes = minutes) } }
     }
@@ -149,6 +166,10 @@ constructor(
             advice = RemWindowAdvisor.advise(synced.map { (night, stages) -> RemNight(night.lightsOutWall, stages) }),
             latestSyncedStages = synced.firstOrNull()?.second.orEmpty(),
             latestSyncedNight = synced.firstOrNull()?.first,
+            sleepSources =
+            synced
+                .flatMap { (_, stages) -> stages.mapNotNull { it.originId?.takeIf(String::isNotBlank) } }
+                .distinct(),
         )
     }
 

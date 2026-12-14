@@ -41,6 +41,25 @@ fun resolveLightPolicy(
     return LightPolicy.DAY
 }
 
+/**
+ * Settings after "Use daytime light" (plan 0004 §2.2).
+ *
+ * The caller clears the latch. Inside the night window, auto night amber turns off so the clock
+ * does not put Night Amber straight back. An explicit Night Amber theme returns to [restoredTheme].
+ */
+fun releasedDaytimeSettings(
+    theme: ThemeMode,
+    autoNightAmber: Boolean,
+    schedule: NightWindowSchedule = NightWindowSchedule(),
+    now: LocalTime = LocalTime.now(),
+    restoredTheme: ThemeMode = ThemeMode.CALM_DARK,
+): Pair<ThemeMode, Boolean> {
+    val nextAuto = if (autoNightAmber && isNightAmberWindow(now, schedule)) false else autoNightAmber
+    val restored = if (theme == ThemeMode.NIGHT_AMBER) restoredTheme else theme
+    val nextTheme = if (restored == ThemeMode.NIGHT_AMBER) ThemeMode.CALM_DARK else restored
+    return nextTheme to nextAuto
+}
+
 fun resolveEffectiveTheme(
     themeMode: ThemeMode,
     autoNightAmber: Boolean,

@@ -3,6 +3,7 @@ package dev.zen.feature.liminal.testing
 import dev.zen.feature.liminal.data.NightHistoryRepository
 import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.NightTag
+import dev.zen.feature.liminal.domain.RecallStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,7 @@ class FakeNightHistoryRepository(
     /** Newest first. */
     val nights = MutableStateFlow(initial)
     val journalSaves = mutableListOf<Triple<Long, String, Set<NightTag>>>()
+    val recallSaves = mutableListOf<Triple<Long, String, RecallStatus>>()
 
     /** How long a journal save takes to land and come back, like a Room write and its emission. */
     var saveLatencyMs = 0L
@@ -32,6 +34,11 @@ class FakeNightHistoryRepository(
         if (saveLatencyMs > 0) delay(saveLatencyMs)
         journalSaves += Triple(id, notes, tags)
         nights.value = nights.value.map { if (it.id == id) it.copy(notes = notes, tags = tags) else it }
+    }
+
+    override suspend fun saveRecall(id: Long, notes: String, status: RecallStatus) {
+        recallSaves += Triple(id, notes, status)
+        nights.value = nights.value.map { if (it.id == id) it.copy(notes = notes, recallStatus = status) else it }
     }
 
     val deletedMemos = mutableListOf<String>()

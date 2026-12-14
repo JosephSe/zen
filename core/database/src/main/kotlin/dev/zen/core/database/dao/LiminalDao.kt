@@ -74,6 +74,13 @@ interface LiminalDao {
     @Query("UPDATE liminal_sessions SET notes = :notes, tags_csv = :tagsCsv WHERE id = :id")
     suspend fun updateJournal(id: Long, notes: String, tagsCsv: String)
 
+    /** Writes committed recall. Status becomes COMPLETE or LATER only from an explicit action. */
+    @Query("UPDATE liminal_sessions SET notes = :notes, recall_status = :recallStatus WHERE id = :id")
+    suspend fun updateRecall(id: Long, notes: String, recallStatus: String)
+
+    @Query("SELECT recall_status FROM liminal_sessions WHERE id = :id")
+    suspend fun recallStatusOf(id: Long): String?
+
     @Query("SELECT * FROM liminal_events WHERE session_id = :sessionId ORDER BY at_wall ASC, id ASC")
     suspend fun eventsFor(sessionId: Long): List<LiminalEventEntity>
 

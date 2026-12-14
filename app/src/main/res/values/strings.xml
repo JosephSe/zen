@@ -129,6 +129,7 @@
     <string name="settings_completion_notification_subtitle">Notify gently when a timed practice finishes</string>
 
     <string name="sanctum_instrument_action">Instrument</string>
+    <string name="sanctum_keep_recall">Keep last night\'s recall</string>
     <string name="sanctum_face_sit">Sit</string>
     <string name="sanctum_face_tonight">Tonight</string>
     <string name="sanctum_your_practice">Your practice</string>
@@ -161,4 +162,6 @@
     <string name="journal_night_history_subtitle">Bookmarks, voice recalls, and overnight logs</string>
     <string name="journal_insights_title">Sleep &amp; correlations</string>
     <string name="journal_insights_subtitle">Read sleep already on this device and compare nights</string>
+    <string name="journal_compare_title">Compare a question</string>
+    <string name="journal_compare_subtitle">Denominators, missing recall, and imported labels</string>
 </resources>

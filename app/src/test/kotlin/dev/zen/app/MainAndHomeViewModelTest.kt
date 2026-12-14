@@ -107,6 +107,13 @@ class MainAndHomeViewModelTest {
     }
 
     @Test
+    fun journalSummaryDoesNotForceNightSafe() {
+        assertThat(routeForcesNightSafe(onNightRoute = false, liminalActive = false)).isFalse()
+        assertThat(routeForcesNightSafe(onNightRoute = true, liminalActive = false)).isTrue()
+        assertThat(routeForcesNightSafe(onNightRoute = false, liminalActive = true)).isTrue()
+    }
+
+    @Test
     fun settingsViewModel_selectingNonAmberThemeReleasesNightSafeLatchAndNightAutoAmber() = runTest(mainDispatcherRule.testDispatcher) {
         val repo =
             FakeSettingsRepository(

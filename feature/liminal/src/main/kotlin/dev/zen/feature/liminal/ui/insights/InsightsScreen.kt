@@ -163,15 +163,8 @@ fun InsightsScreen(
 @Composable
 private fun HeroKpiRow(state: InsightsUiState) {
     val remPct = state.rem?.hitRate?.pct?.roundToInt()
-    val practice = state.practice
-    val withRate = practice?.withSadhana?.rate(practice.withSadhana.breakthrough)
-    val withoutRate = practice?.withoutSadhana?.rate(practice.withoutSadhana.breakthrough)
-    val boostDelta =
-        if (withRate != null && withoutRate != null) {
-            (withRate - withoutRate).roundToInt()
-        } else {
-            null
-        }
+    val withSit = state.comparison?.withEveningSit
+    val recallFraction = withSit?.let { "${it.numerator}/${it.denominator}" } ?: "—"
 
     val remTile: @Composable (Modifier) -> Unit = { m ->
         KpiTile(
@@ -185,10 +178,7 @@ private fun HeroKpiRow(state: InsightsUiState) {
     val boostTile: @Composable (Modifier) -> Unit = { m ->
         KpiTile(
             label = stringResource(R.string.insights_kpi_boost),
-            value =
-            boostDelta?.let {
-                if (it >= 0) "+$it%" else "$it%"
-            } ?: "—",
+            value = recallFraction,
             caption = stringResource(R.string.insights_kpi_boost_sub),
             icon = Icons.Rounded.Bolt,
             modifier = m,
@@ -580,6 +570,24 @@ private fun GateAdviceBlock(state: InsightsUiState, rem: RemOverview, onTuneGate
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.testTag("insights_rem_onset"),
         )
+        val sources = rem.sleepSources
+        Text(
+            text =
+            if (sources.isEmpty()) {
+                stringResource(R.string.insights_gate_source_unlabeled)
+            } else {
+                stringResource(R.string.insights_gate_source, sources.joinToString())
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag("insights_gate_source"),
+        )
+        if (state.nightArmed) {
+            Text(
+                text = stringResource(R.string.insights_gate_armed),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("insights_gate_armed"),
+            )
+        }
         InstrumentPrimaryButton(
             text =
             if (state.adviceApplied) {
@@ -588,7 +596,7 @@ private fun GateAdviceBlock(state: InsightsUiState, rem: RemOverview, onTuneGate
                 stringResource(R.string.insights_tune_gate, minutes / 60, minutes % 60)
             },
             onClick = onTuneGate,
-            enabled = !state.adviceApplied,
+            enabled = !state.adviceApplied && !state.nightArmed,
             modifier = Modifier.fillMaxWidth().testTag("insights_tune_gate"),
         )
     }
