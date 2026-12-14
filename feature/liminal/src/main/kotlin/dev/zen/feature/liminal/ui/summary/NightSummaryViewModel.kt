@@ -7,19 +7,28 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.IoDispatcher
 import dev.zen.core.common.PendingDeletion
+import dev.zen.core.datastore.RecallDraftStore
+import dev.zen.core.datastore.SettingsRepository
 import dev.zen.feature.liminal.data.AcousticProfileRepository
 import dev.zen.feature.liminal.data.HealthAccess
 import dev.zen.feature.liminal.data.NightHistoryRepository
+import dev.zen.feature.liminal.data.PracticeLogRepository
 import dev.zen.feature.liminal.data.SleepStageSource
 import dev.zen.feature.liminal.data.VoiceMemoPlayer
 import dev.zen.feature.liminal.domain.AcousticProfile
+import dev.zen.feature.liminal.domain.JournalSurface
 import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.NightTag
+import dev.zen.feature.liminal.domain.NightTrace
+import dev.zen.feature.liminal.domain.NightTraceBuilder
+import dev.zen.feature.liminal.domain.PracticeSit
+import dev.zen.feature.liminal.domain.RecallStatus
 import dev.zen.feature.liminal.domain.RemHitRate
 import dev.zen.feature.liminal.domain.RemWindowAdvisor
 import dev.zen.feature.liminal.domain.SleepStageInterval
 import dev.zen.feature.liminal.domain.SweetSpot
 import dev.zen.feature.liminal.domain.SweetSpots
+import dev.zen.feature.liminal.domain.journalSurface
 import dev.zen.feature.liminal.session.LiminalController
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +41,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -82,7 +92,14 @@ data class NightSummaryUiState(
     val healthDenied: Boolean = false,
     /** `null` until read; empty when Health Connect has nothing for this night. */
     val sleepStages: List<SleepStageInterval>? = null,
+    /** Save, Later, or Show evidence has opened the trace for an unanswered night. */
+    val evidenceRequested: Boolean = false,
+    /** Aligned tracks. Null keeps the older chart for callers that have not built one. */
+    val trace: NightTrace? = null,
 ) {
+    val surface: JournalSurface
+        get() = journalSurface(record?.recallStatus ?: RecallStatus.UNKNOWN, evidenceRequested)
+
     /** Ghost Chimes that landed in wearable REM; `null` without stages. */
     val remHitRate: RemHitRate?
         get() {
@@ -99,7 +116,6 @@ data class NightSummaryUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class NightSummaryViewModel
-@Inject
 constructor(
     savedStateHandle: SavedStateHandle,
     private val controller: LiminalController,
@@ -109,12 +125,69 @@ constructor(
     private val player: VoiceMemoPlayer,
     @param:IoDispatcher private val io: CoroutineDispatcher,
     private val sleep: SleepStageSource,
+    private val drafts: RecallDraftStore = RecallDraftStore.None,
+    private val settings: SettingsRepository? = null,
+    private val practiceLog: PracticeLogRepository? = null,
+    /** Breaks a constructor-delegation cycle: Hilt's constructor does not declare this parameter. */
+    @Suppress("UNUSED_PARAMETER")
+    marker: Unit = Unit,
 ) : ViewModel() {
+    @Inject
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        controller: LiminalController,
+        history: NightHistoryRepository,
+        profiles: AcousticProfileRepository,
+        @ApplicationScope appScope: CoroutineScope,
+        player: VoiceMemoPlayer,
+        @IoDispatcher io: CoroutineDispatcher,
+        sleep: SleepStageSource,
+        drafts: RecallDraftStore,
+        settings: SettingsRepository,
+        practiceLog: PracticeLogRepository,
+    ) : this(
+        savedStateHandle,
+        controller,
+        history,
+        profiles,
+        appScope,
+        player,
+        io,
+        sleep,
+        drafts,
+        settings,
+        practiceLog,
+        marker = Unit,
+    )
+
     private val sessionId: Long = savedStateHandle.get<Long>(ARG_SESSION_ID) ?: 0L
     private val noteDraft = MutableStateFlow<String?>(null)
 
     /** Tags as last chosen here; ahead of Room until the save comes back. */
     private val tagsDraft = MutableStateFlow<Set<NightTag>?>(null)
+    private val persistedDraft = MutableStateFlow("")
+    private val evidenceRequested = MutableStateFlow(false)
+    private val preferredOrigin = MutableStateFlow<String?>(null)
+    private val practiceSits = MutableStateFlow<List<PracticeSit>>(emptyList())
+    private var pendingDraftNightId: Long? = null
+    private var pendingDraftText: String? = null
+
+    private data class RecallDraftState(
+        val typed: String?,
+        val tags: Set<NightTag>?,
+        val persisted: String,
+        val evidence: Boolean,
+        val origin: String?,
+        val sits: List<PracticeSit>,
+    )
+
+    private val recallState =
+        combine(
+            combine(noteDraft, tagsDraft, persistedDraft, ::Triple),
+            combine(evidenceRequested, preferredOrigin, practiceSits, ::Triple),
+        ) { (typed, tags, persisted), (evidence, origin, sits) ->
+            RecallDraftState(typed, tags, persisted, evidence, origin, sits)
+        }
 
     /** Journal saves run one at a time and each writes the latest note and tags, so none undoes another. */
     private val journalMutex = Mutex()
@@ -154,8 +227,8 @@ constructor(
         }
 
     val uiState: StateFlow<NightSummaryUiState> =
-        combine(record, profiles.observeProfiles(), combine(noteDraft, tagsDraft, ::Pair), adopted, extras) { loaded, list, (draft, tags), adoptedCues, extra ->
-            val night = loaded?.record?.let { saved -> tags?.let { saved.copy(tags = it) } ?: saved }
+        combine(record, profiles.observeProfiles(), recallState, adopted, extras) { loaded, list, recall, adoptedCues, extra ->
+            val night = loaded?.record?.let { saved -> recall.tags?.let { saved.copy(tags = it) } ?: saved }
             if (loaded == null) {
                 NightSummaryUiState()
             } else {
@@ -168,7 +241,13 @@ constructor(
                     record = night,
                     sweetSpots = night?.let { SweetSpots.find(it.events) }.orEmpty(),
                     profile = night?.let { n -> list.firstOrNull { it.name == n.profileName } },
-                    noteInput = draft ?: night?.notes.orEmpty(),
+                    noteInput =
+                    when {
+                        recall.typed != null -> recall.typed
+                        night?.recallStatus == RecallStatus.COMPLETE -> night.notes
+                        recall.persisted.isNotEmpty() -> recall.persisted
+                        else -> night?.notes.orEmpty()
+                    },
                     adoptedCues = adoptedCues,
                     memos = memos.filterNot { it.atWall in extra.memo.hidden },
                     playback = extra.memo.playback,
@@ -176,6 +255,17 @@ constructor(
                     health = extra.health,
                     healthDenied = extra.healthDenied,
                     sleepStages = extra.stages,
+                    evidenceRequested = recall.evidence,
+                    trace =
+                    night?.let { current ->
+                        NightTraceBuilder.build(
+                            night = current,
+                            sits = recall.sits,
+                            sleepIntervals = extra.stages.orEmpty(),
+                            preferredOriginId = recall.origin,
+                            sleepRead = extra.stages != null,
+                        )
+                    },
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), NightSummaryUiState())
@@ -204,6 +294,23 @@ constructor(
                     durations.value = durations.value + (name to length)
                 }
             }
+        }
+        viewModelScope.launch {
+            record
+                .map { it?.record?.id }
+                .distinctUntilChanged()
+                .flatMapLatest { id -> if (id == null) flowOf("") else drafts.observeDraft(id) }
+                .collect { persistedDraft.value = it }
+        }
+        viewModelScope.launch {
+            record
+                .map { it?.record?.id }
+                .distinctUntilChanged()
+                .flatMapLatest { id -> if (id == null) flowOf(null) else drafts.observePreferredOrigin(id) }
+                .collect { preferredOrigin.value = it }
+        }
+        viewModelScope.launch {
+            (practiceLog?.observeSits() ?: flowOf(emptyList())).collect { practiceSits.value = it }
         }
     }
 
@@ -306,14 +413,31 @@ constructor(
 
     fun onNoteChange(note: String) {
         noteDraft.value = note
-        pendingNoteSave = true
         noteSaveJob?.cancel()
-        noteSaveJob =
-            viewModelScope.launch {
-                delay(NOTE_SAVE_DELAY_MS)
-                pendingNoteSave = false
-                saveJournal()
-            }
+        val night = record.value?.record
+        if (night?.recallStatus == RecallStatus.COMPLETE) {
+            pendingNoteSave = true
+            pendingDraftNightId = null
+            pendingDraftText = null
+            noteSaveJob =
+                viewModelScope.launch {
+                    delay(NOTE_SAVE_DELAY_MS)
+                    pendingNoteSave = false
+                    saveJournal()
+                }
+        } else {
+            pendingNoteSave = false
+            pendingDraftNightId = night?.id
+            pendingDraftText = note
+            val nightId = night?.id ?: return
+            noteSaveJob =
+                viewModelScope.launch {
+                    delay(NOTE_SAVE_DELAY_MS)
+                    pendingDraftNightId = null
+                    pendingDraftText = null
+                    drafts.saveDraft(nightId, noteDraft.value ?: note, System.currentTimeMillis())
+                }
+        }
     }
 
     /** Makes the cue's level the profile's default Ghost Chime level (floor unchanged, boost adjusted). */
@@ -341,6 +465,50 @@ constructor(
     /** Releases the finished night so Home and the next start see an idle controller. */
     fun dismiss() = controller.dismissFinished()
 
+    /** Confirms the typed or restored draft as the night's notes. */
+    fun saveRecall() {
+        val night = record.value?.record ?: return
+        val notes = noteDraft.value ?: persistedDraft.value.takeIf { it.isNotEmpty() } ?: night.notes
+        pendingDraftNightId = null
+        pendingDraftText = null
+        noteSaveJob?.cancel()
+        appScope.launch {
+            history.saveRecall(night.id, notes, RecallStatus.COMPLETE)
+            drafts.saveDraft(night.id, "", System.currentTimeMillis())
+            drafts.clearPrompt(night.id)
+        }
+    }
+
+    /** Leaves the committed notes alone, keeps the draft, and clears the Sanctum line. */
+    fun deferRecall() {
+        val night = record.value?.record ?: return
+        val draft = noteDraft.value
+        pendingDraftNightId = null
+        pendingDraftText = null
+        noteSaveJob?.cancel()
+        appScope.launch {
+            if (draft != null) drafts.saveDraft(night.id, draft, System.currentTimeMillis())
+            history.saveRecall(night.id, night.notes, RecallStatus.LATER)
+            drafts.clearPrompt(night.id)
+        }
+    }
+
+    fun showEvidence() {
+        evidenceRequested.value = true
+    }
+
+    /** Releases the night-safe latch. It does not change the theme preference. */
+    fun useDaytimeLight() {
+        val repository = settings ?: return
+        appScope.launch { repository.setNightSafeLatched(false) }
+    }
+
+    fun chooseOrigin(originId: String) {
+        val id = record.value?.record?.id ?: return
+        preferredOrigin.value = originId
+        appScope.launch { drafts.setPreferredOrigin(id, originId) }
+    }
+
     override fun onCleared() {
         stopProgress()
         player.release()
@@ -348,6 +516,13 @@ constructor(
         if (pendingNoteSave) {
             pendingNoteSave = false
             saveJournal()
+        }
+        val draftId = pendingDraftNightId
+        val draftText = pendingDraftText
+        if (draftId != null && draftText != null) {
+            pendingDraftNightId = null
+            pendingDraftText = null
+            appScope.launch { drafts.saveDraft(draftId, draftText, System.currentTimeMillis()) }
         }
     }
 
@@ -361,7 +536,12 @@ constructor(
         appScope.launch {
             journalMutex.withLock {
                 val night = record.value?.record ?: return@withLock
-                val notes = noteDraft.value ?: night.notes
+                val notes =
+                    if (night.recallStatus == RecallStatus.COMPLETE) {
+                        noteDraft.value ?: night.notes
+                    } else {
+                        night.notes
+                    }
                 val tags = tagsDraft.value ?: night.tags
                 val saved = lastSavedJournal?.takeIf { it.first == night.id }
                 val savedNotes = saved?.second ?: night.notes

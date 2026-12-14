@@ -1014,6 +1014,8 @@ All checkboxes are intentionally unchecked. This plan is not inserted into the a
 
 **Verification gate:** fixture timelines with no Health Connect, late provider import, overlapping providers, missing stages, DST, cross-midnight, denied/revoked access, empty notes, voice-file Undo. On Pixel: capture before analysis with one primary action; no autoplay; app death preserves saved draft. On watch: locally pending captures are distinguished from phone-saved records.
 
+The engineering for U4.1–U4.3 is on the U4 branch. These boxes stay open until the physical pass in [`0004-deviations.md`](0004-deviations.md#u4--recall-first-journal-and-uncertainty-canvas) is recorded. Room stays at v7.
+
 ### F1 — Ship Resonance Carry
 
 - [ ] Descriptor + deterministic strike-free assets and matched floor fingerprint.

@@ -1,0 +1,166 @@
+package dev.zen.feature.liminal.ui.insights
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zen.core.designsystem.theme.zenMinTouchTarget
+import dev.zen.feature.liminal.R
+import dev.zen.feature.liminal.domain.ComparisonReport
+import dev.zen.feature.liminal.domain.CountFraction
+import dev.zen.feature.liminal.domain.LiminalMode
+import dev.zen.feature.liminal.ui.summary.modeName
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ComparisonRouteScreen(
+    viewModel: ComparisonViewModel,
+    onBack: () -> Unit,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    ComparisonScreen(state = state, onBack = onBack, onProtocol = viewModel::setProtocol)
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ComparisonScreen(
+    state: ComparisonUiState,
+    onBack: () -> Unit,
+    onProtocol: (LiminalMode?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.compare_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget().testTag("compare_back")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp)
+                .testTag("compare_list"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = state.protocol == null,
+                    onClick = { onProtocol(null) },
+                    label = { Text(stringResource(R.string.compare_protocol_all)) },
+                    modifier = Modifier.testTag("compare_protocol_all"),
+                )
+                LiminalMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = state.protocol == mode,
+                        onClick = { onProtocol(mode) },
+                        label = { Text(stringResource(modeName(mode))) },
+                        modifier = Modifier.testTag("compare_protocol_${mode.name}"),
+                    )
+                }
+            }
+            val report = state.report
+            if (state.loading || report == null) {
+                Text(text = stringResource(R.string.compare_loading), style = MaterialTheme.typography.bodyLarge)
+            } else {
+                ComparisonBody(report, state)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComparisonBody(report: ComparisonReport, state: ComparisonUiState) {
+    FractionLine(stringResource(R.string.compare_with), report.withEveningSit, "compare_with")
+    FractionLine(stringResource(R.string.compare_without), report.withoutEveningSit, "compare_without")
+    Text(
+        text = stringResource(R.string.compare_not_completed, report.recallNotCompleted),
+        modifier = Modifier.testTag("compare_not_completed"),
+    )
+    Text(
+        text = stringResource(R.string.compare_no_recollection, report.noRecollectionReported),
+        modifier = Modifier.testTag("compare_no_recollection"),
+    )
+    Text(
+        text = stringResource(R.string.compare_no_bookmark, report.noBookmark),
+        modifier = Modifier.testTag("compare_no_bookmark"),
+    )
+    Text(
+        text = stringResource(R.string.compare_excluded, report.excludedFromExperienceRate),
+        modifier = Modifier.testTag("compare_excluded"),
+    )
+    if (report.protocolMix.isNotEmpty()) {
+        Text(
+            text =
+            report.protocolMix.entries.joinToString { (mode, count) ->
+                "${mode.name} $count"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag("compare_protocols"),
+        )
+    }
+    if (!state.sleepRead || report.rem == null) {
+        Text(text = stringResource(R.string.compare_sleep_unread), modifier = Modifier.testTag("compare_sleep_unread"))
+    } else {
+        val rem = report.rem
+        Text(
+            text = stringResource(R.string.compare_rem, rem.inRem, rem.knownStage),
+            modifier = Modifier.testTag("compare_rem"),
+        )
+        Text(text = stringResource(R.string.compare_rem_skipped, rem.skipped))
+        Text(text = stringResource(R.string.compare_rem_uncertain, rem.uncertainDelivery))
+        Text(text = stringResource(R.string.compare_rem_unknown, rem.unknownStage))
+        Text(
+            text = stringResource(R.string.compare_rem_awake, rem.awakeLabelWithin3Min, rem.fullyCoveredFollowUp),
+            modifier = Modifier.testTag("compare_awake"),
+        )
+        Text(text = stringResource(R.string.compare_rem_note), style = MaterialTheme.typography.bodySmall)
+    }
+    if (state.nightsNeedingSourceChoice > 0) {
+        Text(
+            text = stringResource(R.string.compare_source_choice, state.nightsNeedingSourceChoice),
+            modifier = Modifier.testTag("compare_source_choice"),
+        )
+    }
+}
+
+@Composable
+private fun FractionLine(label: String, fraction: CountFraction, tag: String) {
+    Text(
+        text = stringResource(R.string.compare_fraction, label, fraction.numerator, fraction.denominator),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+    )
+}

@@ -3,6 +3,7 @@ package dev.zen.feature.liminal.data
 import dev.zen.core.database.dao.LiminalDao
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
+import dev.zen.core.datastore.RecallDraftStore
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightLogEvent
@@ -10,6 +11,7 @@ import dev.zen.feature.liminal.domain.NightOutcome
 import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.NightTag
 import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.domain.RecallStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +42,9 @@ interface NightHistoryRepository {
 
     suspend fun saveJournal(id: Long, notes: String, tags: Set<NightTag>)
 
+    /** Commits recall. Later passes the notes already stored, not an unconfirmed draft. */
+    suspend fun saveRecall(id: Long, notes: String, status: RecallStatus)
+
     /** Deletes a voice memo's file and unlinks it; its bookmark stays. */
     suspend fun deleteMemo(name: String)
 
@@ -54,6 +59,7 @@ class NightHistoryRepositoryImpl
 constructor(
     private val dao: LiminalDao,
     private val memos: VoiceMemoStore,
+    private val drafts: RecallDraftStore = RecallDraftStore.None,
 ) : NightHistoryRepository {
     override fun observeNights(): Flow<List<NightRecord>> = dao.observeSessions().map { rows -> rows.map { it.toRecord(emptyList()) } }
 
@@ -72,6 +78,10 @@ constructor(
         dao.updateJournal(id, notes, NightTag.format(tags))
     }
 
+    override suspend fun saveRecall(id: Long, notes: String, status: RecallStatus) {
+        dao.updateRecall(id, notes, status.name)
+    }
+
     override suspend fun deleteMemo(name: String) {
         dao.clearMemoPath(name)
         memos.delete(name)
@@ -81,6 +91,7 @@ constructor(
         val names = dao.memoPathsFor(id)
         dao.deleteSession(id)
         names.forEach { memos.delete(it) }
+        drafts.clearNight(id)
     }
 
     /** Events are observed too, so deleting a memo refreshes an open summary. Missing memo files read as none. */
@@ -111,6 +122,7 @@ internal fun LiminalSessionEntity.toRecord(
     outcome = NightOutcome.entries.firstOrNull { it.name == outcome } ?: NightOutcome.INTERRUPTED,
     notes = notes,
     tags = NightTag.parse(tagsCsv),
+    recallStatus = RecallStatus.parse(recallStatus),
     events =
     events.mapNotNull { event ->
         val kind = NightEventKind.entries.firstOrNull { it.name == event.kind } ?: return@mapNotNull null

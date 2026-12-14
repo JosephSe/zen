@@ -3,6 +3,7 @@ package dev.zen.feature.liminal.ui.summary
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.datastore.RecallDraftStore
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.liminal.data.HealthAccess
@@ -10,6 +11,7 @@ import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightTag
+import dev.zen.feature.liminal.domain.RecallStatus
 import dev.zen.feature.liminal.domain.RemHitRate
 import dev.zen.feature.liminal.domain.SleepStage
 import dev.zen.feature.liminal.domain.SleepStageInterval
@@ -25,6 +27,10 @@ import dev.zen.feature.liminal.testing.NightFixtures.chime
 import dev.zen.feature.liminal.testing.NightFixtures.record
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -56,7 +62,10 @@ class NightSummaryViewModelTest {
     private val player = FakeVoiceMemoPlayer(mapOf(memoA to 42_000L, memoB to 9_000L))
     private val sleep = FakeSleepStageSource()
 
-    private fun TestScope.viewModel(sessionId: Long = 0L): NightSummaryViewModel {
+    private fun TestScope.viewModel(
+        sessionId: Long = 0L,
+        drafts: RecallDraftStore = RecallDraftStore.None,
+    ): NightSummaryViewModel {
         val vm =
             NightSummaryViewModel(
                 savedStateHandle = SavedStateHandle(mapOf(NightSummaryViewModel.ARG_SESSION_ID to sessionId)),
@@ -67,10 +76,19 @@ class NightSummaryViewModelTest {
                 player = player,
                 io = mainDispatcherRule.testDispatcher,
                 sleep = sleep,
+                drafts = drafts,
             )
         backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
         return vm
+    }
+
+    /** A completed recall keeps the existing note-to-Room path. */
+    private fun complete(id: Long) {
+        history.nights.value =
+            history.nights.value.map { night ->
+                if (night.id == id) night.copy(recallStatus = RecallStatus.COMPLETE) else night
+            }
     }
 
     @Test
@@ -130,6 +148,7 @@ class NightSummaryViewModelTest {
 
     @Test
     fun tagsSaveAtOnceAndTheNoteAfterAPause() = runTest(mainDispatcherRule.testDispatcher) {
+        complete(2L)
         val vm = viewModel(2L)
         vm.onTagToggled(NightTag.VIBRATIONS)
         runCurrent()
@@ -150,6 +169,7 @@ class NightSummaryViewModelTest {
     // A tag toggled inside the note's 500 ms pause was overwritten when the note saved with the old tags.
     @Test
     fun aTagToggledWhileTheNoteWaits_survivesTheNoteSave() = runTest(mainDispatcherRule.testDispatcher) {
+        complete(2L)
         history.saveLatencyMs = 200L
         val vm = viewModel(2L)
         vm.onNoteChange("Rolled out")
@@ -192,6 +212,7 @@ class NightSummaryViewModelTest {
 
     @Test
     fun noteRevertedRightBeforeClosing_stillSavesTheEmptyNote() = runTest(mainDispatcherRule.testDispatcher) {
+        complete(2L)
         history.saveLatencyMs = 200L
         val vm = viewModel(2L)
         val store = ViewModelStore().apply { put("summary", vm) }
@@ -204,6 +225,87 @@ class NightSummaryViewModelTest {
         advanceTimeBy(1_000L)
 
         assertThat(history.nights.value.single { it.id == 2L }.notes).isEmpty()
+    }
+
+    @Test
+    fun unknownRecall_keepsTheNoteAsADraftUntilSave() = runTest(mainDispatcherRule.testDispatcher) {
+        val drafts = MemoryDrafts()
+        val vm = viewModel(2L, drafts)
+        vm.onNoteChange("A doorway")
+        runCurrent()
+        assertThat(history.journalSaves).isEmpty()
+        assertThat(history.nights.value.single { it.id == 2L }.notes).isEmpty()
+
+        advanceTimeBy(NightSummaryViewModel.NOTE_SAVE_DELAY_MS + 1)
+        assertThat(drafts.texts.value[2L]).isEqualTo("A doorway")
+        assertThat(history.recallSaves).isEmpty()
+
+        vm.saveRecall()
+        runCurrent()
+        assertThat(history.recallSaves.last()).isEqualTo(Triple(2L, "A doorway", RecallStatus.COMPLETE))
+        assertThat(history.nights.value.single { it.id == 2L }.recallStatus).isEqualTo(RecallStatus.COMPLETE)
+        assertThat(drafts.texts.value[2L]).isEmpty()
+        assertThat(drafts.clearedPrompts).containsExactly(2L)
+    }
+
+    @Test
+    fun completedRecall_showsCommittedNotesRatherThanAnOlderDraft() = runTest(mainDispatcherRule.testDispatcher) {
+        val drafts = MemoryDrafts()
+        drafts.texts.value = mapOf(2L to "older draft")
+        history.nights.value =
+            history.nights.value.map { night ->
+                if (night.id == 2L) night.copy(notes = "committed", recallStatus = RecallStatus.COMPLETE) else night
+            }
+        val vm = viewModel(2L, drafts)
+        assertThat(vm.uiState.value.noteInput).isEqualTo("committed")
+    }
+
+    @Test
+    fun later_keepsCommittedNotesAndDoesNotReplaceThemWithTheDraft() = runTest(mainDispatcherRule.testDispatcher) {
+        val drafts = MemoryDrafts()
+        history.nights.value =
+            history.nights.value.map { night ->
+                if (night.id == 2L) night.copy(notes = "already written") else night
+            }
+        val vm = viewModel(2L, drafts)
+        vm.onNoteChange("not yet")
+        vm.deferRecall()
+        runCurrent()
+
+        val saved = history.nights.value.single { it.id == 2L }
+        assertThat(saved.notes).isEqualTo("already written")
+        assertThat(saved.recallStatus).isEqualTo(RecallStatus.LATER)
+        assertThat(drafts.texts.value[2L]).isEqualTo("not yet")
+        assertThat(drafts.clearedPrompts).containsExactly(2L)
+        assertThat(history.journalSaves).isEmpty()
+    }
+
+    private class MemoryDrafts : RecallDraftStore {
+        val texts = MutableStateFlow<Map<Long, String>>(emptyMap())
+        val clearedPrompts = mutableListOf<Long>()
+        override val promptNightId: Flow<Long?> = MutableStateFlow(null)
+
+        override fun observeDraft(nightId: Long): Flow<String> = texts.map { it[nightId].orEmpty() }
+
+        override fun observePreferredOrigin(nightId: Long): Flow<String?> = flowOf(null)
+
+        override fun observePreferredOrigins(): Flow<Map<Long, String>> = flowOf(emptyMap())
+
+        override suspend fun saveDraft(nightId: Long, text: String, atWallMs: Long) {
+            texts.value = texts.value + (nightId to text)
+        }
+
+        override suspend fun markUnfinished(nightId: Long) = Unit
+
+        override suspend fun clearPrompt(nightId: Long) {
+            clearedPrompts += nightId
+        }
+
+        override suspend fun setPreferredOrigin(nightId: Long, originId: String) = Unit
+
+        override suspend fun clearNight(nightId: Long) = Unit
+
+        override suspend fun clearAll() = Unit
     }
 
     // K3: voice memos.

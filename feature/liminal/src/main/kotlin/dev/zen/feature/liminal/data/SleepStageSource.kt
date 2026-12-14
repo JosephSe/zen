@@ -123,13 +123,34 @@ constructor(
     }
 }
 
-/** A session without stages still marks its span as sleep (so chimes there count as misses). */
+/** A session without stages still marks its span as unspecified sleep, not Light. */
 internal fun intervalsOf(session: SleepSessionRecord): List<SleepStageInterval> {
+    val origin = session.metadata.dataOrigin.packageName
+    val recordId = session.metadata.id
+    val modified = session.metadata.lastModifiedTime.toEpochMilli()
     val stages = session.stages
     if (stages.isEmpty()) {
-        return listOf(SleepStageInterval(session.startTime.toEpochMilli(), session.endTime.toEpochMilli(), SleepStage.SLEEPING))
+        return listOf(
+            SleepStageInterval(
+                session.startTime.toEpochMilli(),
+                session.endTime.toEpochMilli(),
+                SleepStage.SLEEPING,
+                origin,
+                recordId,
+                modified,
+            ),
+        )
     }
-    return stages.map { SleepStageInterval(it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), stageOf(it.type)) }
+    return stages.map { stage ->
+        SleepStageInterval(
+            stage.startTime.toEpochMilli(),
+            stage.endTime.toEpochMilli(),
+            stageOf(stage.type),
+            origin,
+            recordId,
+            modified,
+        )
+    }
 }
 
 internal fun stageOf(type: Int): SleepStage = when (type) {

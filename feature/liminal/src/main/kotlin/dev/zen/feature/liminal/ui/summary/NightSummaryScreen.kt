@@ -56,6 +56,7 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.data.HealthAccess
+import dev.zen.feature.liminal.domain.JournalSurface
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightLogEvent
@@ -78,6 +79,7 @@ import java.text.DateFormat as JavaDateFormat
 fun NightSummaryRouteScreen(
     viewModel: NightSummaryViewModel,
     onDone: () -> Unit,
+    onCompare: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -103,6 +105,12 @@ fun NightSummaryRouteScreen(
         onMemoDeleteTimeout = viewModel::commitDeleteMemo,
         onSyncWearable = requestHealth,
         onOpenHealthConnect = { openHealthConnectSettings(context) },
+        onSaveRecall = viewModel::saveRecall,
+        onLater = viewModel::deferRecall,
+        onShowEvidence = viewModel::showEvidence,
+        onUseDaytimeLight = viewModel::useDaytimeLight,
+        onChooseOrigin = viewModel::chooseOrigin,
+        onCompare = onCompare,
     )
 }
 
@@ -121,6 +129,12 @@ fun NightSummaryScreen(
     onMemoDeleteTimeout: (Long) -> Unit = {},
     onSyncWearable: () -> Unit = {},
     onOpenHealthConnect: () -> Unit = {},
+    onSaveRecall: () -> Unit = {},
+    onLater: () -> Unit = {},
+    onShowEvidence: () -> Unit = {},
+    onUseDaytimeLight: () -> Unit = {},
+    onChooseOrigin: (String) -> Unit = {},
+    onCompare: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val time = remember(context) { DateFormat.getTimeFormat(context) }
@@ -146,7 +160,17 @@ fun NightSummaryScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val record = state.record
-                if (record != null) {
+                if (record != null && state.surface == JournalSurface.RECALL) {
+                    FirstLightRecall(
+                        note = state.noteInput,
+                        hasRecordings = state.memos.isNotEmpty() || record.voiceMemos.isNotEmpty(),
+                        onNoteChange = onNoteChange,
+                        onSave = onSaveRecall,
+                        onLater = onLater,
+                        onUseDaytimeLight = onUseDaytimeLight,
+                        onShowEvidence = onShowEvidence,
+                    )
+                } else if (record != null) {
                     Text(
                         text = stringResource(outcomeTitle(record.outcome)),
                         style = MaterialTheme.typography.headlineMedium,
@@ -164,7 +188,15 @@ fun NightSummaryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Stats(record, clock)
-                    HypnogramChart(record, state.sweetSpots, state.sleepStages.orEmpty(), canvasTestTag = "summary_timeline")
+                    if (state.trace != null) {
+                        NightTracePanel(
+                            trace = state.trace,
+                            onChooseOrigin = onChooseOrigin,
+                            onCompare = onCompare,
+                        )
+                    } else {
+                        HypnogramChart(record, state.sweetSpots, state.sleepStages.orEmpty(), canvasTestTag = "summary_timeline")
+                    }
                     WearableSection(state, onSyncWearable, onOpenHealthConnect)
                     SweetSpotSection(state, clock, onAdopt)
                     VoiceMemoSection(state, clock, onToggleMemo, onSeekMemo, onDeleteMemo)

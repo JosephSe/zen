@@ -6,6 +6,7 @@ import dev.zen.feature.liminal.domain.NightLogEvent
 import dev.zen.feature.liminal.domain.NightOutcome
 import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.domain.RecallStatus
 
 object NightFixtures {
     const val WALL0 = 1_700_000_000_000L
@@ -23,6 +24,7 @@ object NightFixtures {
         placement: PlacementMode = PlacementMode.MATTRESS_PILLOW,
         startedWall: Long = WALL0,
         outcome: NightOutcome = NightOutcome.COMPLETED,
+        recallStatus: RecallStatus = RecallStatus.UNKNOWN,
     ) = NightRecord(
         id = id,
         mode = mode,
@@ -37,5 +39,6 @@ object NightFixtures {
         bookmarksCount = events.count { it.kind == NightEventKind.USER_BOOKMARK },
         outcome = outcome,
         events = events,
+        recallStatus = recallStatus,
     )
 }

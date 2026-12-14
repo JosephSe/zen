@@ -2,16 +2,21 @@ package dev.zen.feature.liminal.ui.insights
 
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.datastore.ZenSettings
+import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.core.testing.MainDispatcherRule
 import dev.zen.feature.liminal.data.HealthAccess
 import dev.zen.feature.liminal.data.PracticeLogRepository
+import dev.zen.feature.liminal.domain.AcousticProfile
+import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.NightTag
 import dev.zen.feature.liminal.domain.PracticeSit
 import dev.zen.feature.liminal.domain.RemHitRate
 import dev.zen.feature.liminal.domain.SleepStage
 import dev.zen.feature.liminal.domain.SleepStageInterval
+import dev.zen.feature.liminal.session.LiminalController
+import dev.zen.feature.liminal.testing.FakeLiminalController
 import dev.zen.feature.liminal.testing.FakeNightHistoryRepository
 import dev.zen.feature.liminal.testing.FakeSleepStageSource
 import dev.zen.feature.liminal.testing.NightFixtures.MIN
@@ -55,8 +60,8 @@ class InsightsViewModelTest {
     private val sleep = FakeSleepStageSource()
     private val settings = FakeSettingsRepository()
 
-    private fun TestScope.viewModel(): InsightsViewModel {
-        val vm = InsightsViewModel(history, practiceLog, sleep, settings)
+    private fun TestScope.viewModel(controller: LiminalController = FakeLiminalController(FakeClock())): InsightsViewModel {
+        val vm = InsightsViewModel(history, practiceLog, sleep, settings, controller)
         backgroundScope.launch { vm.uiState.collect {} }
         runCurrent()
         return vm
@@ -135,6 +140,21 @@ class InsightsViewModelTest {
         assertThat(rem.syncedNights).isEqualTo(3)
         assertThat(rem.advice).isNull()
         assertThat(vm.uiState.value.adviceGateMinutes).isNull()
+        vm.tuneGate()
+        runCurrent()
+        assertThat(settings.current.liminalSilenceGateMinutes).isEqualTo(0)
+    }
+
+    @Test
+    fun tuneGate_leavesAnArmedNightAlone() = runTest(mainDispatcherRule.testDispatcher) {
+        history.nights.value = (0 until 5).map { night(it) }
+        sleep.access = HealthAccess.GRANTED
+        sleep.stages = (0 until 5).map { rem(it) }
+        val controller = FakeLiminalController(FakeClock())
+        controller.start(LiminalConfig(profile = AcousticProfile(id = 1L, name = "Pillow", whisperFloorDb = -36f, cueBoostDb = 2f)))
+        val vm = viewModel(controller)
+        assertThat(vm.uiState.value.nightArmed).isTrue()
+        assertThat(vm.uiState.value.adviceGateMinutes).isEqualTo(295)
         vm.tuneGate()
         runCurrent()
         assertThat(settings.current.liminalSilenceGateMinutes).isEqualTo(0)

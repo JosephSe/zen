@@ -81,6 +81,7 @@ fun HypnogramChart(
     val cueColor = MaterialTheme.colorScheme.onSurfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
     val bookmarkColor = MaterialTheme.colorScheme.secondary
+    val unknownColor = MaterialTheme.colorScheme.outline
 
     val start = record.startedWall
     val span = (record.endedWall - start).coerceAtLeast(1L)
@@ -109,6 +110,9 @@ fun HypnogramChart(
                 LegendItem(stringResource(R.string.stage_rem), remColor)
                 LegendItem(stringResource(R.string.stage_light), lightColor)
                 LegendItem(stringResource(R.string.stage_deep), deepColor)
+                if (stages.any { it.stage == SleepStage.SLEEPING || it.stage == SleepStage.UNKNOWN }) {
+                    LegendItem(stringResource(R.string.stage_unknown), MaterialTheme.colorScheme.outline)
+                }
             }
         }
 
@@ -144,21 +148,24 @@ fun HypnogramChart(
 
                 val yAwake = size.height * 0.12f
                 val yRem = size.height * 0.34f
+                val yUnknown = size.height * 0.48f
                 val yLight = size.height * 0.62f
                 val yDeep = size.height * 0.88f
 
                 fun yFor(stage: SleepStage): Float = when (stage) {
                     SleepStage.AWAKE -> yAwake
                     SleepStage.REM -> yRem
-                    SleepStage.LIGHT, SleepStage.SLEEPING, SleepStage.UNKNOWN -> yLight
+                    SleepStage.LIGHT -> yLight
                     SleepStage.DEEP -> yDeep
+                    SleepStage.SLEEPING, SleepStage.UNKNOWN -> yUnknown
                 }
 
                 fun colorFor(stage: SleepStage): Color = when (stage) {
                     SleepStage.AWAKE -> awakeColor
                     SleepStage.REM -> remColor
-                    SleepStage.LIGHT, SleepStage.SLEEPING, SleepStage.UNKNOWN -> lightColor
+                    SleepStage.LIGHT -> lightColor
                     SleepStage.DEEP -> deepColor
+                    SleepStage.SLEEPING, SleepStage.UNKNOWN -> unknownColor
                 }
 
                 // Subtle horizontal guide lines
@@ -345,7 +352,8 @@ private fun stageSuffixFor(wall: Long, stages: List<SleepStageInterval>): String
     SleepStage.LIGHT -> "LIGHT"
     SleepStage.DEEP -> "DEEP"
     SleepStage.AWAKE -> "AWAKE"
-    SleepStage.SLEEPING, SleepStage.UNKNOWN, null -> "CHIME"
+    SleepStage.SLEEPING, SleepStage.UNKNOWN -> "UNKNOWN"
+    null -> "CHIME"
 }
 
 @Composable

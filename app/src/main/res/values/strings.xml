@@ -129,6 +129,7 @@
     <string name="settings_completion_notification_subtitle">Notify gently when a timed practice finishes</string>
 
     <string name="sanctum_instrument_action">Instrument</string>
+    <string name="sanctum_keep_recall">Keep last night\'s recall</string>
     <string name="sanctum_face_sit">Sit</string>
     <string name="sanctum_face_tonight">Tonight</string>
     <string name="sanctum_your_practice">Your practice</string>

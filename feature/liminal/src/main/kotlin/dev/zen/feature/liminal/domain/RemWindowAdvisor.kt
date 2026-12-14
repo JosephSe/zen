@@ -8,6 +8,12 @@ data class SleepStageInterval(
     val startWall: Long,
     val endWall: Long,
     val stage: SleepStage,
+    /** Health Connect data-origin package, when the read supplied one. */
+    val originId: String? = null,
+    /** Session record id. Stages that belong to one session share it. */
+    val recordId: String? = null,
+    /** Newest copy of [recordId] wins. Null is older than any timestamp. */
+    val modifiedAtWall: Long? = null,
 )
 
 /** Ghost Chimes that landed in wearable-recorded REM without waking the sleeper. */

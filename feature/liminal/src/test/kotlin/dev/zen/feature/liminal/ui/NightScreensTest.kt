@@ -45,6 +45,7 @@ import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightTag
+import dev.zen.feature.liminal.domain.RecallStatus
 import dev.zen.feature.liminal.domain.SweetSpots
 import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.testing.FakeAcousticProfileRepository
@@ -455,6 +456,7 @@ class NightScreensTest {
                         record = night,
                         sweetSpots = SweetSpots.find(night.events),
                         profile = profile,
+                        evidenceRequested = true,
                     ),
                     onDone = { events += "done" },
                     onAdopt = { events += "adopt:${it.cue.levelDb}" },
@@ -477,7 +479,7 @@ class NightScreensTest {
     @Test
     fun summary_aSweetSpotAboveTheBoostLimit_offersAndConfirmsTheCappedLevel() {
         val night = record(id = 2L, events = listOf(chime(300, -20f), bookmark(304)))
-        var state by mutableStateOf(NightSummaryUiState(loading = false, record = night, sweetSpots = SweetSpots.find(night.events), profile = profile))
+        var state by mutableStateOf(NightSummaryUiState(loading = false, record = night, sweetSpots = SweetSpots.find(night.events), profile = profile, evidenceRequested = true))
         composeTestRule.setContent {
             ZenTheme {
                 NightSummaryScreen(state = state, onDone = {}, onAdopt = {}, onTagToggled = {}, onNoteChange = {})
@@ -496,7 +498,7 @@ class NightScreensTest {
         val night = record(events = listOf(chime(300), bookmark(330)))
         composeTestRule.setContent {
             ZenTheme {
-                NightSummaryScreen(NightSummaryUiState(loading = false, record = night, profile = profile), {}, {}, {}, {})
+                NightSummaryScreen(NightSummaryUiState(loading = false, record = night, profile = profile, evidenceRequested = true), {}, {}, {}, {})
             }
         }
         composeTestRule.onNodeWithTag("summary_sweet_spot_none").performScrollTo().assertIsDisplayed()
@@ -516,6 +518,7 @@ class NightScreensTest {
                         loading = false,
                         record = night,
                         profile = profile,
+                        evidenceRequested = true,
                         memos = listOf(VoiceMemoItem("night_1_2.m4a", memo.atWall, 42_000L)),
                         playback = MemoPlayback("night_1_2.m4a", 5_000L, playing = true),
                     ),
@@ -551,7 +554,7 @@ class NightScreensTest {
             NightSummaryViewModel(
                 savedStateHandle = SavedStateHandle(mapOf(NightSummaryViewModel.ARG_SESSION_ID to 3L)),
                 controller = FakeLiminalController(FakeClock()),
-                history = FakeNightHistoryRepository(listOf(record(id = 3L, events = listOf(memo)))),
+                history = FakeNightHistoryRepository(listOf(record(id = 3L, events = listOf(memo), recallStatus = RecallStatus.COMPLETE))),
                 profiles = FakeAcousticProfileRepository(listOf(profile)),
                 appScope = CoroutineScope(Dispatchers.Unconfined),
                 player = player,
@@ -583,7 +586,7 @@ class NightScreensTest {
     @Test
     fun summary_deletingAMemoThenUndo_keepsTheRecording() {
         val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a")
-        val history = FakeNightHistoryRepository(listOf(record(id = 3L, events = listOf(memo))))
+        val history = FakeNightHistoryRepository(listOf(record(id = 3L, events = listOf(memo), recallStatus = RecallStatus.COMPLETE)))
         val viewModel =
             NightSummaryViewModel(
                 savedStateHandle = SavedStateHandle(mapOf(NightSummaryViewModel.ARG_SESSION_ID to 3L)),
@@ -748,5 +751,44 @@ class NightScreensTest {
             .performScrollTo()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
             .assertIsSelected()
+    }
+
+    @Test
+    fun summary_firstLight_hidesTheChartUntilEvidenceIsRequested() {
+        val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a")
+        val night = record(events = listOf(chime(300), memo))
+        var state by mutableStateOf(
+            NightSummaryUiState(
+                loading = false,
+                record = night,
+                memos = listOf(VoiceMemoItem("night_1_2.m4a", memo.atWall, 1_000L)),
+            ),
+        )
+        val events = mutableListOf<String>()
+        composeTestRule.setContent {
+            ZenTheme {
+                NightSummaryScreen(
+                    state = state,
+                    onDone = {},
+                    onAdopt = {},
+                    onTagToggled = {},
+                    onNoteChange = {},
+                    onSaveRecall = { events += "save" },
+                    onLater = { events += "later" },
+                    onUseDaytimeLight = { events += "day" },
+                    onShowEvidence = { events += "evidence" },
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("summary_timeline").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("summary_memo_${memo.atWall}").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("recall_keep_recordings").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("recall_save").performClick()
+        composeTestRule.onNodeWithTag("recall_later").performClick()
+        composeTestRule.onNodeWithTag("recall_daylight").performClick()
+        composeTestRule.onNodeWithTag("recall_show_evidence").performClick()
+        assertThat(events).containsExactly("save", "later", "day", "evidence").inOrder()
+        state = state.copy(evidenceRequested = true)
+        composeTestRule.onNodeWithTag("summary_timeline").assertIsDisplayed()
     }
 }

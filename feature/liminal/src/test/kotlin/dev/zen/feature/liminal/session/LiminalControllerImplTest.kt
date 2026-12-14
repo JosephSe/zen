@@ -17,6 +17,7 @@ import dev.zen.core.common.ReceiptStatus
 import dev.zen.core.database.ZenDatabase
 import dev.zen.core.datastore.ActiveLiminalDataStore
 import dev.zen.core.datastore.ActiveLiminalSnapshot
+import dev.zen.core.datastore.RecallDraftStore
 import dev.zen.core.testing.FakeActivePracticeCoordinator
 import dev.zen.core.testing.FakeBellPlayer
 import dev.zen.core.testing.FakeClock
@@ -146,7 +147,10 @@ class LiminalControllerImplTest {
         db.close()
     }
 
-    private fun controller(scope: CoroutineScope = appScope) = LiminalControllerImpl(
+    private fun controller(
+        scope: CoroutineScope = appScope,
+        recallDrafts: RecallDraftStore = RecallDraftStore.None,
+    ) = LiminalControllerImpl(
         clock = clock,
         liminalDao = db.liminalDao(),
         snapshots = snapshots,
@@ -164,7 +168,16 @@ class LiminalControllerImplTest {
         recorder = recorder,
         wrist = wristLink,
         appScope = scope,
+        recallDrafts = recallDrafts,
     )
+
+    private class PromptDrafts : RecallDraftStore by RecallDraftStore.None {
+        val prompted = mutableListOf<Long>()
+
+        override suspend fun markUnfinished(nightId: Long) {
+            prompted += nightId
+        }
+    }
 
     /** L2 engine tests run on the nightstand (no stillness alarms); the L4 tests pass the mattress. */
     private fun config(
@@ -983,5 +996,35 @@ class LiminalControllerImplTest {
         val duplicateId = db.liminalDao().insertSessionWithEvents(rows.single().copy(id = 0L), emptyList())
         assertThat(duplicateId).isEqualTo(rows.single().id)
         assertThat(db.liminalDao().observeSessions().first()).hasSize(1)
+    }
+
+    @Test
+    fun finalization_promptsOnce_andACompletedReplayDoesNotPromptAgain() = runTest {
+        val drafts = PromptDrafts()
+        val controller = controller(recallDrafts = drafts)
+        controller.start(config().copy(runBedtimeConditioning = false))
+        controller.end()
+
+        assertThat(drafts.prompted).hasSize(1)
+        val nightId = drafts.prompted.single()
+        assertThat(db.liminalDao().recallStatusOf(nightId)).isEqualTo("UNKNOWN")
+        db.liminalDao().updateRecall(nightId, notes = "kept", recallStatus = "COMPLETE")
+
+        val finished = controller.night.value ?: error("finished night missing")
+        snapshots.state.value =
+            ActiveLiminalSnapshot(
+                token = finished.token,
+                bootCount = bootCount,
+                savedAtWallMs = clock.currentTimeMillis(),
+                plannedEndWallMs = finished.runtime.endsAtElapsed?.let(finished.runtime::wallTimeOf),
+                payloadJson = NightRuntimeCodec.encode(finished.runtime),
+            )
+        controller.dismissFinished()
+
+        val restored = controller(recallDrafts = drafts)
+        restored.restoreIfNeeded()
+
+        assertThat(drafts.prompted).containsExactly(nightId)
+        assertThat(db.liminalDao().recallStatusOf(nightId)).isEqualTo("COMPLETE")
     }
 }

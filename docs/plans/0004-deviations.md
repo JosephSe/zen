@@ -110,4 +110,29 @@ This document records implementation adjustments and physical-device QA evidence
 - **Pixel Watch 1st Gen (`:wear`):** Pair watch over ADB Wi-Fi, sideload `:wear`, verify ambient wake touch does not emit a Count/bookmark tap, verify `350 ms` wake guard, verify `PRIMITIVE_LOW_TICK` / unsupported-motor refusal, and verify denied-HR / 60 s foreground cap paths.
 
 
+## U4 — Recall-first Journal and uncertainty canvas
 
+U4.1–U4.3 are implemented on this branch. The plan checkboxes stay open until the physical pass below is recorded. Room stays at v7.
+
+1. **No episode-duration band (`U4.2`):** v7 has no episode-duration field. That band is F3. The trace does not invent one.
+2. **No carried-tone link (`U4.2`):** F1 is not shipped. The practice track is the qualifying sits in the preceding 8 hours, using the existing sit minimum.
+3. **Window controls instead of pinch-zoom (`U4.2`):** Previous, Whole night, and Next are the navigation. A full window opens each half. A zoomed window pans by half its span. Step zero restores the whole night.
+4. **Uncertain cues are counted, not plotted (`U4.2`):** v7 has no per-event timestamp for a cue whose delivery time is unknown. A mismatch between `cuesFired` / `cuesDeferred` and timestamped events is a count, not a mark at a made-up time.
+5. **Legacy unanswered nights do not nag (`U4.1`):** Sanctum's "Keep last night's recall" line is written only when U4 finalizes a night whose recall is still unanswered. Opening an older unanswered night still shows first light until Save, Later, or Show evidence. A replay after Save does not write the line again.
+6. **One sleep source (`U4.2`, `U4.3`):** More than one Health Connect origin, with none chosen, draws no spliced hypnogram and the comparison leaves that night's stages out. Contradictory stages inside one origin are Unknown. A chosen origin is the one used. `SLEEPING` and `UNKNOWN` are not Light. A missing read is not a hypnogram.
+7. **Daytime light releases the latch (`U4.1`):** "Use daytime light" calls the existing Night-safe latch release. It does not change the theme preference.
+8. **Draft file, not a new Room column (`U4.1`):** Unconfirmed text lives in `recall_drafts`, which backup rules already exclude with every shared-preference domain. Schema values above 1 are left unread and unwritten. Text is bounded to 4,000 characters and the file keeps the newest 24 drafts. Save writes the existing night notes and `COMPLETE`. Later writes `LATER` and does not replace those notes with the draft. A completed recall shows the committed note, not an older draft.
+
+### Physical QA Record (`U4`, §9.3)
+
+| Field | Recorded Value |
+|---|---|
+| Date (UTC) | `2026-12-14` |
+| Phone device | Not connected. `adb devices -l` listed no devices. |
+| Watch device | Not connected over ADB during this cycle |
+| Automated gates | `./gradlew spotlessApply testDebugUnitTest lintDebug` **PASS**; `./gradlew assembleDebug :app:assembleRelease :wear:assembleRelease` **PASS** on the tree before the committed-note display fix, then `:feature:liminal:testDebugUnitTest --tests dev.zen.feature.liminal.ui.summary.NightSummaryViewModelTest` **PASS** and `:app:assembleRelease :wear:assembleRelease` rebuilt after that fix; `python3 tools/releasecheck/check_release.py` **PASS** |
+| Robolectric | Not treated as hardware validation |
+
+**Not observed.** No Pixel 9 Pro XL or Pixel Watch session was run for U4. The following §9.3 rows are open: dark-adapted first light, 200% type and TalkBack/Switch Access through Save / Later / Show evidence, process death keeping the draft, and a pending watch capture labeled separately from a phone-saved record.
+
+**Required next action before this milestone can close:** connect the Pixel 9 Pro XL (serial `47221FDAS006J4` in earlier logs, if that is still the device), install this build, and record the rows above. Connect the Pixel Watch before claiming the pending-capture label on hardware.

@@ -94,6 +94,7 @@ fun HomeRouteScreen(
     onOpenNight: () -> Unit = {},
     onOpenCalibration: (Long) -> Unit = {},
     onReleaseNightSafeLatch: () -> Unit = {},
+    onKeepRecall: (Long) -> Unit = {},
     @Suppress("UNUSED_PARAMETER") embeddedInShell: Boolean = false,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -123,6 +124,7 @@ fun HomeRouteScreen(
         onHoldCancel = viewModel::onHoldCancel,
         onOpenCalibration = onOpenCalibration,
         onReleaseNightSafeLatch = onReleaseNightSafeLatch,
+        onKeepRecall = onKeepRecall,
         modifier = modifier,
     )
 }
@@ -182,6 +184,7 @@ fun SanctumScreen(
     onHoldCancel: () -> Unit,
     onOpenCalibration: (Long) -> Unit,
     onReleaseNightSafeLatch: () -> Unit,
+    onKeepRecall: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val sortedEntries = remember(featureEntries) { featureEntries.sortedBy { it.order } }
@@ -212,6 +215,17 @@ fun SanctumScreen(
             contentPadding = PaddingValues(horizontal = spacing.pageGutter, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
+            val recallId = uiState.unfinishedRecallNightId
+            if (recallId != null) {
+                item(key = "keep_recall") {
+                    TextButton(
+                        onClick = { onKeepRecall(recallId) },
+                        modifier = Modifier.testTag("sanctum_keep_recall").zenMinTouchTarget(),
+                    ) {
+                        Text(stringResource(R.string.sanctum_keep_recall))
+                    }
+                }
+            }
             // Active practice takes precedence if the user escaped back to Sanctum while running.
             if (uiState.activePractice != ActivePracticeType.NONE) {
                 item(key = "active_banner") {

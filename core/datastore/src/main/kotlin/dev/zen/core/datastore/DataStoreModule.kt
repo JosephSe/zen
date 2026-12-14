@@ -33,6 +33,10 @@ internal annotation class ActiveSessionPrefs
 @Retention(AnnotationRetention.BINARY)
 internal annotation class ActiveLiminalPrefs
 
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+internal annotation class RecallDraftPrefs
+
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class DataStoreModule {
@@ -51,6 +55,10 @@ abstract class DataStoreModule {
     @Binds
     @Singleton
     abstract fun bindActivePracticeCoordinator(impl: ActivePracticeCoordinatorImpl): ActivePracticeCoordinator
+
+    @Binds
+    @Singleton
+    abstract fun bindRecallDraftStore(impl: RecallDraftStoreImpl): RecallDraftStore
 
     companion object {
         @Provides
@@ -88,6 +96,19 @@ abstract class DataStoreModule {
             corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
             scope = CoroutineScope(SupervisorJob() + ioDispatcher),
             produceFile = { context.preferencesDataStoreFile("active_liminal") },
+        )
+
+        /** `recall_drafts.preferences_pb`: excluded from backup and device transfer with every sharedpref domain. */
+        @Provides
+        @Singleton
+        @RecallDraftPrefs
+        fun provideRecallDraftDataStore(
+            @ApplicationContext context: Context,
+            @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+            corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+            scope = CoroutineScope(SupervisorJob() + ioDispatcher),
+            produceFile = { context.preferencesDataStoreFile("recall_drafts") },
         )
     }
 }
