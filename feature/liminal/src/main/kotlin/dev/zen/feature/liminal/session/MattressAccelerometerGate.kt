@@ -26,6 +26,10 @@ import kotlin.time.Duration.Companion.minutes
 
 /** The raw accelerometer, a seam so the gate runs on synthetic traces in tests. */
 interface AccelerometerSource {
+    fun available(): Boolean = true
+
+    fun registerQuiet(onSample: (AccelSample) -> Unit): Boolean = register(onSample)
+
     /** Starts delivering samples; `false` when the device has no usable accelerometer. */
     fun register(onSample: (AccelSample) -> Unit): Boolean
 
@@ -122,7 +126,14 @@ constructor(
     private var wakeLock: PowerManager.WakeLock? = null
 
     @Synchronized
-    override fun register(onSample: (AccelSample) -> Unit): Boolean {
+    override fun register(onSample: (AccelSample) -> Unit): Boolean = register(WAKE_LOCK_TIMEOUT_MS, onSample)
+
+    override fun registerQuiet(onSample: (AccelSample) -> Unit) = register(190_000L, onSample)
+
+    override fun available() = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+
+    @Synchronized
+    private fun register(watchdog: Long, onSample: (AccelSample) -> Unit): Boolean {
         unregister()
         val manager = sensorManager ?: return false
         val sensor = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return false
@@ -141,9 +152,9 @@ constructor(
                 ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
                 ?.apply {
                     setReferenceCounted(false)
-                    acquire(WAKE_LOCK_TIMEOUT_MS)
+                    acquire(watchdog)
                 }
-        if (!manager.registerListener(callback, sensor, SensorManager.SENSOR_DELAY_NORMAL)) {
+        if (!runCatching { manager.registerListener(callback, sensor, 200_000) }.getOrDefault(false)) {
             releaseWakeLock()
             return false
         }

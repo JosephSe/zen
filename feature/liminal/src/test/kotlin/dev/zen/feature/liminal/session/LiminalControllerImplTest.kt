@@ -45,9 +45,12 @@ import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.NightTapKind
 import dev.zen.feature.liminal.domain.NightstandPassthroughGate
 import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.domain.ReturnAction
+import dev.zen.feature.liminal.domain.ReturnAnchorPolicy
 import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.testing.AccelTraces
 import dev.zen.feature.liminal.testing.FakeAccelerometerSource
+import dev.zen.feature.liminal.testing.FakePowerStatus
 import dev.zen.feature.liminal.testing.FakeVoiceMemoRecorder
 import dev.zen.feature.liminal.testing.FakeWristLink
 import kotlinx.coroutines.CoroutineScope
@@ -163,6 +166,7 @@ class LiminalControllerImplTest {
         scope: CoroutineScope = appScope,
         recallDrafts: RecallDraftStore = RecallDraftStore.None,
         bridges: BridgeStore? = null,
+        sampler: ReturnSampler? = null,
     ) = LiminalControllerImpl(
         clock = clock,
         liminalDao = db.liminalDao(),
@@ -184,6 +188,7 @@ class LiminalControllerImplTest {
         recallDrafts = recallDrafts,
         sensoryArbiter = SensoryArbiterImpl(haptics, clock),
         bridges = bridges,
+        sampler = sampler,
     )
 
     private class PromptDrafts : RecallDraftStore by RecallDraftStore.None {
@@ -211,6 +216,76 @@ class LiminalControllerImplTest {
     }
 
     private fun played(): List<Pair<BellCue, BellPlaybackSettings>> = bellPlayer.played
+
+    @Test
+    fun observation_reservesBeforeSamplingLocksThenRejectsOldAlarmAndStopsAfterTwoBlocks() = runTest {
+        val sampler = ReturnSampler(accelerometer, FakePowerStatus(), wristLink, verdicts, clock)
+        val owner = controller(backgroundScope, sampler = sampler)
+        owner.start(
+            config(LiminalMode.WBTB_CANWILD, PlacementMode.MATTRESS_PILLOW).copy(
+                runBedtimeConditioning = false,
+                returnPolicy = ReturnAnchorPolicy(observe = true),
+            ),
+        )
+        owner.deliverNext()
+        owner.tap()
+        owner.deliverNext()
+        val observing = NightRuntimeCodec.decode(requireNotNull(snapshots.state.value).payloadJson)!!
+        assertThat(observing.anchor?.spentMs).isEqualTo(180_000)
+        assertThat(played()).hasSize(1)
+        runCurrent()
+        assertThat(accelerometer.isRegistered).isTrue()
+        accelerometer.emit(AccelTraces.stationary(clock.elapsedRealtime(), 180_000))
+        clock.advanceByMillis(180_000)
+        advanceTimeBy(180_000)
+        runCurrent()
+        assertThat(accelerometer.isRegistered).isFalse()
+        val locked = requireNotNull(owner.night.value?.runtime)
+        assertThat(locked.anchor?.chosen).isEqualTo(clock.elapsedRealtime() - 200L)
+        val stale = requireNotNull(alarms.armed)
+        owner.tap()
+        runCurrent()
+        assertThat(owner.night.value?.runtime?.anchor?.spentMs).isEqualTo(360_000)
+        assertThat(alarms.armed?.atElapsed).isEqualTo(observing.anchor?.deadline)
+        owner.onAlarm(stale.token, stale.seq)
+        assertThat(played()).hasSize(1)
+        owner.tap()
+        runCurrent()
+        assertThat(accelerometer.registrations).isEqualTo(2)
+        assertThat(accelerometer.isRegistered).isFalse()
+        owner.deliverNext()
+        assertThat(owner.night.value?.runtime?.pendingCues).isEmpty()
+        owner.end()
+        val dao = db.liminalDao()
+        val observation = dao.observation(dao.observeSessions().first().single().id)
+        assertThat(observation?.quality).isEqualTo("TOUCH_ONLY")
+        assertThat(observation?.fallback).isEqualTo("NO_REBOUND")
+        assertThat(observation?.evidenceEndWall).isNull()
+    }
+
+    @Test
+    fun return_restoreSpendsIncompleteBlockAndNightstandNeverRegistersPhone() = runTest {
+        val sampler = ReturnSampler(accelerometer, FakePowerStatus(), wristLink, verdicts, clock)
+        val owner = controller(backgroundScope, sampler = sampler)
+        val plan = config(LiminalMode.WBTB_CANWILD, PlacementMode.MATTRESS_PILLOW).copy(
+            runBedtimeConditioning = false,
+            returnPolicy = ReturnAnchorPolicy(observe = true),
+        )
+        owner.start(plan)
+        owner.deliverNext()
+        owner.tap()
+        owner.returnAction(ReturnAction.RECORD)
+        val recovered = controller(backgroundScope, sampler = sampler)
+        recovered.restoreIfNeeded()
+        val restored = recovered.night.value!!.runtime.anchor!!
+        assertThat(restored.spentMs).isEqualTo(360_000L)
+        assertThat(restored.chosen).isNull()
+        assertThat(restored.lastInput).isEqualTo(clock.elapsedRealtime())
+        val again = controller(backgroundScope, sampler = sampler)
+        again.restoreIfNeeded()
+        assertThat(again.night.value!!.runtime.anchor?.blockStart).isNull()
+        assertThat(sampler.possible(LiminalTimeline.start(plan.copy(placementMode = PlacementMode.NIGHTSTAND), 0, 0))).isFalse()
+    }
 
     @Test
     fun carryRequiresExactFloorRestoresWithoutSourceAndSkipsChangedRoute() = runTest {

@@ -24,9 +24,11 @@ import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightBridgeSelection
 import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.domain.ReturnAnchorPolicy
 import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.session.LiminalController
 import dev.zen.feature.liminal.session.NightStartResult
+import dev.zen.feature.liminal.session.ReturnSampler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.minutes
 
@@ -56,6 +59,7 @@ data class NightChoices(
     /** Pixel Watch REM gate and wrist Ghost Tap (plan 0003 §5); remembered in settings. */
     val wristGate: Boolean = false,
     val wristCue: WristCueMode = WristCueMode.OFF,
+    val returnPolicy: ReturnAnchorPolicy = ReturnAnchorPolicy(),
 )
 
 /** Wall-clock preview of tonight's plan if started now. */
@@ -85,9 +89,12 @@ data class NightSetupUiState(
     val streamStep: StreamStep? = null,
     /** A Liminal night is already running (offer returning to it). */
     val nightRunning: Boolean = false,
+    val sensorAvailable: Boolean = false,
     val options: BridgeOptions = BridgeOptions(),
     val rejected: Boolean = false,
 ) {
+    val phoneEvidenceAvailable get() = !power.isCharging && sensorAvailable
+
     /** The chosen profile's stream is off: every chime tonight would be silent. */
     val streamMuted: Boolean get() = streamStep != null && streamStep.max > 0 && streamStep.current == 0
 
@@ -142,6 +149,7 @@ class NightSetupViewModel private constructor(
     private val totemAudition: TotemAudition?,
     @Suppress("UNUSED_PARAMETER") marker: Int,
     private val bridges: BridgeStore? = null,
+    private val sampler: ReturnSampler? = null,
 ) : ViewModel() {
     @Inject
     constructor(
@@ -156,7 +164,8 @@ class NightSetupViewModel private constructor(
         streamVolumes: StreamVolumes,
         totemAudition: TotemAudition,
         bridges: BridgeStore? = null,
-    ) : this(profiles, history, controller, powerStatus, clock, settings, mic, wrist, streamVolumes, totemAudition, 0, bridges)
+        sampler: ReturnSampler? = null,
+    ) : this(profiles, history, controller, powerStatus, clock, settings, mic, wrist, streamVolumes, totemAudition, 0, bridges, sampler)
 
     /** 9-argument constructor preserved for existing unit tests. */
     constructor(
@@ -224,7 +233,7 @@ class NightSetupViewModel private constructor(
                 state.copy(preview = state.profile?.let { preview(config(chosen, it, env.micGranted)) })
             }
         }.combine(bridges?.options ?: flowOf(BridgeOptions())) { state, options ->
-            state.copy(options = options)
+            state.copy(options = options, sensorAvailable = sampler?.phoneAvailable() == true)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), NightSetupUiState())
 
     init {
@@ -235,6 +244,9 @@ class NightSetupViewModel private constructor(
             val remembered =
                 NightChoices(
                     voiceRecall = saved.liminalVoiceRecall,
+                    returnPolicy = runCatching {
+                        Json.decodeFromString(ReturnAnchorPolicy.serializer(), saved.returnPolicyJson)
+                    }.getOrDefault(ReturnAnchorPolicy()),
                     silenceGateMinutes = saved.liminalSilenceGateMinutes,
                     wristGate = saved.liminalWristGate,
                     wristCue = WristCueMode.entries.firstOrNull { it.name == saved.liminalWristCue } ?: WristCueMode.OFF,
@@ -253,6 +265,13 @@ class NightSetupViewModel private constructor(
     }
 
     fun onModeSelected(mode: LiminalMode) = edit { it.copy(mode = mode) }
+
+    fun onReturnPolicy(policy: ReturnAnchorPolicy) {
+        edit { it.copy(returnPolicy = policy) }
+        viewModelScope.launch {
+            settings.update { it.copy(returnPolicyJson = Json.encodeToString(ReturnAnchorPolicy.serializer(), policy)) }
+        }
+    }
 
     fun onPlacementSelected(placement: PlacementMode) = edit { it.copy(placement = placement) }
 
@@ -390,6 +409,7 @@ class NightSetupViewModel private constructor(
         /** Voice recall only reaches the night when the microphone is allowed right now. */
         fun config(choices: NightChoices, profile: AcousticProfile, micGranted: Boolean) = LiminalConfig(
             mode = choices.mode,
+            returnPolicy = if (choices.mode == LiminalMode.WBTB_CANWILD) choices.returnPolicy else ReturnAnchorPolicy(),
             profile = profile,
             runBedtimeConditioning = choices.conditioning,
             placementMode = choices.placement,

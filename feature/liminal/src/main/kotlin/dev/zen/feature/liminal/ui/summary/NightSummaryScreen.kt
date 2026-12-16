@@ -192,6 +192,28 @@ fun NightSummaryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Stats(record, clock)
+                    record.observation?.let { observation ->
+                        Text("Return anchor", style = MaterialTheme.typography.titleMedium)
+                        observation.lastInputWall?.let { Text("Last interaction ${clock(it)}") }
+                        if (observation.automaticStart) Text("Observation started at bridge end.")
+                        if (observation.fallback == "WAITING") Text("Bridge unfinished")
+                        val start = observation.evidenceStartWall
+                        val end = observation.evidenceEndWall
+                        if (start != null && end != null) {
+                            Text("Quiet evidence [ ${clock(start)} – ${clock(end)} ] · ${observation.source.lowercase()}")
+                            if (observation.quality == "MOTION_WITH_HR") Text("Wrist heart rate settled relative to the awake baseline.")
+                        } else {
+                            Text("Quiet evidence unknown")
+                        }
+                        val reference = when (observation.fallback) {
+                            "MANUAL" -> "Manual timer"
+                            "PRESET_FALLBACK" -> "Preset fallback"
+                            "PRESET" -> "Preset bridge"
+                            else -> "Quiet interval end"
+                        }
+                        Text(observation.chosenAnchorWall?.let { "$reference · cues referenced ${clock(it)}" } ?: "No rebound cues scheduled")
+                        Text(if (start != null && end != null) "Sleep may have begun before or after this interval." else "Sleep timing is unknown.")
+                    }
                     if (record.carried) {
                         record.bridgeSitStart?.let { Text("Tone carried from ${clock(it)} sit") }
                         Text("Was this familiar?")

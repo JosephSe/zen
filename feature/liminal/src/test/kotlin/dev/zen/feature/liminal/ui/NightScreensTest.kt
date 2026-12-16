@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.audio.StreamStep
+import dev.zen.core.database.entity.NightAnchorObservation
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.testing.FakeClock
 import dev.zen.feature.liminal.data.PowerState
@@ -46,6 +47,7 @@ import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightTag
 import dev.zen.feature.liminal.domain.RecallStatus
+import dev.zen.feature.liminal.domain.ReturnAction
 import dev.zen.feature.liminal.domain.SweetSpots
 import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.testing.FakeAcousticProfileRepository
@@ -88,6 +90,27 @@ class NightScreensTest {
     private val profile = AcousticProfile(id = 1L, name = "Next to Pillow (Quiet)", whisperFloorDb = -36f, cueBoostDb = 2f)
     private val config = LiminalConfig(profile = profile)
     private val t0 = 1_000_000L
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun returnWitness_exclusivelyOwnsReleaseAndOffersAnAccessibleAlternative() {
+        val actions = mutableListOf<String>()
+        val model = voiceNight().copy(returnOptions = true, witness = true, phase = dev.zen.feature.liminal.domain.NightPhase.WBTB_BRIDGE)
+        composeTestRule.setContent {
+            NightScreen(model, { actions += "tap" }, {}, {}, onMemoStart = { actions += "memo" }, onReturn = { actions += it.name })
+        }
+        composeTestRule.onNodeWithTag("night_tap_area").performCustomAccessibilityActionWithLabel("Record return time")
+        composeTestRule.onNodeWithTag("night_tap_area").performCustomAccessibilityActionWithLabel("Show controls")
+        composeTestRule.onNodeWithText("Rest a finger").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("night_tap_area").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("return_contact").performTouchInput {
+            down(center)
+            advanceEventTime(2100)
+            up()
+        }
+        composeTestRule.onNodeWithTag("night_tap_area").assertIsDisplayed()
+        assertThat(actions).containsExactly(ReturnAction.RECORD.name, ReturnAction.RECORD.name)
+    }
 
     private fun night(model: NightScreenModel?, events: MutableList<String>) {
         composeTestRule.setContent {
@@ -756,7 +779,9 @@ class NightScreensTest {
     @Test
     fun summary_firstLight_hidesTheChartUntilEvidenceIsRequested() {
         val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a")
-        val night = record(events = listOf(chime(300), memo))
+        val night = record(events = listOf(chime(300), memo)).copy(
+            observation = NightAnchorObservation("q", 1L, 10L, 20L, 120_020L, 120_020L, "MOTION_QUIET", "QUIET", "MATTRESS", 1),
+        )
         var state by mutableStateOf(
             NightSummaryUiState(
                 loading = false,
@@ -783,6 +808,7 @@ class NightScreensTest {
         composeTestRule.onNodeWithTag("summary_timeline").assertDoesNotExist()
         composeTestRule.onNodeWithTag("summary_done").assertDoesNotExist()
         composeTestRule.onNodeWithTag("summary_memo_${memo.atWall}").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Return anchor").assertDoesNotExist()
         composeTestRule.onNodeWithTag("recall_keep_recordings").assertIsDisplayed()
         composeTestRule.onNodeWithTag("recall_save").performClick()
         composeTestRule.onNodeWithTag("recall_later").performClick()
@@ -790,6 +816,8 @@ class NightScreensTest {
         composeTestRule.onNodeWithTag("recall_show_evidence").performClick()
         assertThat(events).containsExactly("save", "later", "day", "evidence").inOrder()
         state = state.copy(evidenceRequested = true)
-        composeTestRule.onNodeWithTag("summary_timeline").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Return anchor").assertExists()
+        composeTestRule.onNodeWithText("Sleep may have begun before or after this interval.").assertExists()
+        composeTestRule.onNodeWithTag("summary_timeline").performScrollTo().assertIsDisplayed()
     }
 }

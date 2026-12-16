@@ -104,6 +104,7 @@ class LiminalService : Service() {
         NightPhase.CONDITIONING -> R.string.night_phase_conditioning
         NightPhase.SILENCE_GATE -> R.string.night_phase_silence_gate
         NightPhase.WBTB_WAKE -> R.string.night_phase_wake
+        NightPhase.OBSERVING_RETURN -> R.string.night_observing_return
         NightPhase.WBTB_BRIDGE -> R.string.night_phase_bridge
         NightPhase.REM_WINDOWS -> R.string.night_phase_rem_windows
         NightPhase.FINISHED -> R.string.night_phase_finished

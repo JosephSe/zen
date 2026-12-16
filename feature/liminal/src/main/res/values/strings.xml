@@ -330,4 +330,6 @@
     <string name="compare_rem_note">These are labels at the cue time. They are not perception or induction. A missing awake label is not "did not wake".</string>
     <string name="compare_source_choice">%1$d nights have more than one sleep source and were not spliced.</string>
     <string name="compare_sleep_unread">Sleep was not read. The REM line stays hidden.</string>
+    <string name="night_observing_return">Observing quiet · sleep timing unknown</string>
+    <string name="night_quiet_bridge">Quiet bridge · hold to reveal return options</string>
 </resources>

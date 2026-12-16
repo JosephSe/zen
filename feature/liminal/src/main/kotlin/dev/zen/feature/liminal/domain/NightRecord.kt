@@ -1,5 +1,7 @@
 package dev.zen.feature.liminal.domain
 
+import dev.zen.core.database.entity.NightAnchorObservation
+
 /** Morning outcome chips (plan 0002 §6), stored in `liminal_sessions.tags_csv`. */
 enum class NightTag {
     VIBRATIONS,
@@ -52,6 +54,7 @@ data class NightRecord(
     val bridgeSitStart: Long? = null,
     val carried: Boolean = false,
     val familiar: Boolean? = null,
+    val observation: NightAnchorObservation? = null,
 ) {
     /**
      * Lights-out: three minutes after the start when conditioning ran (any pulse played or it

@@ -90,6 +90,7 @@ class WristNightService : Service() {
     }
 
     override fun onDestroy() {
+        QuietWatch.stop()
         sampling?.stop()
         sampling = null
         WristRuntime.setArmed(false)
@@ -132,6 +133,7 @@ class WristNightService : Service() {
     }
 
     private fun disarm() {
+        QuietWatch.stop()
         armed = false
         arming.clear()
         disarmJob?.cancel()

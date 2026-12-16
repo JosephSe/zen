@@ -100,8 +100,10 @@ import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightBridgeSelection
 import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.domain.ReturnAnchorPolicy
 import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.ui.formatDb
+import dev.zen.feature.liminal.ui.night.ReturnWitness
 import java.util.Date
 
 @Composable
@@ -138,6 +140,7 @@ fun NightSetupRouteScreen(
         state = state,
         onBack = onBack,
         onModeSelected = viewModel::onModeSelected,
+        onReturnPolicy = viewModel::onReturnPolicy,
         onPlacementSelected = viewModel::onPlacementSelected,
         onProfileSelected = viewModel::onProfileSelected,
         onConditioningChanged = viewModel::onConditioningChanged,
@@ -189,6 +192,7 @@ fun NightSetupScreen(
     onWristCueSelected: (WristCueMode) -> Unit = {},
     onTotemSelected: (String) -> Unit = {},
     onDraft: (String?) -> Unit = {},
+    onReturnPolicy: (ReturnAnchorPolicy) -> Unit = {},
     onFloor: (ResonanceDescriptor) -> Unit = {},
     onCarry: (NightBridgeSelection) -> Unit = {},
     onOpenProfile: (Long) -> Unit = {},
@@ -290,6 +294,7 @@ fun NightSetupScreen(
                     },
                 )
 
+                if (state.choices.mode == LiminalMode.WBTB_CANWILD) ReturnOptions(state, onReturnPolicy)
                 // Acoustic Totems 3-column selector
                 val activeProfile = state.profile
                 RecessedWell(contentPadding = PaddingValues(10.dp)) {
@@ -1117,4 +1122,70 @@ private fun NightBridgeRow(
         modifier = Modifier.fillMaxWidth(),
     )
     TextButton(onClick = { onDraft(null) }) { Text("Not tonight") }
+}
+
+@Composable
+private fun ReturnOptions(state: NightSetupUiState, change: (ReturnAnchorPolicy) -> Unit) {
+    val policy = state.choices.returnPolicy
+    var rehearse by remember { mutableStateOf(false) }
+    var practiced by remember { mutableStateOf(false) }
+    Text("Return anchor", style = MaterialTheme.typography.titleMedium)
+    SwitchRow(
+        "Observe quiet · experimental",
+        if (policy.observe) "Quiet describes movement only. Sleep may begin earlier or later." else "Preset bridge · use the existing eight-minute timer.",
+        policy.observe,
+        { change(policy.copy(observe = it)) },
+        "observe_quiet",
+    )
+    if (!policy.observe) return
+    Text("After the wake tap, hold to reveal return options. Otherwise observation starts at bridge end. Up to two 3-minute checks within 15 minutes of bridge end. Cues follow the end of observed quiet by 20, 35 and 50 minutes.")
+    if (state.choices.placement == PlacementMode.NIGHTSTAND) {
+        Text("A still nightstand gives no body-motion evidence. Use a manual timer or the uncertainty choice below unless a qualified watch supplies evidence.")
+    } else {
+        Text("A partner or pet can move the mattress. Keep a charging or hot phone off bedding and away from your body.")
+        if (!state.phoneEvidenceAvailable) Text("Mattress sensing unavailable. Choose nightstand or a manual timer.")
+    }
+    if (state.choices.placement == PlacementMode.NIGHTSTAND && (!state.watchTransportAvailable || state.watchReachable != true || !policy.useWrist)) {
+        Text("No motion source selected. Use the manual timer or the fallback below.")
+    }
+    if (state.watchTransportAvailable && state.watchReachable == true) {
+        SwitchRow(
+            "Include wrist evidence",
+            "Requires an armed, worn watch with passive heart rate access. An awake baseline is optional.",
+            policy.useWrist,
+            { change(policy.copy(useWrist = it)) },
+            "return_wrist",
+        )
+    }
+    SwitchRow(
+        "If uncertain, use preset bridge",
+        if (policy.fallbackToPreset) "Use the original bridge timer if evidence is missing." else "Skip rebound cues if evidence is missing.",
+        policy.fallbackToPreset,
+        { change(policy.copy(fallbackToPreset = it)) },
+        "return_preset_fallback",
+    )
+    SwitchRow(
+        "Nod chime",
+        "Play at bridge end unless you start observation earlier.",
+        policy.nod,
+        { change(policy.copy(nod = it)) },
+        "return_nod",
+    )
+    SwitchRow(
+        "Touch witness",
+        "Rest a finger for at least two seconds, then let go comfortably. A release marks an action only.",
+        policy.witness,
+        { change(policy.copy(witness = it)) },
+        "return_witness",
+    )
+    if (policy.witness) {
+        TextButton(onClick = { rehearse = true }) { Text("Rehearse release") }
+        if (rehearse) {
+            ReturnWitness { accepted ->
+                practiced = accepted
+                rehearse = false
+            }
+        }
+        if (practiced) Text("Release recognized. Nothing was scheduled.")
+    }
 }

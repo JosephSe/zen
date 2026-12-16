@@ -19,6 +19,18 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ZenMigrationsTest {
     @Test
+    fun eightToNine_keepsLegacyNightAndCascadesOnlyItsAggregate() {
+        helper.createDatabase(DB_NAME, 8).use { insertNightWithBookmark(it) }
+        helper.runMigrationsAndValidate(DB_NAME, 9, true, ZenMigrations.MIGRATION_8_9).use { db ->
+            db.execSQL("PRAGMA foreign_keys=ON")
+            db.query("SELECT id FROM liminal_sessions WHERE id=5").use { assertThat(it.moveToFirst()).isTrue() }
+            db.execSQL("INSERT INTO night_anchor_observations(id,night_id,quality,fallback,source,algorithm_version,automatic_start) VALUES('a',5,'UNKNOWN','NO_REBOUND','NONE',1,1)")
+            db.execSQL("DELETE FROM liminal_sessions WHERE id=5")
+            db.query("SELECT id FROM night_anchor_observations").use { assertThat(it.moveToFirst()).isFalse() }
+        }
+    }
+
+    @Test
     fun migrate7To8_keepsLegacyNightUnlinked() {
         helper.createDatabase(DB_NAME, 7).use { db -> insertNightWithBookmark(db) }
         helper.runMigrationsAndValidate(DB_NAME, 8, true, ZenMigrations.MIGRATION_7_8).use { db ->

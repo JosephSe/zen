@@ -53,6 +53,7 @@ import androidx.wear.ambient.AmbientLifecycleObserver
 import dev.zen.core.wrist.WristHandshake
 import dev.zen.core.wrist.WristPracticeInput
 import dev.zen.core.wrist.WristProtocol
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -65,6 +66,7 @@ import kotlin.math.hypot
  */
 class WristActivity : ComponentActivity() {
     private var ambient by mutableStateOf(false)
+    private var baselineJob: Job? = null
     private var exitedAmbientAtElapsed by mutableStateOf(0L)
     private var wakeGuardActive by mutableStateOf(false)
 
@@ -76,6 +78,7 @@ class WristActivity : ComponentActivity() {
                 this,
                 object : AmbientLifecycleObserver.AmbientLifecycleCallback {
                     override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) {
+                        baselineJob?.cancel()
                         ambient = true
                         wakeGuardActive = false
                     }
@@ -94,6 +97,10 @@ class WristActivity : ComponentActivity() {
             val notice by WristRuntime.notice.collectAsStateWithLifecycle()
             val armed by WristRuntime.armed.collectAsStateWithLifecycle()
             var heartRate by remember { mutableStateOf(WristNightService.heartRateAllowed(this)) }
+            var baselineLabel by remember(armed) { mutableStateOf("Measure awake baseline · 60 s") }
+            val requestBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                baselineLabel = if (granted) "Measure awake baseline · 60 s" else "Passive heart rate unavailable"
+            }
             LaunchedEffect(ambient, exitedAmbientAtElapsed) {
                 if (!ambient && wakeGuardActive) {
                     delay(AMBIENT_WAKE_GUARD_MS)
@@ -113,7 +120,7 @@ class WristActivity : ComponentActivity() {
                         )
                     }
                 }
-                onPauseOrDispose {}
+                onPauseOrDispose { baselineJob?.cancel() }
             }
             val askHeartRate = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { heartRate = it }
             // Asked once, when arming: the gate itself runs without it, only the way back from the watch face needs it.
@@ -137,6 +144,18 @@ class WristActivity : ComponentActivity() {
                 wakeGuardActive = wakeGuardActive,
                 linkAvailable = linkAvailable,
                 capturePending = capturePending,
+                baselineLabel = baselineLabel,
+                onBaseline = {
+                    if (!WristNightService.backgroundHeartRateAllowed(this)) {
+                        requestBackground.launch(WristNightService.backgroundHeartRatePermission)
+                    } else if (baselineJob?.isActive != true && !ambient) {
+                        baselineJob = lifecycleScope.launch {
+                            baselineLabel = "Measuring awake baseline"
+                            val ok = runCatching { QuietWatch.measureBaseline(this@WristActivity) }.getOrDefault(false)
+                            baselineLabel = if (ok) "Awake baseline saved" else "Baseline unavailable · retry"
+                        }
+                    }
+                },
                 onTap = {
                     val withinGuard = ambient || (exitedAmbientAtElapsed != 0L && SystemClock.elapsedRealtime() - exitedAmbientAtElapsed < AMBIENT_WAKE_GUARD_MS)
                     if (linkAvailable && !withinGuard && WristRuntime.markTapPending()) {
@@ -214,6 +233,8 @@ fun WristScreen(
     wakeGuardActive: Boolean = false,
     linkAvailable: Boolean = true,
     capturePending: Boolean = false,
+    baselineLabel: String = "",
+    onBaseline: () -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val inset = if (configuration.isScreenRound) (configuration.screenWidthDp * ROUND_INSET_FRACTION).dp else SquareInset
@@ -391,6 +412,13 @@ fun WristScreen(
                                 },
                             ),
                             style = TextStyle(color = AmberPrimary, fontSize = 14.sp, textAlign = TextAlign.Center),
+                        )
+                    }
+                    if (armed && heartRate && baselineLabel.isNotEmpty()) {
+                        BasicText(
+                            text = baselineLabel,
+                            modifier = Modifier.clickable(enabled = !ambient && !awaitingReleaseAfterReveal, onClick = onBaseline).padding(8.dp),
+                            style = TextStyle(color = AmberPrimary, fontSize = 13.sp, textAlign = TextAlign.Center),
                         )
                     }
                     BasicText(

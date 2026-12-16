@@ -68,7 +68,7 @@ sealed class TraceFact {
  * Aligned practice, estimated-sleep, output, and recollection tracks (plan 0004 §3.7, U4.2).
  *
  * [windowStart] reaches back to a preceding sit so that sit is visible. Sleep bands stay clipped
- * to the night. Carried tone is absent until F1.
+ * to the night. The return bracket is independent of sleep estimates.
  */
 data class NightTrace(
     val windowStart: Long,
@@ -81,6 +81,7 @@ data class NightTrace(
     val uncertainOutputs: Int,
     val sleep: AssembledSleep,
     val sleepRead: Boolean,
+    val quietInterval: LongRange? = null,
 )
 
 object NightTraceBuilder {
@@ -119,6 +120,11 @@ object NightTraceBuilder {
             uncertainOutputs = outputs.uncertain,
             sleep = sleep,
             sleepRead = sleepRead,
+            quietInterval = night.observation?.let { row ->
+                val start = row.evidenceStartWall
+                val end = row.evidenceEndWall
+                if (start != null && end != null && end > start) start..end else null
+            },
         )
     }
 

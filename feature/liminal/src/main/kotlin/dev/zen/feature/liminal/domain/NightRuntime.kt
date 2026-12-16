@@ -15,6 +15,7 @@ enum class NightPhase {
 
     /** Quiet awake focus after the wake was acknowledged. */
     WBTB_BRIDGE,
+    OBSERVING_RETURN,
 
     /** Ghost Chime windows (passive late-REM, or WBTB rebound); stays here through the afterglow. */
     REM_WINDOWS,
@@ -53,6 +54,7 @@ enum class NightBoundaryKind {
     SILENCE_GATE_END,
     WAKE_TIMEOUT,
     BRIDGE_END,
+    RETURN_DEADLINE,
     NIGHT_END,
 
     /** Mattress placement: start listening for movement ahead of the next gated Ghost Chime window (L4). */
@@ -118,6 +120,7 @@ data class NightRuntime(
     val receiptLedger: ReceiptLedger = ReceiptLedger(),
     /** Last `transitionSeq` whose cue output was claimed prior to delivery (U3.2). */
     val claimedOutputSeq: Int? = null,
+    val anchor: ReturnAnchor? = null,
 ) {
     val isFinished: Boolean get() = phase == NightPhase.FINISHED
 

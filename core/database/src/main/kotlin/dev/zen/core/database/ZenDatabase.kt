@@ -8,6 +8,7 @@ import dev.zen.core.database.dao.SessionLogDao
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalProfileEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
+import dev.zen.core.database.entity.NightAnchorObservation
 import dev.zen.core.database.entity.ResonanceLink
 import dev.zen.core.database.entity.SequenceEntity
 import dev.zen.core.database.entity.SessionLogEntity
@@ -15,6 +16,7 @@ import dev.zen.core.database.entity.StageEntity
 
 @Database(
     entities = [
+        NightAnchorObservation::class,
         ResonanceLink::class,
         SequenceEntity::class,
         StageEntity::class,
@@ -23,7 +25,7 @@ import dev.zen.core.database.entity.StageEntity
         LiminalSessionEntity::class,
         LiminalEventEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class ZenDatabase : RoomDatabase() {

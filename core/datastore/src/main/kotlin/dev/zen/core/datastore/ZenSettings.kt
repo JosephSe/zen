@@ -31,6 +31,7 @@ data class ZenSettings(
     /** Non-backed-up DataStore JSON map of acoustic profile ID → calibration fingerprint (U2.3; Room stays v6). */
     val calibrationFingerprintsJson: String = "",
     val bridgeDraftId: String? = null,
+    val returnPolicyJson: String = "",
     val defaultStageBell: String = "bowl_soft",
     val defaultFinalBell: String = "gong_temple",
     val templatesSeeded: Boolean = false,

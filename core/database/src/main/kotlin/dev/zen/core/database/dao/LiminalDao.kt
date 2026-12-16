@@ -9,12 +9,19 @@ import androidx.room.Update
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalProfileEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
+import dev.zen.core.database.entity.NightAnchorObservation
 import dev.zen.core.database.entity.ResonanceLink
 import dev.zen.core.database.entity.SitTone
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LiminalDao {
+    @Insert
+    suspend fun insertObservation(observation: NightAnchorObservation)
+
+    @Query("SELECT * FROM night_anchor_observations WHERE night_id = :id")
+    suspend fun observation(id: Long): NightAnchorObservation?
+
     @Query(
         """SELECT r.*, s.started_at, s.outcome FROM resonance_links r JOIN session_log s ON s.id = r.source_session_id
         WHERE r.consumed = 0 AND r.expires_wall > :now ORDER BY r.created_wall DESC""",
@@ -71,7 +78,7 @@ interface LiminalDao {
 
     /** Writes a finished night and its events idempotently by `practice_token`; returns the session ID. */
     @Transaction
-    suspend fun insertSessionWithEvents(session: LiminalSessionEntity, events: List<LiminalEventEntity>): Long {
+    suspend fun insertSessionWithEvents(session: LiminalSessionEntity, events: List<LiminalEventEntity>, observation: NightAnchorObservation? = null): Long {
         val token = session.practiceToken
         if (token != null) {
             idByPracticeToken(token)?.let { return it }
@@ -80,6 +87,7 @@ interface LiminalDao {
         val id = insertSessionOrIgnore(session.copy(bridgeSourceSessionId = source))
         if (id > 0L) {
             insertEvents(events.map { it.copy(sessionId = id) })
+            observation?.let { insertObservation(it.copy(nightId = id)) }
             return id
         }
         return if (token != null) idByPracticeToken(token) ?: id else id

@@ -374,6 +374,7 @@ class HomeViewModel internal constructor(
                             NightPhase.CONDITIONING -> "Conditioning"
                             NightPhase.SILENCE_GATE -> "Silence gate"
                             NightPhase.WBTB_WAKE -> "WBTB wake"
+                            NightPhase.OBSERVING_RETURN -> "Observing quiet"
                             NightPhase.WBTB_BRIDGE -> "WBTB bridge"
                             NightPhase.REM_WINDOWS -> "Quiet windows"
                             NightPhase.FINISHED -> "Complete"

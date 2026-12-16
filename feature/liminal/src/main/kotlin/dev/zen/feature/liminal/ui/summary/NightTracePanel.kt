@@ -324,6 +324,15 @@ private fun TraceCanvas(
                 cornerRadius = CornerRadius(4f, 4f),
             )
         }
+        trace.quietInterval?.let { interval ->
+            segment(interval.first, interval.last)?.let { (left, right) ->
+                val y = track * 0.82f
+                drawLine(practiceColor, Offset(left, y), Offset(right, y), strokeWidth = 2.dp.toPx())
+                listOf(left, right).forEach { x ->
+                    drawLine(practiceColor, Offset(x, y - 5.dp.toPx()), Offset(x, y + 5.dp.toPx()), strokeWidth = 1.dp.toPx())
+                }
+            }
+        }
         trace.sleepBands.forEach { band ->
             val (left, right) = segment(band.startWall, band.endWall) ?: return@forEach
             val top = track + lane * band.kind.lane() + lane * 0.15f

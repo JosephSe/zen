@@ -21,6 +21,8 @@ import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.NightRuntime
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.PlannedCue
+import dev.zen.feature.liminal.domain.ReturnAnchor
+import dev.zen.feature.liminal.domain.ReturnAnchorPolicy
 import dev.zen.feature.liminal.domain.WristCueMode
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -76,6 +78,7 @@ object NightRuntimeCodec {
         val wristGate: Boolean = false,
         val wristCue: String = "OFF",
         val bridge: NightBridgeSelection? = null,
+        val returnPolicy: ReturnAnchorPolicy = ReturnAnchorPolicy(),
     )
 
     @Serializable
@@ -145,6 +148,7 @@ object NightRuntimeCodec {
         val outcome: String? = null,
         val receiptStates: List<SourceReceiptDto> = emptyList(),
         val claimedOutputSeq: Int? = null,
+        val anchor: ReturnAnchor? = null,
     )
 
     private fun NightRuntime.toDto() = RuntimeDto(
@@ -169,6 +173,7 @@ object NightRuntimeCodec {
                 wristGate = wristGate,
                 wristCue = wristCue.name,
                 bridge = bridge,
+                returnPolicy = returnPolicy,
             )
         },
         startedElapsed = startedElapsed,
@@ -189,6 +194,7 @@ object NightRuntimeCodec {
         outcome = outcome?.name,
         receiptStates = receiptLedger.toDtoList(),
         claimedOutputSeq = claimedOutputSeq,
+        anchor = anchor,
     )
 
     private fun ReceiptLedger.toDtoList(): List<SourceReceiptDto> = bySource.entries.map { (source, state) ->
@@ -261,6 +267,7 @@ object NightRuntimeCodec {
                 wristGate = wristGate,
                 wristCue = WristCueMode.entries.firstOrNull { it.name == wristCue } ?: WristCueMode.OFF,
                 bridge = bridge,
+                returnPolicy = returnPolicy,
             )
         },
         startedElapsed = startedElapsed,
@@ -281,5 +288,6 @@ object NightRuntimeCodec {
         outcome = outcome?.let(NightOutcome::valueOf),
         receiptLedger = receiptStates.toReceiptLedger(),
         claimedOutputSeq = claimedOutputSeq,
+        anchor = anchor,
     )
 }

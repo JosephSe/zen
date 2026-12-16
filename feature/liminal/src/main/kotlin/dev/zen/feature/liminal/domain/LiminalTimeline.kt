@@ -9,6 +9,55 @@ import kotlin.time.Duration.Companion.seconds
  * `elapsedRealtime`, and boundaries are anchored to their planned times, never to alarm delivery.
  */
 object LiminalTimeline {
+    fun returnInput(night: NightRuntime, now: Long, action: ReturnAction): NightRuntime {
+        val state = night.anchor ?: return night
+        if (night.isFinished || night.wakeAcknowledgedElapsed == null || now < night.wakeAcknowledgedElapsed ||
+            state.decision in setOf(AnchorDecision.PRESET, AnchorDecision.PRESET_FALLBACK, AnchorDecision.NO_REBOUND) ||
+            night.events.any { it.kind == NightEventKind.GHOST_CUE_FIRED }
+        ) {
+            return night
+        }
+        val updated = ReturnAnchorReducer.input(state, now, action, night.config.returnPolicy)
+        val changed = night.copy(transitionSeq = night.transitionSeq + 1)
+        return if (updated.decision == AnchorDecision.WAITING) changed.copy(anchor = updated) else applyAnchor(changed, updated)
+    }
+
+    fun finishObservation(night: NightRuntime, evidence: QuietEvidence?, now: Long): NightRuntime {
+        val state = night.anchor ?: return night
+        if (night.phase != NightPhase.OBSERVING_RETURN || state.blockStart == null) return night
+        val next = if (now >= state.deadline) {
+            ReturnAnchorReducer.fallback(state, night.config.returnPolicy.fallbackToPreset)
+        } else {
+            ReturnAnchorReducer.complete(
+                state,
+                evidence?.takeIf {
+                    it.end <= now && now - it.end <= 30_000 &&
+                        it.wrist == (night.config.placementMode == PlacementMode.NIGHTSTAND) &&
+                        (!(it.wrist || it.settling) || night.config.returnPolicy.useWrist)
+                },
+            )
+        }
+        return applyAnchor(night.copy(transitionSeq = night.transitionSeq + 1), next)
+    }
+
+    private fun applyAnchor(night: NightRuntime, state: ReturnAnchor, keepNod: Boolean = false): NightRuntime {
+        // Rebuild the whole pending schedule. A former window, sampling lead or end cannot survive.
+        val base = night.copy(
+            anchor = state,
+            stillnessSampling = false,
+            endsAtElapsed = null,
+            pendingCues = if (keepNod) night.pendingCues.filter { it.kind == CueKind.NOD } else emptyList(),
+            boundaries = emptyList(),
+            phase = NightPhase.REM_WINDOWS,
+        )
+        if (state.chosen != null) return scheduleRebound(base, state.chosen)
+        if (state.decision == AnchorDecision.NO_REBOUND) {
+            val end = state.bridgeEnd + (night.config.wbtbReboundOffsets.maxOrNull()?.inWholeMilliseconds ?: 0L) + AFTERGLOW_MS
+            return base.copy(endsAtElapsed = end, boundaries = listOf(NightBoundary(NightBoundaryKind.NIGHT_END, end)))
+        }
+        return base.copy(phase = NightPhase.OBSERVING_RETURN, boundaries = listOf(NightBoundary(NightBoundaryKind.RETURN_DEADLINE, state.deadline)))
+    }
+
     /** Conditioning pulses after start, then lights-out at [CONDITIONING_MS]. */
     val CONDITIONING_OFFSETS_MS = listOf(15_000L, 60_000L, 105_000L, 150_000L)
     val CONDITIONING_MS = 180.seconds.inWholeMilliseconds
@@ -234,13 +283,27 @@ object LiminalTimeline {
         NightBoundaryKind.WAKE_TIMEOUT -> {
             // Nobody answered: drop the wake and cue the rebound windows as if still asleep.
             val wakeStart = boundary.atElapsed - WAKE_TIMEOUT_MS
-            scheduleRebound(
-                night.copy(phase = NightPhase.REM_WINDOWS, pendingCues = night.pendingCues.filterNot { it.kind == CueKind.WAKE }),
-                anchor = wakeStart,
-            )
+            val unanswered = night.copy(phase = NightPhase.REM_WINDOWS, pendingCues = emptyList())
+            if (night.config.returnPolicy.observe) {
+                applyAnchor(unanswered, ReturnAnchorReducer.fallback(ReturnAnchor(wakeStart), night.config.returnPolicy.fallbackToPreset))
+            } else {
+                scheduleRebound(unanswered, anchor = wakeStart)
+            }
         }
 
-        NightBoundaryKind.BRIDGE_END -> night.copy(phase = NightPhase.REM_WINDOWS)
+        NightBoundaryKind.BRIDGE_END -> {
+            val state = night.anchor
+            if (state?.decision == AnchorDecision.WAITING) {
+                applyAnchor(night, state.copy(decision = AnchorDecision.OBSERVING, automaticStart = true), keepNod = true)
+            } else {
+                night.copy(phase = NightPhase.REM_WINDOWS)
+            }
+        }
+
+        NightBoundaryKind.RETURN_DEADLINE -> applyAnchor(
+            night,
+            ReturnAnchorReducer.fallback(requireNotNull(night.anchor), night.config.returnPolicy.fallbackToPreset),
+        )
 
         NightBoundaryKind.NIGHT_END -> end(night, boundary.atElapsed).copy(transitionSeq = night.transitionSeq)
 
@@ -258,7 +321,11 @@ object LiminalTimeline {
                 boundaries = runtime.boundaries.filterNot { it.kind == NightBoundaryKind.WAKE_TIMEOUT } + NightBoundary(NightBoundaryKind.BRIDGE_END, nodAt),
                 transitionSeq = runtime.transitionSeq + 1,
             )
-        return scheduleRebound(bridge, anchor = nodAt)
+        if (!runtime.config.returnPolicy.observe) return scheduleRebound(bridge, anchor = nodAt)
+        return bridge.copy(
+            pendingCues = if (runtime.config.returnPolicy.nod) listOf(nod) else emptyList(),
+            anchor = ReturnAnchor(nodAt),
+        )
     }
 
     /** Adds the WBTB Ghost Chime windows at `anchor + wbtbReboundOffsets` and the night's end. */
@@ -326,7 +393,7 @@ object LiminalTimeline {
         // A window withheld before it opened never reaches [advanceDue]: its evidence is spent here.
         val listeningForIt = withheld.any { it.pulseIndex == 0 }
         val result = if (listeningForIt) withStillnessSample(night.copy(stillnessSampling = false)) else night
-        return NightTapResult(result, NightTapKind.BOOKMARKED, withheld.size)
+        return NightTapResult(returnInput(result, nowElapsed, ReturnAction.INPUT), NightTapKind.BOOKMARKED, withheld.size)
     }
 
     private fun ghostWindows(config: LiminalConfig, starts: List<Long>): List<PlannedCue> {

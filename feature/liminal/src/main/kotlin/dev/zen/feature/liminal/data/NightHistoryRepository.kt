@@ -104,7 +104,7 @@ constructor(
             flowOf(null)
         } else {
             dao.observeEventsFor(session.id).map { events ->
-                session.toRecord(events, memos::exists).copy(bridgeSitStart = session.bridgeSourceSessionId?.let { dao.sitStart(it) })
+                session.toRecord(events, memos::exists).copy(observation = dao.observation(session.id), bridgeSitStart = session.bridgeSourceSessionId?.let { dao.sitStart(it) })
             }
         }
     }.flowOn(Dispatchers.IO)

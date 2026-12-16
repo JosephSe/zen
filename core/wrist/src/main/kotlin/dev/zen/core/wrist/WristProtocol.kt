@@ -289,6 +289,8 @@ object WristProtocol {
 
 /** Phone side: the latest verdict from the watch, stamped on arrival in phone `elapsedRealtime`. */
 class WristVerdicts {
+    val quiet = kotlinx.coroutines.flow.MutableStateFlow<QuietMessage.Result?>(null)
+
     private data class Received(
         val verdict: WristVerdict,
         val atElapsed: Long,

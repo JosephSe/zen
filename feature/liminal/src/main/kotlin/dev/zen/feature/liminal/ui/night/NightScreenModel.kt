@@ -24,6 +24,9 @@ data class NightScreenModel(
     val voiceRecall: Boolean = false,
     /** A voice memo is recording right now. */
     val recordingMemo: Boolean = false,
+    val returnOptions: Boolean = false,
+    val witness: Boolean = false,
+    val hasAnchor: Boolean = false,
 ) {
     val isFinished: Boolean get() = phase == NightPhase.FINISHED
 
@@ -34,6 +37,9 @@ data class NightScreenModel(
             val next = runtime.pendingCues.firstOrNull { it.kind == CueKind.GHOST || it.kind == CueKind.WAKE }
             return NightScreenModel(
                 phase = runtime.phase,
+                hasAnchor = runtime.anchor != null,
+                returnOptions = runtime.anchor != null && runtime.phase in setOf(NightPhase.WBTB_BRIDGE, NightPhase.OBSERVING_RETURN),
+                witness = runtime.config.returnPolicy.witness,
                 mode = runtime.config.mode,
                 conditioningRemainingMs = remaining,
                 conditioningProgress = if (conditioning) 1f - remaining.toFloat() / LiminalTimeline.CONDITIONING_MS else 1f,

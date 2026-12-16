@@ -6,6 +6,7 @@ import com.google.android.gms.wearable.WearableListenerService
 import dagger.hilt.android.AndroidEntryPoint
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.Clock
+import dev.zen.core.wrist.QuietMessage
 import dev.zen.core.wrist.WristCueDeclineHandler
 import dev.zen.core.wrist.WristHandshakeAck
 import dev.zen.core.wrist.WristLink
@@ -75,6 +76,8 @@ class ZenWristListenerService : WearableListenerService() {
         ) {
             if (!link.acceptIncoming(sourceNodeId)) return
             when (path) {
+                QuietMessage.RESULT -> QuietMessage.result(data)?.let { verdicts.quiet.value = it }
+
                 WristProtocol.VERDICT ->
                     WristProtocol.decodeVerdict(data)?.let { verdicts.record(it, clock.elapsedRealtime()) }
 

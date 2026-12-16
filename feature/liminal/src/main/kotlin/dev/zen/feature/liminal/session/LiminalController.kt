@@ -6,6 +6,7 @@ import dev.zen.core.common.ReceiptStatus
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.NightRuntime
 import dev.zen.feature.liminal.domain.NightTapKind
+import dev.zen.feature.liminal.domain.ReturnAction
 import kotlinx.coroutines.flow.StateFlow
 
 /** The running (or just-finished) night. [token] namespaces its alarms. */
@@ -31,6 +32,8 @@ interface LiminalController {
     val night: StateFlow<ActiveNight?>
 
     suspend fun start(config: LiminalConfig): NightStartResult
+
+    suspend fun returnAction(action: ReturnAction) = Unit
 
     /** Blind single tap: acknowledges a ringing WBTB wake, otherwise bookmarks. [feelOnPhone] `false` (a wrist tap) skips the phone's tick. */
     suspend fun tap(feelOnPhone: Boolean = true): NightTapKind

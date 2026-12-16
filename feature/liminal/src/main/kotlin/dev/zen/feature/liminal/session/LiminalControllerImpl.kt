@@ -23,6 +23,7 @@ import dev.zen.core.common.ReceiptStatus
 import dev.zen.core.database.dao.LiminalDao
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
+import dev.zen.core.database.entity.NightAnchorObservation
 import dev.zen.core.datastore.ActiveLiminalDataStore
 import dev.zen.core.datastore.ActiveLiminalSnapshot
 import dev.zen.core.datastore.RecallDraftStore
@@ -44,7 +45,10 @@ import dev.zen.feature.liminal.domain.NightRuntime
 import dev.zen.feature.liminal.domain.NightTapKind
 import dev.zen.feature.liminal.domain.PlannedCue
 import dev.zen.feature.liminal.domain.RecallStatus
+import dev.zen.feature.liminal.domain.ReturnAction
+import dev.zen.feature.liminal.domain.ReturnAnchorReducer
 import dev.zen.feature.liminal.domain.WristCueMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -80,6 +84,7 @@ constructor(
     private val sensoryArbiter: SensoryArbiter,
     private val recallDrafts: RecallDraftStore = RecallDraftStore.None,
     private val bridges: BridgeStore? = null,
+    private val sampler: ReturnSampler? = null,
 ) : LiminalController,
     WristCueDeclineHandler {
     constructor(
@@ -132,6 +137,44 @@ constructor(
     private val cueLock = Any()
     private var cueJob: Job? = null
     private var micOpen = false
+    private var observationJob: Job? = null
+
+    override suspend fun returnAction(action: ReturnAction) {
+        mutex.withLock {
+            val active = _night.value ?: return
+            val next = LiminalTimeline.returnInput(active.runtime, clock.elapsedRealtime(), action)
+            if (next != active.runtime) commit(active.token, next, suspendObservation = action == ReturnAction.REVEAL)
+        }
+    }
+
+    private fun reserve(runtime: NightRuntime): NightRuntime {
+        val state = runtime.anchor ?: return runtime
+        if (runtime.phase != NightPhase.OBSERVING_RETURN || _recordingMemo.value || sampler?.possible(runtime) != true) return runtime
+        return runtime.copy(anchor = ReturnAnchorReducer.reserve(state, clock.elapsedRealtime()))
+    }
+
+    private fun syncObservation(token: String, runtime: NightRuntime, previous: ActiveNight?) {
+        val state = runtime.anchor
+        if (!runtime.isFinished && previous?.token == token && previous.runtime.anchor == state) return
+        observationJob?.cancel()
+        observationJob = null
+        if (runtime.isFinished || state?.blockStart == null || sampler == null) return
+        observationJob = appScope.launch {
+            val evidence = try {
+                sampler.collect(token, runtime)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
+            }
+            mutex.withLock {
+                val current = _night.value ?: return@withLock
+                if (current.token != token || current.runtime.isFinished || current.runtime.anchor != state) return@withLock
+                observationJob = null
+                commit(token, LiminalTimeline.finishObservation(current.runtime, evidence, clock.elapsedRealtime()))
+            }
+        }
+    }
 
     private suspend fun consumeDraft(config: LiminalConfig) {
         val id = config.bridge?.linkId ?: return
@@ -182,13 +225,13 @@ constructor(
         // A wrist tap is ticked on the watch; the phone on the nightstand stays still.
         when (kind) {
             NightTapKind.BOOKMARKED ->
-                if (feelOnPhone) {
+                if (feelOnPhone && _night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) {
                     sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = tapAt) { it.beadTick() }
                 }
 
             NightTapKind.WAKE_ACKNOWLEDGED -> {
                 stopCue()
-                if (feelOnPhone) {
+                if (feelOnPhone && _night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) {
                     sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = tapAt) { it.milestoneTick() }
                 }
             }
@@ -270,13 +313,13 @@ constructor(
             val feelOnPhone = input.source != PracticeInputSource.WRIST
             when (tapKind) {
                 NightTapKind.BOOKMARKED ->
-                    if (feelOnPhone) {
+                    if (feelOnPhone && _night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) {
                         sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = nowElapsed) { it.beadTick() }
                     }
 
                 NightTapKind.WAKE_ACKNOWLEDGED -> {
                     stopCue()
-                    if (feelOnPhone) {
+                    if (feelOnPhone && _night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) {
                         sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = nowElapsed) { it.milestoneTick() }
                     }
                 }
@@ -298,7 +341,7 @@ constructor(
                 if (!allowed) return@withLock null
                 val result = LiminalTimeline.tap(runtime, now)
                 if (result.kind != NightTapKind.BOOKMARKED) return@withLock null
-                if (!commit(active.token, result.runtime)) return@withLock null
+                if (!commit(active.token, result.runtime, suspendObservation = true)) return@withLock null
                 PendingMemo(
                     token = active.token,
                     bookmarkElapsed = now,
@@ -311,14 +354,15 @@ constructor(
         val file = memos.fileFor(bookmarked.name)
         if (file == null || !recorder.start(file)) {
             unmute()
-            // The bookmark stands: one tick, as for a tap.
-            sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.beadTick() }
+            if (_night.value?.runtime?.anchor != null) returnAction(ReturnAction.INPUT)
+            // The bookmark stands. Stay silent during observation.
+            if (_night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.beadTick() }
             return@withLock false
         }
         memo = bookmarked
         _recordingMemo.value = true
-        // H7: Soft double pulse: "listening".
-        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.memoListening() }
+        // H7 is suppressed during quiet observation.
+        if (_night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.memoListening() }
         memoCeiling =
             appScope.launch {
                 delay(MEMO_CEILING_MS)
@@ -340,6 +384,7 @@ constructor(
         _recordingMemo.value = false
         val length = recorder.stop()
         unmute()
+        if (_night.value?.runtime?.anchor != null) returnAction(ReturnAction.INPUT)
         if (length == null) {
             memos.delete(pending.name)
             return
@@ -352,7 +397,7 @@ constructor(
             }
         if (linked) {
             // H8: Soft closing tick only after durable link succeeds.
-            sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.memoRetained() }
+            if (_night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.memoRetained() }
             return
         }
         // The night ended (and was logged) while recording: link the row directly.
@@ -472,7 +517,12 @@ constructor(
                 if (!coordinator.tryAcquire(ActivePracticeType.LIMINAL)) return@withLock false
                 // Do not advance here: an overdue boundary re-arms in the past and fires at once,
                 // so onAlarm (not restore) rings its cue exactly once.
-                commit(snapshot.token, runtime)
+                val recovered = if (runtime.anchor?.blockStart != null) {
+                    runtime.copy(anchor = runtime.anchor.copy(blockStart = null), transitionSeq = runtime.transitionSeq + 1)
+                } else {
+                    runtime
+                }
+                commit(snapshot.token, recovered)
             }
         if (restored) startService()
     }
@@ -482,11 +532,13 @@ constructor(
     }
 
     /** Publishes [runtime] and makes it durable: next alarm + snapshot, or idempotent log + cleanup when finished. */
-    private suspend fun commit(token: String, runtime: NightRuntime): Boolean {
+    private suspend fun commit(token: String, proposed: NightRuntime, suspendObservation: Boolean = false): Boolean {
+        val runtime = if (suspendObservation) proposed else reserve(proposed)
         val previous = _night.value
         _night.value = ActiveNight(token, runtime)
         syncSampling(runtime)
         if (runtime.isFinished) {
+            syncObservation(token, runtime, previous)
             alarms.cancel()
             val saved = log(token, runtime, endedWall = runtime.wallTimeOf(runtime.endedElapsed ?: clock.elapsedRealtime()))
             if (saved) {
@@ -516,6 +568,8 @@ constructor(
                 false
             }
         if (!persisted) return false
+        if (runtime.anchor != null && previous?.runtime?.anchor != runtime.anchor) alarms.cancel()
+        syncObservation(token, runtime, previous)
         if (next != null) alarms.schedule(token, runtime.transitionSeq, next) else alarms.cancel()
         return true
     }
@@ -550,6 +604,23 @@ constructor(
                             windowIndex = event.windowIndex,
                             pulseIndex = event.pulseIndex,
                             audioMemoPath = event.audioMemo,
+                        )
+                    },
+                    runtime.anchor?.let { anchor ->
+                        NightAnchorObservation(
+                            id = token, nightId = 0L,
+                            lastInputWall = anchor.lastInput?.let(runtime::wallTimeOf),
+                            evidenceStartWall = anchor.evidence?.start?.let(runtime::wallTimeOf),
+                            evidenceEndWall = anchor.evidence?.end?.let(runtime::wallTimeOf),
+                            chosenAnchorWall = anchor.chosen?.let(runtime::wallTimeOf),
+                            quality = anchor.quality.name, fallback = anchor.decision.name,
+                            source = when (anchor.evidence?.wrist) {
+                                true -> "WRIST"
+                                false -> "MATTRESS"
+                                null -> "NONE"
+                            },
+                            algorithmVersion = anchor.algorithmVersion,
+                            automaticStart = anchor.automaticStart,
                         )
                     },
                 )

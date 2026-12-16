@@ -1,16 +1,22 @@
 package dev.zen.feature.liminal.ui.night
 
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -27,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -57,6 +65,7 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.NightPhase
+import dev.zen.feature.liminal.domain.ReturnAction
 import dev.zen.feature.liminal.ui.conditioning.ConditioningContent
 import kotlinx.coroutines.delay
 
@@ -74,6 +83,7 @@ fun NightRouteScreen(
     NightScreen(
         model = state.model,
         onTap = viewModel::tap,
+        onReturn = viewModel::returnAction,
         onEnd = viewModel::end,
         onOpenSummary = onOpenSummary,
         onHoldStart = viewModel::onHoldStart,
@@ -101,6 +111,7 @@ fun NightScreen(
     onHoldCancel: () -> Unit = {},
     onMemoStart: () -> Unit = {},
     onMemoStop: () -> Unit = {},
+    onReturn: (ReturnAction) -> Unit = {},
 ) {
     ZenTheme(themeMode = ThemeMode.NIGHT_AMBER) {
         KeepScreenOnEffect(model != null && !model.isFinished)
@@ -112,7 +123,7 @@ fun NightScreen(
                 model == null -> Unit
                 model.phase == NightPhase.CONDITIONING -> ConditioningContent(model, onEnd, onHoldStart, onHoldCancel)
                 model.isFinished -> NightComplete(onOpenSummary)
-                else -> NightContent(model, onTap, onEnd, onHoldStart, onHoldCancel, onMemoStart, onMemoStop)
+                else -> NightContent(model, onTap, onEnd, onHoldStart, onHoldCancel, onMemoStart, onMemoStop, onReturn)
             }
         }
     }
@@ -127,6 +138,7 @@ private fun NightContent(
     onHoldCancel: () -> Unit,
     onMemoStart: () -> Unit,
     onMemoStop: () -> Unit,
+    onReturn: (ReturnAction) -> Unit,
 ) {
     val waking = model.phase == NightPhase.WBTB_WAKE
     val tapLabel = stringResource(if (waking) R.string.night_tap_wake else R.string.night_tap_bookmark)
@@ -161,6 +173,41 @@ private fun NightContent(
             }
         }
     val blindState = blindController.state
+    var witnessing by remember { mutableStateOf(false) }
+    val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java)
+    var exploration by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener {
+            exploration = it
+            if (it) witnessing = false
+        }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
+    // Stop the current candidate on reveal. Spend another block only once an action is
+    // selected or the user has put the controls away.
+    var resumeOnHide by remember { mutableStateOf(false) }
+    LaunchedEffect(blindState.revealed) {
+        if (blindState.revealed && model.hasAnchor && model.phase in setOf(NightPhase.REM_WINDOWS, NightPhase.OBSERVING_RETURN)) {
+            resumeOnHide = true
+            onReturn(ReturnAction.REVEAL)
+        } else if (!blindState.revealed && resumeOnHide && !witnessing) {
+            resumeOnHide = false
+            onReturn(ReturnAction.INPUT)
+        }
+    }
+    if (witnessing && model.returnOptions && !exploration && !model.recordingMemo) {
+        ReturnWitness(fullScreen = true) { accepted ->
+            witnessing = false
+            if (accepted) {
+                onReturn(ReturnAction.RECORD)
+            } else if (resumeOnHide) {
+                onReturn(ReturnAction.INPUT)
+            }
+            resumeOnHide = false
+        }
+        return
+    }
 
     // Status disappears after 4 s with zero drifting pixel or periodic frame invalidation afterwards.
     var initialStatusVisible by remember { mutableStateOf(true) }
@@ -197,6 +244,16 @@ private fun NightContent(
                                 }
                                 customActions =
                                     buildList {
+                                        if (model.returnOptions && !model.recordingMemo) {
+                                            returnActions.forEach { (label, action) ->
+                                                add(
+                                                    CustomAccessibilityAction(label) {
+                                                        onReturn(action)
+                                                        true
+                                                    },
+                                                )
+                                            }
+                                        }
                                         add(
                                             CustomAccessibilityAction(showControlsLabel) {
                                                 blindController.showControls()
@@ -249,10 +306,29 @@ private fun NightContent(
                     NightStatusText(model)
                 }
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (model.returnOptions && !model.recordingMemo && !blindState.awaitingReleaseAfterReveal) {
+                        returnActions.forEach { (label, action) ->
+                            OutlinedButton(onClick = {
+                                resumeOnHide = false
+                                blindController.hideControls()
+                                onReturn(action)
+                            }) {
+                                Text(label, color = NightSafePrimaryText)
+                            }
+                        }
+                        if (model.witness && !exploration) {
+                            OutlinedButton(onClick = {
+                                blindController.hideControls()
+                                witnessing = true
+                            }) {
+                                Text("Rest a finger", color = NightSafePrimaryText)
+                            }
+                        }
+                    }
                     HoldToConfirmButton(
                         label = stringResource(R.string.night_hold_end),
                         onConfirm = onEnd,
@@ -286,7 +362,15 @@ private fun NightContent(
 
 @Composable
 private fun NightStatusText(model: NightScreenModel) {
-    val phase = stringResource(if (model.recordingMemo) R.string.night_memo_recording else phaseLabel(model.phase))
+    val phase = stringResource(
+        if (model.recordingMemo) {
+            R.string.night_memo_recording
+        } else if (model.returnOptions && model.phase == NightPhase.WBTB_BRIDGE) {
+            R.string.night_quiet_bridge
+        } else {
+            phaseLabel(model.phase)
+        },
+    )
     val text =
         if (model.bookmarks > 0 && !model.recordingMemo) {
             phase + " · " + pluralStringResource(R.plurals.night_bookmarks, model.bookmarks, model.bookmarks)
@@ -330,9 +414,56 @@ internal fun phaseLabel(phase: NightPhase): Int = when (phase) {
     NightPhase.CONDITIONING -> R.string.night_phase_conditioning
     NightPhase.SILENCE_GATE -> R.string.night_screen_sleeping
     NightPhase.WBTB_WAKE -> R.string.night_phase_wake
+    NightPhase.OBSERVING_RETURN -> R.string.night_observing_return
     NightPhase.WBTB_BRIDGE -> R.string.night_screen_bridge
     NightPhase.REM_WINDOWS -> R.string.night_screen_sleeping
     NightPhase.FINISHED -> R.string.night_phase_finished
 }
 
 private const val INITIAL_STATUS_VISIBLE_MS = 4_000L
+
+private val returnActions = listOf(
+    "Begin quiet observation" to ReturnAction.BEGIN,
+    "Record return time" to ReturnAction.RECORD,
+    "Start manual timer now" to ReturnAction.MANUAL_TIMER,
+    "Use preset tonight" to ReturnAction.PRESET,
+)
+
+internal fun validContact(duration: Long) = duration in 2000L until 90_000L
+
+@Composable
+internal fun ReturnWitness(fullScreen: Boolean = false, done: (Boolean) -> Unit) {
+    val finish by rememberUpdatedState(done)
+    val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java)
+    LaunchedEffect(Unit) {
+        delay(90_000)
+        finish(false)
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { finish(false) }
+    var touching by remember { mutableStateOf(false) }
+    Box(
+        modifier = (if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(min = 120.dp)).background(Color.Black)
+            .testTag("return_contact")
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    touching = true
+                    var single = true
+                    do {
+                        val event = awaitPointerEvent()
+                        if (event.changes.size != 1 || event.changes.any { it.isConsumed || it.id != down.id }) single = false
+                        val up = event.changes.firstOrNull { it.id == down.id && !it.pressed }
+                        event.changes.forEach { it.consume() }
+                        if (up != null) {
+                            finish(single && manager?.isTouchExplorationEnabled != true && validContact(up.uptimeMillis - down.uptimeMillis))
+                            break
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!touching) Text("Rest a finger for 2 seconds, then let go comfortably", color = NightSafePrimaryText)
+    }
+}

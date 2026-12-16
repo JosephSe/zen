@@ -92,6 +92,7 @@ constructor(
             }
             prefs[KEY_SANCTUM_LAST_FACE] = updated.sanctumLastFace.name
             updated.bridgeDraftId?.let { prefs[KEY_BRIDGE] = it } ?: prefs.remove(KEY_BRIDGE)
+            prefs[KEY_RETURN_POLICY] = updated.returnPolicyJson
             prefs[KEY_CALIBRATION_FINGERPRINTS_JSON] = updated.calibrationFingerprintsJson
             prefs[KEY_DEFAULT_STAGE_BELL] = updated.defaultStageBell
             prefs[KEY_DEFAULT_FINAL_BELL] = updated.defaultFinalBell
@@ -193,6 +194,7 @@ constructor(
             this[KEY_SANCTUM_LAST_FACE]?.let { raw ->
                 runCatching { SanctumFace.valueOf(raw) }.getOrDefault(defaults.sanctumLastFace)
             } ?: defaults.sanctumLastFace,
+            returnPolicyJson = this[KEY_RETURN_POLICY].orEmpty(),
             bridgeDraftId = this[KEY_BRIDGE],
             calibrationFingerprintsJson = this[KEY_CALIBRATION_FINGERPRINTS_JSON].orEmpty(),
             defaultStageBell =
@@ -242,6 +244,7 @@ constructor(
         val KEY_SANCTUM_MANUAL_FACE = stringPreferencesKey("sanctum_manual_face")
         val KEY_SANCTUM_MANUAL_FACE_EXPIRES_MS = longPreferencesKey("sanctum_manual_face_expires_ms")
         val KEY_SANCTUM_LAST_FACE = stringPreferencesKey("sanctum_last_face")
+        val KEY_RETURN_POLICY = stringPreferencesKey("wbtb_return_policy")
         val KEY_BRIDGE = stringPreferencesKey("bridge_draft_id")
         val KEY_CALIBRATION_FINGERPRINTS_JSON = stringPreferencesKey("calibration_fingerprints_json")
         val KEY_DEFAULT_STAGE_BELL = stringPreferencesKey("default_stage_bell")

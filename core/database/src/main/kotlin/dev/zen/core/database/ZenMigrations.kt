@@ -132,7 +132,20 @@ object ZenMigrations {
             }
         }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+    val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """CREATE TABLE night_anchor_observations (
+                    id TEXT NOT NULL PRIMARY KEY, night_id INTEGER NOT NULL REFERENCES liminal_sessions(id) ON DELETE CASCADE,
+                    last_input_wall INTEGER, evidence_start_wall INTEGER, evidence_end_wall INTEGER, chosen_anchor_wall INTEGER,
+                    quality TEXT NOT NULL, fallback TEXT NOT NULL, source TEXT NOT NULL, algorithm_version INTEGER NOT NULL, automatic_start INTEGER NOT NULL
+                )""",
+            )
+            db.execSQL("CREATE UNIQUE INDEX index_night_anchor_observations_night_id ON night_anchor_observations(night_id)")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
 
     const val DEFAULT_PROFILE_NAME = "Next to Pillow (Quiet)"
     const val DEFAULT_TOTEM_SOUND_ID = "totem_theta_shimmer"

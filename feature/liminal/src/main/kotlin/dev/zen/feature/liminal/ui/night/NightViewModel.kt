@@ -7,6 +7,7 @@ import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.Clock
 import dev.zen.feature.liminal.domain.NightPhase
+import dev.zen.feature.liminal.domain.ReturnAction
 import dev.zen.feature.liminal.session.ActiveNight
 import dev.zen.feature.liminal.session.LiminalController
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +84,10 @@ constructor(
     /** Blind tap anywhere: bookmarks, or acknowledges a ringing WBTB wake. The night ignores it while conditioning. */
     fun tap() {
         viewModelScope.launch { controller.tap() }
+    }
+
+    fun returnAction(action: ReturnAction) {
+        viewModelScope.launch { controller.returnAction(action) }
     }
 
     /** 2-finger hold (or its TalkBack action): bookmark + record. */

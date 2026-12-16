@@ -3,9 +3,12 @@ package dev.zen.wear
 import android.content.Context
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
+import dev.zen.core.wrist.QuietMessage
 import dev.zen.core.wrist.WristLink
 import dev.zen.core.wrist.WristProtocol
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Messages from the phone, gated by [WristLink.acceptIncoming] (plan 0004 U1.1). Non-qualified or
@@ -21,6 +24,10 @@ class WristListenerService : WearableListenerService() {
         WristRuntime.scope.launch {
             if (!link.acceptIncoming(node)) return@launch
             when (path) {
+                QuietMessage.START -> QuietWatch.receive(applicationContext, node, data, link)
+
+                QuietMessage.STOP -> withContext(Dispatchers.Main) { QuietWatch.stop(data.decodeToString()) }
+
                 WristProtocol.QUERY_STATE -> WristNightService.sample(this@WristListenerService, link)
 
                 WristProtocol.STOP_SAMPLING -> WristNightService.stopSampling(this@WristListenerService)

@@ -1028,9 +1028,9 @@ Implementation details and pending physical checks are in [F1 engineering notes]
 
 ### F2 — Ship Threshold Bracket, not a sleep detector
 
-- [ ] Pure observation reducer, deterministic deadline/budget, existing-preset compatibility and v9 migration.
-- [ ] Bounded phone quiet sensing, optional explicit touch witness, optional supported passive wrist evidence.
-- [ ] Honest bracket rendering and uncertainty/fallback paths.
+- [x] Pure observation reducer, deterministic deadline/budget, existing-preset compatibility and v9 migration.
+- [x] Bounded phone quiet sensing, optional explicit touch witness, optional supported passive wrist evidence.
+- [x] Honest bracket rendering and uncertainty/fallback paths.
 
 **Gate:** synthetic quiet/movement/partner/no-sample/clock-reset traces; stale passive batches never qualify; spent budget survives kills; old alarms cannot survive re-anchor. On Pixel/Watch: run coached quiet-wake, intentional release, motion, phone-on-nightstand, charging/off-wrist, and naturally sparse-HR sessions. Those tests verify behavior, not sleep accuracy. Without independent sleep validation, labels remain quiet evidence; if users cannot understand that distinction, keep the experimental switch unavailable.
 
