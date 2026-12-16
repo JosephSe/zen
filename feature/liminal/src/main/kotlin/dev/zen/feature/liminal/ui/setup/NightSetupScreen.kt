@@ -83,6 +83,8 @@ import dev.zen.core.audio.BellCatalog
 import dev.zen.core.audio.ResonanceCatalog
 import dev.zen.core.audio.ResonanceDescriptor
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.common.PhenomenonTag
+import dev.zen.core.designsystem.component.GlyphRehearsal
 import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.InstrumentCard
 import dev.zen.core.designsystem.component.InstrumentPrimaryButton
@@ -141,6 +143,8 @@ fun NightSetupRouteScreen(
         onBack = onBack,
         onModeSelected = viewModel::onModeSelected,
         onReturnPolicy = viewModel::onReturnPolicy,
+        onGlyphs = viewModel::enableGlyphs,
+        onPreviewGlyph = viewModel::previewGlyph,
         onPlacementSelected = viewModel::onPlacementSelected,
         onProfileSelected = viewModel::onProfileSelected,
         onConditioningChanged = viewModel::onConditioningChanged,
@@ -193,6 +197,8 @@ fun NightSetupScreen(
     onTotemSelected: (String) -> Unit = {},
     onDraft: (String?) -> Unit = {},
     onReturnPolicy: (ReturnAnchorPolicy) -> Unit = {},
+    onGlyphs: (Boolean) -> Unit = {},
+    onPreviewGlyph: (PhenomenonTag) -> Unit = {},
     onFloor: (ResonanceDescriptor) -> Unit = {},
     onCarry: (NightBridgeSelection) -> Unit = {},
     onOpenProfile: (Long) -> Unit = {},
@@ -586,6 +592,8 @@ fun NightSetupScreen(
 
                 // Pixel Watch Wrist REM Gate
                 WatchSection(state, onWristGateChanged, onWristCueSelected)
+
+                GlyphRehearsal(state.choices.glyphs, onGlyphs, onPreviewGlyph)
 
                 // 2-Finger Voice Recall
                 RecessedWell(contentPadding = PaddingValues(12.dp)) {

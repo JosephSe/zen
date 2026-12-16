@@ -9,6 +9,8 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import dev.zen.core.common.PhenomenonTag
+import dev.zen.core.common.glyphEffect
 import dev.zen.core.wrist.GmsWristLink
 import dev.zen.core.wrist.WristHandshakeAck
 import dev.zen.core.wrist.WristLink
@@ -58,15 +60,11 @@ object WristRuntime {
     private val _handshake = MutableStateFlow<WristHandshakeAck?>(null)
     val handshake: StateFlow<WristHandshakeAck?> = _handshake.asStateFlow()
 
-    private val tapSeq = AtomicLong(0L)
-
     @Volatile private var link: WristLink? = null
 
     fun link(context: Context): WristLink = link ?: synchronized(this) {
         link ?: GmsWristLink(context.applicationContext, WristProtocol.PHONE_CAPABILITY).also { link = it }
     }
-
-    fun nextTapSeq(): Long = tapSeq.incrementAndGet()
 
     fun markTapPending(): Boolean {
         if (_pendingTap.value) return false
@@ -81,8 +79,9 @@ object WristRuntime {
     fun mapReceiptToTapResult(receipt: WristPracticeReceipt): WristTapResult {
         WristTapResult.entries.firstOrNull { it.name == receipt.detail }?.let { return it }
         return when (receipt.detail) {
-            "STAGE_ADVANCED" -> WristTapResult.STAGE_COMPLETE
-            "COUNTED" -> WristTapResult.BEAD
+            "STAGE_ADVANCED", "StageComplete" -> WristTapResult.STAGE_COMPLETE
+            "COUNTED", "Bead" -> WristTapResult.BEAD
+            "Milestone" -> WristTapResult.MILESTONE
             else -> WristTapResult.IGNORED
         }
     }
@@ -133,6 +132,19 @@ class WristVibes(
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 motor.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
         return supportsLowTick || motor.hasAmplitudeControl()
+    }
+
+    fun supportsGlyphs() = vibrator?.hasAmplitudeControl() == true
+
+    fun glyph(tag: PhenomenonTag) {
+        val motor = vibrator?.takeIf { supportsGlyphs() } ?: return
+        val effect = motor.glyphEffect(tag) ?: return
+        if (Build.VERSION.SDK_INT >= 33) {
+            motor.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
+        } else {
+            @Suppress("DEPRECATION")
+            motor.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build())
+        }
     }
 
     /**

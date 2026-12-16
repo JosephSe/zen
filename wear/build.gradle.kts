@@ -23,6 +23,7 @@ android {
 
 dependencies {
     implementation(projects.core.wrist)
+    implementation(projects.core.input)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -39,6 +40,7 @@ dependencies {
 
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.truth)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)

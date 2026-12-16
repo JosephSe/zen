@@ -663,6 +663,7 @@ class HomeViewModel internal constructor(
                         silenceGate = gate,
                         placementMode = PlacementMode.MATTRESS_PILLOW,
                         voiceRecall = latestSettings.liminalVoiceRecall,
+                        glyphs = latestSettings.silentGlyphs,
                         wristGate = wristAllowed && latestSettings.liminalWristGate,
                         wristCue = wristCue,
                     )

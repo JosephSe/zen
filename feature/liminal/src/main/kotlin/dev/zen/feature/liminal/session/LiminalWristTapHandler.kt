@@ -41,7 +41,7 @@ constructor(
         return WristHandshakeAck(
             protocolVersion = WristProtocol.PROTOCOL_VERSION,
             accepted = true,
-            reason = active.runtime.phase.name,
+            reason = if (active.runtime.config.glyphs && active.runtime.phase !in setOf(NightPhase.CONDITIONING, NightPhase.WBTB_WAKE)) "SILENT_GLYPHS" else active.runtime.phase.name,
             practiceToken = active.token,
             stageInstanceId = active.runtime.phase.name,
         )
@@ -77,6 +77,7 @@ constructor(
                     sourceSequence = input.sourceSequence,
                     sourceBootId = input.sourceBootId,
                     ageMs = input.ageMs,
+                    payload = input.tag,
                 ),
             )
         return WristPracticeReceipt(

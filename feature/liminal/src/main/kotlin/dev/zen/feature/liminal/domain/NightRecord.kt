@@ -29,6 +29,13 @@ data class NightLogEvent(
     val pulseIndex: Int? = null,
     /** Voice memo file name in `filesDir/liminal_memos`; `null` when none (or its file is gone). */
     val audioMemo: String? = null,
+    val eventUuid: String? = null,
+    val phenomenonTag: String? = null,
+    val originalTag: String? = null,
+    val inputSource: String = "LEGACY",
+    val captureUncertaintyMs: Long? = null,
+    val editedAtWall: Long? = null,
+    val eventDetail: String? = null,
 )
 
 /** A finished night as read back from `liminal_sessions` + `liminal_events`. */

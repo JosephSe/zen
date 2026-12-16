@@ -3,10 +3,12 @@ package dev.zen.feature.liminal.ui.setup
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.audio.ResonanceDescriptor
 import dev.zen.core.audio.StreamStep
 import dev.zen.core.audio.StreamVolumes
 import dev.zen.core.common.Clock
+import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.wrist.WristLink
 import dev.zen.feature.liminal.data.AcousticProfileRepository
@@ -60,6 +62,7 @@ data class NightChoices(
     val wristGate: Boolean = false,
     val wristCue: WristCueMode = WristCueMode.OFF,
     val returnPolicy: ReturnAnchorPolicy = ReturnAnchorPolicy(),
+    val glyphs: Boolean = false,
 )
 
 /** Wall-clock preview of tonight's plan if started now. */
@@ -150,6 +153,7 @@ class NightSetupViewModel private constructor(
     @Suppress("UNUSED_PARAMETER") marker: Int,
     private val bridges: BridgeStore? = null,
     private val sampler: ReturnSampler? = null,
+    private val haptics: HapticCuePlayer? = null,
 ) : ViewModel() {
     @Inject
     constructor(
@@ -165,7 +169,8 @@ class NightSetupViewModel private constructor(
         totemAudition: TotemAudition,
         bridges: BridgeStore? = null,
         sampler: ReturnSampler? = null,
-    ) : this(profiles, history, controller, powerStatus, clock, settings, mic, wrist, streamVolumes, totemAudition, 0, bridges, sampler)
+        haptics: HapticCuePlayer? = null,
+    ) : this(profiles, history, controller, powerStatus, clock, settings, mic, wrist, streamVolumes, totemAudition, 0, bridges, sampler, haptics)
 
     /** 9-argument constructor preserved for existing unit tests. */
     constructor(
@@ -244,6 +249,7 @@ class NightSetupViewModel private constructor(
             val remembered =
                 NightChoices(
                     voiceRecall = saved.liminalVoiceRecall,
+                    glyphs = saved.silentGlyphs,
                     returnPolicy = runCatching {
                         Json.decodeFromString(ReturnAnchorPolicy.serializer(), saved.returnPolicyJson)
                     }.getOrDefault(ReturnAnchorPolicy()),
@@ -265,6 +271,15 @@ class NightSetupViewModel private constructor(
     }
 
     fun onModeSelected(mode: LiminalMode) = edit { it.copy(mode = mode) }
+
+    fun previewGlyph(tag: PhenomenonTag) {
+        haptics?.glyph(tag)
+    }
+
+    fun enableGlyphs(enabled: Boolean) {
+        edit { it.copy(glyphs = enabled) }
+        viewModelScope.launch { settings.update { it.copy(silentGlyphs = enabled) } }
+    }
 
     fun onReturnPolicy(policy: ReturnAnchorPolicy) {
         edit { it.copy(returnPolicy = policy) }
@@ -414,6 +429,7 @@ class NightSetupViewModel private constructor(
             runBedtimeConditioning = choices.conditioning,
             placementMode = choices.placement,
             voiceRecall = choices.voiceRecall && micGranted,
+            glyphs = choices.glyphs,
             silenceGate = choices.silenceGateMinutes.takeIf { it > 0 }?.minutes ?: LiminalConfig.DEFAULT_SILENCE_GATE,
             wristGate = choices.wristGate,
             wristCue = choices.wristCue,

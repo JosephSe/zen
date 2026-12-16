@@ -99,6 +99,7 @@ constructor(
             prefs[KEY_TEMPLATES_SEEDED] = updated.templatesSeeded
             prefs[KEY_SHOW_COMPLETION_NOTIFICATION] = updated.showCompletionNotification
             prefs[KEY_LIMINAL_VOICE_RECALL] = updated.liminalVoiceRecall
+            prefs[KEY_GLYPHS] = updated.silentGlyphs
             prefs[KEY_LIMINAL_SILENCE_GATE_MINUTES] = updated.liminalSilenceGateMinutes
             prefs[KEY_LIMINAL_WRIST_GATE] = updated.liminalWristGate
             prefs[KEY_LIMINAL_WRIST_CUE] = updated.liminalWristCue
@@ -205,6 +206,7 @@ constructor(
             showCompletionNotification =
             this[KEY_SHOW_COMPLETION_NOTIFICATION] ?: defaults.showCompletionNotification,
             liminalVoiceRecall = this[KEY_LIMINAL_VOICE_RECALL] ?: defaults.liminalVoiceRecall,
+            silentGlyphs = this[KEY_GLYPHS] ?: false,
             liminalSilenceGateMinutes = sanitizedGate(this[KEY_LIMINAL_SILENCE_GATE_MINUTES] ?: defaults.liminalSilenceGateMinutes),
             liminalWristGate = this[KEY_LIMINAL_WRIST_GATE] ?: defaults.liminalWristGate,
             liminalWristCue = this[KEY_LIMINAL_WRIST_CUE]?.takeIf { it.isNotBlank() } ?: defaults.liminalWristCue,
@@ -245,6 +247,7 @@ constructor(
         val KEY_SANCTUM_MANUAL_FACE_EXPIRES_MS = longPreferencesKey("sanctum_manual_face_expires_ms")
         val KEY_SANCTUM_LAST_FACE = stringPreferencesKey("sanctum_last_face")
         val KEY_RETURN_POLICY = stringPreferencesKey("wbtb_return_policy")
+        val KEY_GLYPHS = booleanPreferencesKey("silent_glyphs")
         val KEY_BRIDGE = stringPreferencesKey("bridge_draft_id")
         val KEY_CALIBRATION_FINGERPRINTS_JSON = stringPreferencesKey("calibration_fingerprints_json")
         val KEY_DEFAULT_STAGE_BELL = stringPreferencesKey("default_stage_bell")

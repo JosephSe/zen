@@ -1,5 +1,6 @@
 package dev.zen.feature.liminal.session
 
+import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.common.PracticeInput
 import dev.zen.core.common.PracticeReceipt
 import dev.zen.core.common.ReceiptStatus
@@ -37,6 +38,8 @@ interface LiminalController {
 
     /** Blind single tap: acknowledges a ringing WBTB wake, otherwise bookmarks. [feelOnPhone] `false` (a wrist tap) skips the phone's tick. */
     suspend fun tap(feelOnPhone: Boolean = true): NightTapKind
+
+    suspend fun glyph(tag: PhenomenonTag): NightTapKind = NightTapKind.IGNORED
 
     /** Versioned input handler with durable receipt deduplication (plan 0004 §4.1, U3.2). */
     suspend fun handlePracticeInput(input: PracticeInput): PracticeReceipt = PracticeReceipt(

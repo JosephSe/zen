@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LiminalDao {
+    @Query("UPDATE liminal_events SET phenomenon_tag = :tag, edited_at_wall = :edited, event_detail = :detail WHERE event_uuid = :uuid AND session_id = :nightId AND kind = 'USER_BOOKMARK'")
+    suspend fun editBookmark(nightId: Long, uuid: String, tag: String?, detail: String?, edited: Long)
+
     @Insert
     suspend fun insertObservation(observation: NightAnchorObservation)
 

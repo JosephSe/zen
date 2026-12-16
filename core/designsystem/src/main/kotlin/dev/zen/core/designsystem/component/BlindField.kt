@@ -24,6 +24,7 @@ import dev.zen.core.common.BlindInputEvent
 import dev.zen.core.common.BlindInputMode
 import dev.zen.core.common.BlindInputReducer
 import dev.zen.core.common.BlindInputState
+import dev.zen.core.common.PhenomenonTag
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -45,6 +46,11 @@ class BlindInputController(
 ) {
     private val reducer = BlindInputReducer(initialMode, initialVoiceEnabled, revealedInitially)
     private var lastUptimeMs: Long = 0L
+    internal var onGlyph: ((PhenomenonTag) -> Unit)? = null
+        set(value) {
+            field = value
+            reducer.glyphsEnabled = value != null
+        }
 
     var state: BlindInputState by mutableStateOf(reducer.state)
         private set
@@ -141,7 +147,9 @@ class BlindInputController(
             state = reducer.state
         }
         if (action != BlindInputAction.NONE) {
-            onActionCallback(action)
+            val tag = reducer.releasedTag
+            val capture = onGlyph
+            if (action == BlindInputAction.NIGHT_BOOKMARK && tag != null && capture != null) capture(tag) else onActionCallback(action)
         }
     }
 }
@@ -151,6 +159,7 @@ fun rememberBlindInputController(
     mode: BlindInputMode,
     voiceEnabled: Boolean = false,
     revealedInitially: Boolean = false,
+    onGlyph: ((PhenomenonTag) -> Unit)? = null,
     onAction: (BlindInputAction) -> Unit,
 ): BlindInputController {
     val currentOnAction by rememberUpdatedState(onAction)
@@ -164,6 +173,7 @@ fun rememberBlindInputController(
             )
         }
     controller.updateCallback { currentOnAction(it) }
+    controller.onGlyph = onGlyph
 
     LaunchedEffect(mode, voiceEnabled) {
         controller.configure(mode, voiceEnabled)
@@ -259,6 +269,8 @@ private suspend fun PointerInputScope.detectBlindInput(controller: BlindInputCon
                     xDp = down.position.x / density,
                     yDp = down.position.y / density,
                     uptimeMs = lastNow,
+                    interior = down.position.x / density in 24f..(size.width / density - 24f) &&
+                        down.position.y / density in 24f..(size.height / density - 24f),
                 ),
             )
             syncDeadlineTimer()

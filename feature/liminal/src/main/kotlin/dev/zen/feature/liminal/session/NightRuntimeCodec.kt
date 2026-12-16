@@ -79,6 +79,7 @@ object NightRuntimeCodec {
         val wristCue: String = "OFF",
         val bridge: NightBridgeSelection? = null,
         val returnPolicy: ReturnAnchorPolicy = ReturnAnchorPolicy(),
+        val glyphs: Boolean = false,
     )
 
     @Serializable
@@ -104,6 +105,11 @@ object NightRuntimeCodec {
         val windowIndex: Int? = null,
         val pulseIndex: Int? = null,
         val audioMemo: String? = null,
+        val eventUuid: String? = null,
+        val phenomenonTag: String? = null,
+        val originalTag: String? = null,
+        val inputSource: String = "LEGACY",
+        val captureUncertaintyMs: Long? = null,
     )
 
     @Serializable
@@ -149,6 +155,7 @@ object NightRuntimeCodec {
         val receiptStates: List<SourceReceiptDto> = emptyList(),
         val claimedOutputSeq: Int? = null,
         val anchor: ReturnAnchor? = null,
+        val captureFailed: Boolean = false,
     )
 
     private fun NightRuntime.toDto() = RuntimeDto(
@@ -174,6 +181,7 @@ object NightRuntimeCodec {
                 wristCue = wristCue.name,
                 bridge = bridge,
                 returnPolicy = returnPolicy,
+                glyphs = glyphs,
             )
         },
         startedElapsed = startedElapsed,
@@ -182,7 +190,7 @@ object NightRuntimeCodec {
         phase = phase.name,
         pendingCues = pendingCues.map { CueDto(it.kind.name, it.atElapsed, it.levelDb, it.windowIndex, it.pulseIndex) },
         boundaries = boundaries.map { BoundaryDto(it.kind.name, it.atElapsed) },
-        events = events.map { EventDto(it.kind.name, it.atElapsed, it.levelDb, it.windowIndex, it.pulseIndex, it.audioMemo) },
+        events = events.map { EventDto(it.kind.name, it.atElapsed, it.levelDb, it.windowIndex, it.pulseIndex, it.audioMemo, it.eventUuid, it.phenomenonTag, it.originalTag, it.inputSource, it.captureUncertaintyMs) },
         conditioningCompleted = conditioningCompleted,
         wakeAcknowledgedElapsed = wakeAcknowledgedElapsed,
         endsAtElapsed = endsAtElapsed,
@@ -195,6 +203,7 @@ object NightRuntimeCodec {
         receiptStates = receiptLedger.toDtoList(),
         claimedOutputSeq = claimedOutputSeq,
         anchor = anchor,
+        captureFailed = captureFailed,
     )
 
     private fun ReceiptLedger.toDtoList(): List<SourceReceiptDto> = bySource.entries.map { (source, state) ->
@@ -268,6 +277,7 @@ object NightRuntimeCodec {
                 wristCue = WristCueMode.entries.firstOrNull { it.name == wristCue } ?: WristCueMode.OFF,
                 bridge = bridge,
                 returnPolicy = returnPolicy,
+                glyphs = glyphs,
             )
         },
         startedElapsed = startedElapsed,
@@ -276,7 +286,7 @@ object NightRuntimeCodec {
         phase = NightPhase.valueOf(phase),
         pendingCues = pendingCues.map { PlannedCue(CueKind.valueOf(it.kind), it.atElapsed, it.levelDb, it.windowIndex, it.pulseIndex) },
         boundaries = boundaries.map { NightBoundary(NightBoundaryKind.valueOf(it.kind), it.atElapsed) },
-        events = events.map { NightEvent(NightEventKind.valueOf(it.kind), it.atElapsed, it.levelDb, it.windowIndex, it.pulseIndex, it.audioMemo) },
+        events = events.map { NightEvent(NightEventKind.valueOf(it.kind), it.atElapsed, it.levelDb, it.windowIndex, it.pulseIndex, it.audioMemo, it.eventUuid, it.phenomenonTag, it.originalTag, it.inputSource, it.captureUncertaintyMs) },
         conditioningCompleted = conditioningCompleted,
         wakeAcknowledgedElapsed = wakeAcknowledgedElapsed,
         endsAtElapsed = endsAtElapsed,
@@ -289,5 +299,6 @@ object NightRuntimeCodec {
         receiptLedger = receiptStates.toReceiptLedger(),
         claimedOutputSeq = claimedOutputSeq,
         anchor = anchor,
+        captureFailed = captureFailed,
     )
 }

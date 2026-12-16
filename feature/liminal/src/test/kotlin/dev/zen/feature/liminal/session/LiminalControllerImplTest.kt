@@ -13,6 +13,7 @@ import dev.zen.core.audio.ResonanceCatalog
 import dev.zen.core.audio.SensoryArbiterImpl
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.common.PracticeInput
 import dev.zen.core.common.PracticeInputKind
 import dev.zen.core.common.PracticeInputSource
@@ -1092,6 +1093,68 @@ class LiminalControllerImplTest {
         first.start(voiceConfig())
 
         assertThat(memoDir.list()?.toList()).containsExactly(kept)
+    }
+
+    @Test
+    fun glyphFailure_stopsLadderWithoutConfirmingOrSaving() = runTest {
+        val owner = controller()
+        owner.start(config().copy(runBedtimeConditioning = false, glyphs = true))
+        owner.deliverNext()
+        val before = requireNotNull(owner.night.value).runtime
+        val old = requireNotNull(alarms.armed)
+        snapshots.failSaves = true
+        assertThat(owner.glyph(PhenomenonTag.OBE_EXIT)).isEqualTo(NightTapKind.IGNORED)
+        val after = requireNotNull(owner.night.value).runtime
+        assertThat(after.captureFailed).isTrue()
+        assertThat(after.pulsesCancelled).isGreaterThan(before.pulsesCancelled)
+        assertThat(after.events).isEqualTo(before.events)
+        owner.onAlarm(old.token, old.seq)
+        assertThat(haptics.calls).isEmpty()
+        snapshots.failSaves = false
+        owner.glyph(PhenomenonTag.LUCID_DREAM)
+        assertThat(haptics.calls).containsExactly("LUCID_DREAM")
+        assertThat(NightRuntimeCodec.decode(snapshots.state.value!!.payloadJson)!!.events.last().originalTag).isEqualTo("LUCID_DREAM")
+    }
+
+    @Test
+    fun silentGlyph_survivesRestoreAndMorningCorrectionWithItsOriginalTime() = runTest {
+        val owner = controller()
+        owner.start(config().copy(runBedtimeConditioning = false, glyphs = true))
+        val uuid = java.util.UUID.randomUUID().toString()
+        val input = PracticeInput(
+            practiceToken = token,
+            eventId = uuid,
+            inputKind = PracticeInputKind.NIGHT_BOOKMARK,
+            source = PracticeInputSource.WRIST,
+            sourceSequence = 1L,
+            sourceBootId = bootCount,
+            payload = "LUCID_DREAM",
+            ageMs = 255,
+        )
+        assertThat(owner.handlePracticeInput(input.copy(practiceToken = "stale")).status).isEqualTo(ReceiptStatus.STALE_TOKEN)
+        assertThat(owner.handlePracticeInput(input).status).isEqualTo(ReceiptStatus.ACCEPTED)
+        val restored = controller()
+        restored.restoreIfNeeded()
+        assertThat(restored.handlePracticeInput(input).status).isEqualTo(ReceiptStatus.DUPLICATE)
+        clock.advanceByMillis(799)
+        restored.handlePracticeInput(input.copy(eventId = "two", sourceSequence = 2))
+        assertThat(restored.night.value!!.runtime.events).hasSize(1)
+        clock.advanceByMillis(1)
+        restored.handlePracticeInput(input.copy(eventId = "three", sourceSequence = 3))
+        assertThat(restored.handlePracticeInput(input.copy(eventId = "four", sourceSequence = 4, stageInstanceId = "OTHER")).status).isEqualTo(ReceiptStatus.IGNORED)
+        restored.end()
+        val dao = db.liminalDao()
+        val night = dao.observeSessions().first().single()
+        assertThat(night.bookmarksCount).isEqualTo(2)
+        dao.editBookmark(night.id, uuid, null, "My note", wall0 + 5000)
+        val event = dao.eventsFor(night.id).single { it.eventUuid == uuid }
+        assertThat(event.originalTag).isEqualTo("LUCID_DREAM")
+        assertThat(event.phenomenonTag).isNull()
+        assertThat(event.inputSource).isEqualTo("WRIST")
+        assertThat(event.captureUncertaintyMs).isEqualTo(255)
+        assertThat(event.atWall).isEqualTo(wall0)
+        assertThat(event.eventDetail).isEqualTo("My note")
+        assertThat(event.editedAtWall).isEqualTo(wall0 + 5000)
     }
 
     @Test

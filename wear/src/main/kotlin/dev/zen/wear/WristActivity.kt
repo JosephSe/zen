@@ -3,6 +3,7 @@ package dev.zen.wear
 import android.Manifest
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -23,12 +24,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,9 +42,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,6 +57,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.wear.ambient.AmbientLifecycleObserver
+import dev.zen.core.common.BlindInputAction
+import dev.zen.core.common.BlindInputEvent
+import dev.zen.core.common.BlindInputMode
+import dev.zen.core.common.BlindInputReducer
+import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.wrist.WristHandshake
 import dev.zen.core.wrist.WristPracticeInput
 import dev.zen.core.wrist.WristProtocol
@@ -136,6 +148,23 @@ class WristActivity : ComponentActivity() {
                 }
             val status = rememberExpiringStatus(key = notice, text = noticeText, visibleMs = remainingMs)
             val capturePending by WristRuntime.pendingTap.collectAsStateWithLifecycle()
+            val queue by WatchCaptures.pending.collectAsStateWithLifecycle()
+            val handshake by WristRuntime.handshake.collectAsStateWithLifecycle()
+            val motor = remember { WristVibes(this) }
+            LaunchedEffect(Unit) { WatchCaptures.load(applicationContext) }
+            fun capture(tag: PhenomenonTag?) {
+                if (!linkAvailable || ambient || wakeGuardActive) return
+                if (exitedAmbientAtElapsed != 0L && SystemClock.elapsedRealtime() - exitedAmbientAtElapsed < AMBIENT_WAKE_GUARD_MS) return
+                val ack = WristRuntime.handshake.value
+                if (ack?.accepted == true && ack.practiceToken != null) {
+                    WatchCaptures.send(applicationContext, link, ack, tag)
+                } else if (tag == null && WristRuntime.markTapPending()) {
+                    lifecycleScope.launch {
+                        if (!link.send(WristProtocol.TAP)) WristRuntime.onPhoneUnreachable()
+                    }
+                }
+            }
+
             WristScreen(
                 label = status,
                 heartRate = heartRate,
@@ -143,7 +172,7 @@ class WristActivity : ComponentActivity() {
                 ambient = ambient,
                 wakeGuardActive = wakeGuardActive,
                 linkAvailable = linkAvailable,
-                capturePending = capturePending,
+                capturePending = capturePending || queue.isNotEmpty(),
                 baselineLabel = baselineLabel,
                 onBaseline = {
                     if (!WristNightService.backgroundHeartRateAllowed(this)) {
@@ -156,42 +185,12 @@ class WristActivity : ComponentActivity() {
                         }
                     }
                 },
-                onTap = {
-                    val withinGuard = ambient || (exitedAmbientAtElapsed != 0L && SystemClock.elapsedRealtime() - exitedAmbientAtElapsed < AMBIENT_WAKE_GUARD_MS)
-                    if (linkAvailable && !withinGuard && WristRuntime.markTapPending()) {
-                        val ack = WristRuntime.handshake.value
-                        val token = ack?.practiceToken?.takeIf { ack.accepted }
-                        lifecycleScope.launch {
-                            val sent =
-                                if (token != null) {
-                                    val seq = WristRuntime.nextTapSeq()
-                                    val kind =
-                                        when (ack.reason) {
-                                            "COUNT_SIT" -> "COUNT_TAP"
-                                            "WBTB_WAKE" -> "NIGHT_WAKE_ACK"
-                                            else -> "NIGHT_BOOKMARK"
-                                        }
-                                    link.send(
-                                        WristProtocol.PRACTICE_INPUT,
-                                        WristProtocol.encodePracticeInput(
-                                            WristPracticeInput(
-                                                protocolVersion = WristProtocol.PROTOCOL_VERSION,
-                                                practiceToken = token,
-                                                stageInstanceId = ack.stageInstanceId,
-                                                eventId = "wear:$seq",
-                                                kind = kind,
-                                                sourceSequence = seq,
-                                                sourceBootId = 1,
-                                                ageMs = 0L,
-                                            ),
-                                        ),
-                                    )
-                                } else {
-                                    link.send(WristProtocol.TAP)
-                                }
-                            if (!sent) WristRuntime.onPhoneUnreachable()
-                        }
-                    }
+                onTap = { capture(null) },
+                onGlyph = { capture(it) },
+                glyphsAvailable = handshake?.reason == "SILENT_GLYPHS" && motor.supportsGlyphs(),
+                preview = motor::glyph,
+                pendingLabels = queue.map { item ->
+                    PhenomenonTag.entries.find { it.name == item.tag }?.label ?: item.kind.lowercase().replace('_', ' ')
                 },
                 onAllowHeartRate = { askHeartRate.launch(WristNightService.heartRatePermission) },
                 onArm = {
@@ -216,8 +215,6 @@ private const val ROUND_INSET_FRACTION = 0.146f
 private val SquareInset = 24.dp
 internal const val AMBIENT_WAKE_GUARD_MS = 350L
 internal const val WRIST_CONTROLS_IDLE_MS = 4_000L
-private const val WRIST_REVEAL_HOLD_MS = 900L
-private const val WRIST_TAP_MAX_TRAVEL_DP = 12f
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -235,8 +232,20 @@ fun WristScreen(
     capturePending: Boolean = false,
     baselineLabel: String = "",
     onBaseline: () -> Unit = {},
+    glyphsAvailable: Boolean = false,
+    onGlyph: (PhenomenonTag) -> Unit = {},
+    preview: (PhenomenonTag) -> Unit = {},
+    pendingLabels: List<String> = emptyList(),
 ) {
     val configuration = LocalConfiguration.current
+    val context = LocalContext.current
+    val manager = context.getSystemService(AccessibilityManager::class.java)
+    val prefs = remember { context.getSharedPreferences("glyphs", 0) }
+    var learned by remember { mutableStateOf(prefs.getBoolean("enabled", false)) }
+    var practice by remember { mutableStateOf(0) }
+    val currentTap by rememberUpdatedState(onTap)
+    val currentGlyph by rememberUpdatedState(onGlyph)
+
     val inset = if (configuration.isScreenRound) (configuration.screenWidthDp * ROUND_INSET_FRACTION).dp else SquareInset
     var controlsVisible by remember { mutableStateOf(true) }
     var awaitingReleaseAfterReveal by remember { mutableStateOf(false) }
@@ -259,58 +268,63 @@ fun WristScreen(
             .testTag("wrist_tap_area")
             .then(
                 if (tapEnabled) {
-                    Modifier
-                        .pointerInput(tapEnabled, controlsVisible) {
-                            if (controlsVisible) return@pointerInput
-                            coroutineScope {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                    var revealedByThisHold = false
-                                    var withinSlop = true
-                                    val holdJob =
-                                        launch {
-                                            delay(WRIST_REVEAL_HOLD_MS)
-                                            if (withinSlop) {
-                                                revealedByThisHold = true
-                                                awaitingReleaseAfterReveal = true
-                                                controlsVisible = true
+                    Modifier.semantics {
+                        onClick("Bookmark") {
+                            onTap()
+                            true
+                        }
+                    }.pointerInput(glyphsAvailable, learned, tapEnabled) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = true)
+                            val interior = if (configuration.isScreenRound) {
+                                hypot(down.position.x - size.width / 2f, down.position.y - size.height / 2f) <= minOf(size.width, size.height) / 2f - 12f * density
+                            } else {
+                                down.position.x in 12f * density..(size.width - 12f * density) &&
+                                    down.position.y in 12f * density..(size.height - 12f * density)
+                            }
+                            val enabled = glyphsAvailable && learned && !controlsVisible && manager?.isTouchExplorationEnabled != true
+                            val reducer = BlindInputReducer(BlindInputMode.NIGHT_ACTIVE, glyphsEnabled = enabled, wrist = true)
+                            reducer.dispatch(BlindInputEvent.PointerDown(0, 0f, 0f, down.uptimeMillis, interior))
+                            var now = down.uptimeMillis
+                            try {
+                                while (true) {
+                                    val deadline = reducer.state.nextDeadlineMs
+                                    val event = if (deadline != null && !controlsVisible) {
+                                        withTimeoutOrNull((deadline - now).coerceAtLeast(1)) { awaitPointerEvent() }
+                                    } else {
+                                        awaitPointerEvent()
+                                    }
+                                    if (event == null) {
+                                        reducer.dispatch(BlindInputEvent.Timeout(checkNotNull(deadline)))
+                                        awaitingReleaseAfterReveal = true
+                                        controlsVisible = true
+                                        continue
+                                    }
+                                    val change = event.changes.singleOrNull() ?: break
+                                    if (change.isConsumed || change.id != down.id) break
+                                    now = change.uptimeMillis
+                                    val x = (change.position.x - down.position.x) / density
+                                    val y = (change.position.y - down.position.y) / density
+                                    if (change.pressed) {
+                                        reducer.dispatch(BlindInputEvent.PointerMove(0, x, y, now))
+                                    } else {
+                                        val action = reducer.dispatch(BlindInputEvent.PointerUp(0, x, y, now))
+                                        if (action == BlindInputAction.NIGHT_BOOKMARK) {
+                                            val tag = reducer.releasedTag
+                                            if (tag == null) {
+                                                currentTap()
+                                            } else if (manager?.isTouchExplorationEnabled != true) {
+                                                currentGlyph(tag)
                                             }
                                         }
-                                    try {
-                                        while (true) {
-                                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                                            val active = event.changes.count { it.pressed }
-                                            if (active > 1) {
-                                                withinSlop = false
-                                                holdJob.cancel()
-                                            }
-                                            event.changes.forEach { change ->
-                                                val distDp = hypot(change.position.x - down.position.x, change.position.y - down.position.y) / density
-                                                if (distDp >= WRIST_TAP_MAX_TRAVEL_DP) {
-                                                    withinSlop = false
-                                                    holdJob.cancel()
-                                                }
-                                                if (revealedByThisHold && (change.changedToUpIgnoreConsumed() || !change.pressed)) {
-                                                    change.consume()
-                                                }
-                                            }
-                                            if (event.changes.none { it.pressed }) break
-                                        }
-                                    } finally {
-                                        holdJob.cancel()
-                                        if (revealedByThisHold) {
-                                            awaitingReleaseAfterReveal = false
-                                        }
+                                        break
                                     }
                                 }
+                            } finally {
+                                awaitingReleaseAfterReveal = false
                             }
                         }
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onTap,
-                        )
+                    }
                 } else {
                     Modifier
                 },
@@ -322,6 +336,7 @@ fun WristScreen(
             modifier =
             Modifier
                 .testTag("wrist_content")
+                .then(if (controlsVisible && (glyphsAvailable || pendingLabels.isNotEmpty())) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .fillMaxWidth()
                 .onFocusChanged { controlsFocused = it.hasFocus }
                 .pointerInput(Unit) {
@@ -378,6 +393,31 @@ fun WristScreen(
                 }
                 if (controlsVisible) {
                     Spacer(Modifier.height(12.dp))
+                    if (glyphsAvailable && !awaitingReleaseAfterReveal) {
+                        val tag = PhenomenonTag.entries.getOrNull(practice)
+                        val prompt = when {
+                            learned -> "Turn off watch glyphs"
+                            tag != null -> "Rehearse · ${tag.instruction} · ${tag.label}"
+                            else -> "Enable watch glyphs"
+                        }
+                        BasicText(
+                            prompt,
+                            Modifier.clickable {
+                                if (!learned && tag != null) {
+                                    preview(tag)
+                                    practice++
+                                } else {
+                                    learned = !learned
+                                    prefs.edit().putBoolean("enabled", learned).apply()
+                                    practice = 0
+                                }
+                            }.padding(8.dp),
+                            style = TextStyle(color = AmberPrimary, fontSize = 14.sp, textAlign = TextAlign.Center),
+                        )
+                    }
+                    pendingLabels.forEach {
+                        BasicText("Pending · $it", style = TextStyle(color = AmberAccent, fontSize = 13.sp))
+                    }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier =

@@ -8,6 +8,7 @@ android {
 }
 
 dependencies {
+    api(projects.core.input)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
 

@@ -57,6 +57,7 @@ data class WristPracticeInput(
     val sourceSequence: Long,
     val sourceBootId: Int,
     val ageMs: Long = 0L,
+    val tag: String? = null,
 )
 
 /** Durable v2 receipt returned by the phone only after persistence succeeds. */
@@ -185,11 +186,11 @@ object WristProtocol {
             input.sourceSequence.toString(),
             input.sourceBootId.toString(),
             input.ageMs.toString(),
-        ),
+        ) + listOfNotNull(input.tag?.let(::escape)),
     )
 
     fun decodePracticeInput(data: ByteArray): WristPracticeInput? {
-        val parts = decodeFields(data, expectedCount = 8) ?: return null
+        val parts = decodeFields(data, expectedCount = 8) ?: decodeFields(data, expectedCount = 9) ?: return null
         val version = parts[0].toIntOrNull() ?: return null
         val seq = parts[5].toLongOrNull() ?: return null
         val bootId = parts[6].toIntOrNull() ?: return null
@@ -203,6 +204,7 @@ object WristProtocol {
             sourceSequence = seq,
             sourceBootId = bootId,
             ageMs = ageMs,
+            tag = parts.getOrNull(8),
         )
     }
 

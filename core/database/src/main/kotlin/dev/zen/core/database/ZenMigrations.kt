@@ -145,7 +145,21 @@ object ZenMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+    val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE liminal_events ADD COLUMN event_uuid TEXT")
+            db.execSQL("ALTER TABLE liminal_events ADD COLUMN phenomenon_tag TEXT")
+            db.execSQL("ALTER TABLE liminal_events ADD COLUMN original_tag TEXT")
+            db.execSQL("ALTER TABLE liminal_events ADD COLUMN input_source TEXT NOT NULL DEFAULT 'LEGACY'")
+            db.execSQL("ALTER TABLE liminal_events ADD COLUMN capture_uncertainty_ms INTEGER")
+            db.execSQL("ALTER TABLE liminal_events ADD COLUMN edited_at_wall INTEGER")
+            db.execSQL("ALTER TABLE liminal_events ADD COLUMN event_detail TEXT")
+            db.execSQL("UPDATE liminal_events SET event_uuid = printf('0000%04x-0000-4000-8000-%012x', (id >> 48) & 65535, id & 281474976710655)")
+            db.execSQL("CREATE UNIQUE INDEX index_liminal_events_event_uuid ON liminal_events(event_uuid)")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
 
     const val DEFAULT_PROFILE_NAME = "Next to Pillow (Quiet)"
     const val DEFAULT_TOTEM_SOUND_ID = "totem_theta_shimmer"

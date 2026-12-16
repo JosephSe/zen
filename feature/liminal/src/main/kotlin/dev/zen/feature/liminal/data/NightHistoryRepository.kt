@@ -26,6 +26,8 @@ import javax.inject.Singleton
 
 /** Read side of `liminal_sessions` (the controller writes nights) plus the morning journal. Newest first. */
 interface NightHistoryRepository {
+    suspend fun editBookmark(nightId: Long, uuid: String, tag: String?, detail: String?) = Unit
+
     /** Without events (the list does not need them). */
     fun observeNights(): Flow<List<NightRecord>>
 
@@ -77,6 +79,8 @@ constructor(
     override suspend fun latestId(): Long? = dao.observeSessions().first().firstOrNull()?.id
 
     override suspend fun familiar(id: Long, answer: Boolean?) = dao.familiar(id, answer)
+
+    override suspend fun editBookmark(nightId: Long, uuid: String, tag: String?, detail: String?) = dao.editBookmark(nightId, uuid, tag, detail, System.currentTimeMillis())
 
     override suspend fun saveJournal(id: Long, notes: String, tags: Set<NightTag>) {
         dao.updateJournal(id, notes, NightTag.format(tags))
@@ -134,6 +138,6 @@ internal fun LiminalSessionEntity.toRecord(
     events =
     events.mapNotNull { event ->
         val kind = NightEventKind.entries.firstOrNull { it.name == event.kind } ?: return@mapNotNull null
-        NightLogEvent(kind, event.atWall, event.levelDb, event.windowIndex, event.pulseIndex, event.audioMemoPath?.takeIf(memoExists))
+        NightLogEvent(kind, event.atWall, event.levelDb, event.windowIndex, event.pulseIndex, event.audioMemoPath?.takeIf(memoExists), event.eventUuid, event.phenomenonTag, event.originalTag, event.inputSource, event.captureUncertaintyMs, event.editedAtWall, event.eventDetail)
     },
 )

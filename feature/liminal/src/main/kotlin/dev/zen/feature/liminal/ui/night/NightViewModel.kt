@@ -6,6 +6,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.Clock
+import dev.zen.core.common.PhenomenonTag
+import dev.zen.core.common.PracticeInput
+import dev.zen.core.common.PracticeInputKind
+import dev.zen.core.common.PracticeInputSource
 import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.ReturnAction
 import dev.zen.feature.liminal.session.ActiveNight
@@ -24,6 +28,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
 data class NightUiState(
@@ -84,6 +89,10 @@ constructor(
     /** Blind tap anywhere: bookmarks, or acknowledges a ringing WBTB wake. The night ignores it while conditioning. */
     fun tap() {
         viewModelScope.launch { controller.tap() }
+    }
+
+    fun glyph(tag: PhenomenonTag) {
+        appScope.launch { controller.glyph(tag) }
     }
 
     fun returnAction(action: ReturnAction) {

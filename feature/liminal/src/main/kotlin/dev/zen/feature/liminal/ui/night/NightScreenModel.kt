@@ -27,6 +27,8 @@ data class NightScreenModel(
     val returnOptions: Boolean = false,
     val witness: Boolean = false,
     val hasAnchor: Boolean = false,
+    val glyphs: Boolean = false,
+    val captureFailed: Boolean = false,
 ) {
     val isFinished: Boolean get() = phase == NightPhase.FINISHED
 
@@ -38,6 +40,8 @@ data class NightScreenModel(
             return NightScreenModel(
                 phase = runtime.phase,
                 hasAnchor = runtime.anchor != null,
+                glyphs = runtime.config.glyphs,
+                captureFailed = runtime.captureFailed,
                 returnOptions = runtime.anchor != null && runtime.phase in setOf(NightPhase.WBTB_BRIDGE, NightPhase.OBSERVING_RETURN),
                 witness = runtime.config.returnPolicy.witness,
                 mode = runtime.config.mode,

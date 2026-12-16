@@ -1,10 +1,14 @@
 package dev.zen.core.testing
 
 import dev.zen.core.audio.HapticCuePlayer
+import dev.zen.core.common.PhenomenonTag
 
 /** Records haptic cues by name: `bead`, `milestone`, `hold`, `pulse`, `swell`, `wave_up`, `wave_down`, `cancel`. */
 class FakeHapticCuePlayer : HapticCuePlayer {
     val calls = mutableListOf<String>()
+    override fun glyph(tag: PhenomenonTag) {
+        calls += tag.name
+    }
 
     override fun beadTick() {
         calls += "bead"

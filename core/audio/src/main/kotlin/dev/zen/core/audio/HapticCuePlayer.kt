@@ -6,6 +6,8 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.zen.core.common.PhenomenonTag
+import dev.zen.core.common.glyphEffect
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,6 +30,8 @@ interface HapticCuePlayer {
 
     /** H1: Subtle wooden mala-bead click per counted breath / durable acceptance. */
     fun beadTick()
+
+    fun glyph(tag: PhenomenonTag) = Unit
 
     /** H2: Double tick on milestone counts (e.g. every 12th breath). */
     fun milestoneTick()
@@ -82,6 +86,10 @@ constructor(
             supportsLowTick = supportsLowTick,
             supportsSlowRise = supportsSlowRise,
         )
+
+    override fun glyph(tag: PhenomenonTag) {
+        vibrator.glyphEffect(tag)?.let(::vibrateTouch)
+    }
 
     override fun beadTick() = vibrateTouch(
         if (supportsLowTick) {

@@ -21,6 +21,7 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 include(":app")
 include(":core:common")
+include(":core:input")
 include(":core:designsystem")
 include(":core:database")
 include(":core:datastore")

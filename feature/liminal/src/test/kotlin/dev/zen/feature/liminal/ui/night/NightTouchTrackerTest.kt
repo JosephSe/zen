@@ -8,10 +8,11 @@ class NightTouchTrackerTest {
     private val tracker = NightTouchTracker(voiceEnabled = true)
 
     @Test
-    fun oneFinger_downUp_isATap_evenWhenSlow() {
+    fun oneFinger_revealNeverLeavesATap() {
         assertThat(tracker.onPointers(1, 0L)).isEqualTo(Action.NONE)
-        assertThat(tracker.deadlineMs).isNull()
-        assertThat(tracker.onPointers(0, 2_000L)).isEqualTo(Action.TAP)
+        assertThat(tracker.deadlineMs).isEqualTo(900L)
+        assertThat(tracker.onTimeout(900L)).isEqualTo(Action.REVEAL)
+        assertThat(tracker.onPointers(0, 2_000L)).isEqualTo(Action.NONE)
     }
 
     @Test
@@ -36,9 +37,9 @@ class NightTouchTrackerTest {
     }
 
     @Test
-    fun aPointerEventPastTheDeadline_startsTheMemoToo() {
+    fun thirdPointerCancelsBeforeCommit() {
         tracker.onPointers(2, 0L)
-        assertThat(tracker.onPointers(3, 450L)).isEqualTo(Action.START_MEMO)
+        assertThat(tracker.onPointers(3, 450L)).isEqualTo(Action.NONE)
     }
 
     @Test

@@ -1036,9 +1036,9 @@ Implementation details and pending physical checks are in [F1 engineering notes]
 
 ### F3 — Ship Silent Glyphs
 
-- [ ] Five opt-in gestures + rehearsal + event-level original/current tag; v10 migration.
-- [ ] Phone/watch receipt/retry handling and no ghost tap after memo/reveal.
-- [ ] Morning correction and accessible non-gesture equivalents.
+- [x] Five opt-in gestures + rehearsal + event-level original/current tag; v10 migration.
+- [x] Phone/watch receipt/retry handling and no ghost tap after memo/reveal.
+- [x] Morning correction and accessible non-gesture equivalents.
 
 **Gate:** all timing/displacement boundary pairs, 220/300/550/900/400 ms conflicts, third pointer/cancel, wrong stage, stale token, duplicate send and delayed receipt. Pixel/watch blind rehearsal: ≥95% intended-label accuracy over 100 randomized trials for the owner, zero accidental End, and accepted ambiguous events never assigned a guessed label. Failing a gesture disables that optional glyph set, not plain bookmarking. Test in a shared-room silence configuration; no audio acknowledgement.
 

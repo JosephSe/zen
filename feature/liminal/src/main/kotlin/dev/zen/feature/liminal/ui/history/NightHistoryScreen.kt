@@ -27,6 +27,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.designsystem.component.DeletableRow
 import dev.zen.core.designsystem.component.DeletedRecordSnackbar
 import dev.zen.core.designsystem.component.InstrumentCard
@@ -37,6 +38,7 @@ import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.NightOutcome
 import dev.zen.feature.liminal.domain.NightRecord
+import dev.zen.feature.liminal.domain.RecallStatus
 import dev.zen.feature.liminal.ui.summary.modeName
 import dev.zen.feature.liminal.ui.summary.outcomeTitle
 import dev.zen.feature.liminal.ui.summary.tagLabel
@@ -162,6 +164,14 @@ private fun NightRow(night: NightRecord, startedText: String) {
             style = MaterialTheme.typography.bodySmall,
             color = if (night.outcome == NightOutcome.COMPLETED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (night.recallStatus == RecallStatus.COMPLETE) {
+            val labels = night.bookmarks.mapNotNull { event ->
+                PhenomenonTag.entries.find { it.name == event.phenomenonTag }?.label?.let { label ->
+                    if (event.editedAtWall != null) "$label (edited)" else label
+                }
+            }
+            if (labels.isNotEmpty()) Text(labels.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+        }
         if (night.tags.isNotEmpty()) {
             Text(
                 text = night.tags.sortedBy { it.ordinal }.map { stringResource(tagLabel(it)) }.joinToString(", "),

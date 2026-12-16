@@ -20,6 +20,7 @@ sealed interface BlindInputEvent {
         val xDp: Float,
         val yDp: Float,
         override val uptimeMs: Long,
+        val interior: Boolean = true,
     ) : BlindInputEvent
 
     data class PointerMove(
@@ -103,6 +104,8 @@ class BlindInputReducer(
     mode: BlindInputMode,
     voiceEnabled: Boolean = false,
     revealedInitially: Boolean = false,
+    var glyphsEnabled: Boolean = false,
+    private val wrist: Boolean = false,
 ) {
     private data class PointerOrigin(
         val startX: Float,
@@ -122,6 +125,10 @@ class BlindInputReducer(
     private var maxPointers: Int = 0
     private var gestureDownMs: Long = 0L
     private var gestureTravelExceeded: Boolean = false
+    private var stroke: GlyphStroke? = null
+    var releasedTag: PhenomenonTag? = null
+        private set
+
     private var twoPointersSinceMs: Long? = null
 
     private var revealIdleSinceMs: Long? = null
@@ -143,6 +150,7 @@ class BlindInputReducer(
         uptimeMs: Long,
     ): BlindInputAction {
         val prevVoice = voiceRecallEnabled
+        if (mode != currentMode && gestureActive) gestureCancelled = true
         currentMode = mode
         voiceRecallEnabled = voiceEnabled
         if (recordingMemo && (!voiceEnabled || mode != BlindInputMode.NIGHT_ACTIVE)) {
@@ -182,6 +190,8 @@ class BlindInputReducer(
             gestureCancelled = false
             maxPointers = 0
             gestureDownMs = event.uptimeMs
+            releasedTag = null
+            stroke = if (glyphsEnabled && event.interior && currentMode in setOf(BlindInputMode.NIGHT_ACTIVE, BlindInputMode.NIGHT_WBTB_WAKE)) GlyphStroke(wrist) else null
             gestureTravelExceeded = false
             twoPointersSinceMs = null
         }
@@ -216,6 +226,7 @@ class BlindInputReducer(
 
     private fun handlePointerMove(event: BlindInputEvent.PointerMove): BlindInputAction {
         val origin = activePointers[event.pointerId] ?: return onTimeout(event.uptimeMs)
+        stroke?.move(event.xDp - origin.startX, event.yDp - origin.startY)
         if (hypot(event.xDp - origin.startX, event.yDp - origin.startY) >= TAP_MAX_TRAVEL_DP) {
             gestureTravelExceeded = true
         }
@@ -264,12 +275,19 @@ class BlindInputReducer(
             return BlindInputAction.NONE
         }
 
-        if (wasCancelled || wasTravelExceeded || gesturePointers != 1) {
+        if (wasCancelled || gesturePointers != 1 || origin == null) {
             return BlindInputAction.NONE
         }
 
         val durationMs = event.uptimeMs - downMs
-        if (durationMs < 0L || durationMs > TAP_MAX_DURATION_MS) {
+        if (glyphsEnabled) {
+            val tag = stroke?.release(event.xDp - origin.startX, event.yDp - origin.startY, durationMs)
+            if (tag != null) {
+                if (currentMode == BlindInputMode.NIGHT_ACTIVE) releasedTag = tag
+                return tapActionFor(currentMode)
+            }
+        }
+        if (wasTravelExceeded || durationMs < 0L || durationMs > TAP_MAX_DURATION_MS) {
             return BlindInputAction.NONE
         }
 

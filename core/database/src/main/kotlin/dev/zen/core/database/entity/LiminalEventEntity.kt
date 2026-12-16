@@ -17,7 +17,7 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index(value = ["session_id"])],
+    indices = [Index(value = ["session_id"]), Index(value = ["event_uuid"], unique = true)],
 )
 data class LiminalEventEntity(
     @PrimaryKey(autoGenerate = true)
@@ -38,4 +38,18 @@ data class LiminalEventEntity(
     /** File name of a voice memo in `filesDir/liminal_memos` (plan 0003 §3); `USER_BOOKMARK` rows only. */
     @ColumnInfo(name = "audio_memo_path")
     val audioMemoPath: String? = null,
+    @ColumnInfo(name = "event_detail")
+    val eventDetail: String? = null,
+    @ColumnInfo(name = "edited_at_wall")
+    val editedAtWall: Long? = null,
+    @ColumnInfo(name = "capture_uncertainty_ms")
+    val captureUncertaintyMs: Long? = null,
+    @ColumnInfo(name = "input_source", defaultValue = "'LEGACY'")
+    val inputSource: String = "LEGACY",
+    @ColumnInfo(name = "original_tag")
+    val originalTag: String? = null,
+    @ColumnInfo(name = "phenomenon_tag")
+    val phenomenonTag: String? = null,
+    @ColumnInfo(name = "event_uuid")
+    val eventUuid: String? = null,
 )

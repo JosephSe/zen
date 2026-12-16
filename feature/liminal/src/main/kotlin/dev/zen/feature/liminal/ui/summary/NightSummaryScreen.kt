@@ -48,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.DurationFormatter
+import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.designsystem.component.DeletedRecordSnackbar
 import dev.zen.core.designsystem.component.InstrumentCard
 import dev.zen.core.designsystem.component.InstrumentIconSquare
@@ -113,6 +114,7 @@ fun NightSummaryRouteScreen(
         onUseDaytimeLight = viewModel::useDaytimeLight,
         onChooseOrigin = viewModel::chooseOrigin,
         onFamiliar = viewModel::familiar,
+        onEditBookmark = viewModel::editBookmark,
         onCompare = onCompare,
     )
 }
@@ -138,6 +140,7 @@ fun NightSummaryScreen(
     onUseDaytimeLight: () -> Unit = {},
     onChooseOrigin: (String) -> Unit = {},
     onFamiliar: (Boolean?) -> Unit = {},
+    onEditBookmark: (String, PhenomenonTag?, String?) -> Unit = { _, _, _ -> },
     onCompare: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -213,6 +216,13 @@ fun NightSummaryScreen(
                         }
                         Text(observation.chosenAnchorWall?.let { "$reference · cues referenced ${clock(it)}" } ?: "No rebound cues scheduled")
                         Text(if (start != null && end != null) "Sleep may have begun before or after this interval." else "Sleep timing is unknown.")
+                    }
+                    record.bookmarks.forEach { event ->
+                        event.eventUuid?.let { uuid ->
+                            androidx.compose.runtime.key(uuid) {
+                                BookmarkReport(event, clock(event.atWall), onEditBookmark)
+                            }
+                        }
                     }
                     if (record.carried) {
                         record.bridgeSitStart?.let { Text("Tone carried from ${clock(it)} sit") }

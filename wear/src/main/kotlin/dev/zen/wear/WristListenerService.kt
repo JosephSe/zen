@@ -38,9 +38,7 @@ class WristListenerService : WearableListenerService() {
 
                 WristProtocol.PRACTICE_RECEIPT ->
                     WristProtocol.decodePracticeReceipt(data)?.let { receipt ->
-                        WristRuntime.onPracticeReceipt(receipt)
-                        val mapped = WristRuntime.mapReceiptToTapResult(receipt)
-                        WristVibes(this@WristListenerService).playFeather(WristFeedback.tapAnswer(mapped))
+                        WatchCaptures.receive(applicationContext, receipt)
                     }
 
                 WristProtocol.TAP_RESULT ->

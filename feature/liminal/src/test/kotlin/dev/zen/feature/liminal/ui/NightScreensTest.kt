@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -38,7 +39,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.audio.StreamStep
+import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.database.entity.NightAnchorObservation
+import dev.zen.core.designsystem.component.GlyphRehearsal
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.testing.FakeClock
 import dev.zen.feature.liminal.data.PowerState
@@ -110,6 +113,44 @@ class NightScreensTest {
         }
         composeTestRule.onNodeWithTag("night_tap_area").assertIsDisplayed()
         assertThat(actions).containsExactly(ReturnAction.RECORD.name, ReturnAction.RECORD.name)
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun glyphCapture_swipeAccessibleActionAndGridEachSaveOnce() {
+        val actions = mutableListOf<String>()
+        val model = voiceNight().copy(glyphs = true)
+        composeTestRule.setContent {
+            NightScreen(model, { actions += "tap" }, { actions += "end" }, {}, onGlyph = { actions += it.name })
+        }
+        val area = composeTestRule.onNodeWithTag("night_tap_area")
+        area.performTouchInput {
+            down(center)
+            moveTo(center + Offset(0f, -40.dp.toPx()), 150)
+            up()
+        }
+        area.performCustomAccessibilityActionWithLabel("Mark Vibrations")
+        area.performCustomAccessibilityActionWithLabel("Show controls")
+        composeTestRule.onNodeWithText("False awakening").performScrollTo().performClick()
+        area.assertIsDisplayed()
+        assertThat(actions).containsExactly("LUCID_DREAM", "VIBRATIONS", "FALSE_AWAKENING").inOrder()
+    }
+
+    @Test
+    fun glyphRehearsal_previewsEachPatternAndWaitsForOptIn() {
+        val previews = mutableListOf<PhenomenonTag>()
+        var enabled = false
+        composeTestRule.setContent {
+            GlyphRehearsal(false, { enabled = it }, { previews += it })
+        }
+        composeTestRule.onNodeWithText("Rehearse gestures · 30 s").performClick()
+        composeTestRule.onNodeWithText("Enable gestures").assertDoesNotExist()
+        composeTestRule.mainClock.advanceTimeBy(31_000)
+        composeTestRule.waitForIdle()
+        assertThat(previews).containsExactlyElementsIn(PhenomenonTag.entries).inOrder()
+        assertThat(enabled).isFalse()
+        composeTestRule.onNodeWithText("Enable gestures").performClick()
+        assertThat(enabled).isTrue()
     }
 
     private fun night(model: NightScreenModel?, events: MutableList<String>) {

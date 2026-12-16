@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +51,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.BlindInputAction
 import dev.zen.core.common.BlindInputMode
+import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.common.ThemeMode
 import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.ImmersiveModeEffect
@@ -83,6 +85,7 @@ fun NightRouteScreen(
     NightScreen(
         model = state.model,
         onTap = viewModel::tap,
+        onGlyph = viewModel::glyph,
         onReturn = viewModel::returnAction,
         onEnd = viewModel::end,
         onOpenSummary = onOpenSummary,
@@ -112,6 +115,7 @@ fun NightScreen(
     onMemoStart: () -> Unit = {},
     onMemoStop: () -> Unit = {},
     onReturn: (ReturnAction) -> Unit = {},
+    onGlyph: (PhenomenonTag) -> Unit = {},
 ) {
     ZenTheme(themeMode = ThemeMode.NIGHT_AMBER) {
         KeepScreenOnEffect(model != null && !model.isFinished)
@@ -123,7 +127,7 @@ fun NightScreen(
                 model == null -> Unit
                 model.phase == NightPhase.CONDITIONING -> ConditioningContent(model, onEnd, onHoldStart, onHoldCancel)
                 model.isFinished -> NightComplete(onOpenSummary)
-                else -> NightContent(model, onTap, onEnd, onHoldStart, onHoldCancel, onMemoStart, onMemoStop, onReturn)
+                else -> NightContent(model, onTap, onEnd, onHoldStart, onHoldCancel, onMemoStart, onMemoStop, onReturn, onGlyph)
             }
         }
     }
@@ -139,6 +143,7 @@ private fun NightContent(
     onMemoStart: () -> Unit,
     onMemoStop: () -> Unit,
     onReturn: (ReturnAction) -> Unit,
+    onGlyph: (PhenomenonTag) -> Unit,
 ) {
     val waking = model.phase == NightPhase.WBTB_WAKE
     val tapLabel = stringResource(if (waking) R.string.night_tap_wake else R.string.night_tap_bookmark)
@@ -153,10 +158,23 @@ private fun NightContent(
     val currentMemoStart by rememberUpdatedState(onMemoStart)
     val currentMemoStop by rememberUpdatedState(onMemoStop)
 
+    var witnessing by remember { mutableStateOf(false) }
+    val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java)
+    var exploration by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener {
+            exploration = it
+            if (it) witnessing = false
+        }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
+    val canLabel = !waking && !model.recordingMemo
     val blindController =
         rememberBlindInputController(
             mode = mode,
             voiceEnabled = voiceEnabled,
+            onGlyph = if (model.glyphs && !exploration && !model.recordingMemo) onGlyph else null,
         ) { action ->
             when (action) {
                 BlindInputAction.NIGHT_BOOKMARK, BlindInputAction.NIGHT_WAKE_ACK -> currentOnTap()
@@ -173,17 +191,6 @@ private fun NightContent(
             }
         }
     val blindState = blindController.state
-    var witnessing by remember { mutableStateOf(false) }
-    val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java)
-    var exploration by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
-    DisposableEffect(manager) {
-        val listener = AccessibilityManager.TouchExplorationStateChangeListener {
-            exploration = it
-            if (it) witnessing = false
-        }
-        manager?.addTouchExplorationStateChangeListener(listener)
-        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
-    }
     // Stop the current candidate on reveal. Spend another block only once an action is
     // selected or the user has put the controls away.
     var resumeOnHide by remember { mutableStateOf(false) }
@@ -244,6 +251,16 @@ private fun NightContent(
                                 }
                                 customActions =
                                     buildList {
+                                        if (canLabel) {
+                                            PhenomenonTag.entries.forEach { tag ->
+                                                add(
+                                                    CustomAccessibilityAction("Mark ${tag.label}") {
+                                                        onGlyph(tag)
+                                                        true
+                                                    },
+                                                )
+                                            }
+                                        }
                                         if (model.returnOptions && !model.recordingMemo) {
                                             returnActions.forEach { (label, action) ->
                                                 add(
@@ -310,6 +327,20 @@ private fun NightContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (model.captureFailed) Text("A bookmark could not be saved.")
+                    if (canLabel && !blindState.awaitingReleaseAfterReveal) {
+                        PhenomenonTag.entries.chunked(2).forEach { pair ->
+                            Row(Modifier.fillMaxWidth()) {
+                                pair.forEach { tag ->
+                                    OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                                        resumeOnHide = false
+                                        blindController.hideControls()
+                                        onGlyph(tag)
+                                    }) { Text(tag.label) }
+                                }
+                            }
+                        }
+                    }
                     if (model.returnOptions && !model.recordingMemo && !blindState.awaitingReleaseAfterReveal) {
                         returnActions.forEach { (label, action) ->
                             OutlinedButton(onClick = {

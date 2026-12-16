@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.IoDispatcher
 import dev.zen.core.common.PendingDeletion
+import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.common.ThemeMode
 import dev.zen.core.datastore.RecallDraftStore
 import dev.zen.core.datastore.SettingsRepository
@@ -496,6 +497,11 @@ constructor(
 
     /** Releases the finished night so Home and the next start see an idle controller. */
     fun dismiss() = controller.dismissFinished()
+
+    fun editBookmark(uuid: String, tag: PhenomenonTag?, detail: String?) {
+        val night = record.value?.record ?: return
+        appScope.launch { history.editBookmark(night.id, uuid, tag?.name, detail?.trim()?.ifBlank { null }) }
+    }
 
     fun familiar(answer: Boolean?) {
         val night = record.value?.record ?: return

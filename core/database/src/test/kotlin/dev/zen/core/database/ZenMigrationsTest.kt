@@ -19,6 +19,19 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ZenMigrationsTest {
     @Test
+    fun nineToTen_preservesUnclassifiedBookmarks() {
+        helper.createDatabase(DB_NAME, 9).use { insertNightWithBookmark(it) }
+        helper.runMigrationsAndValidate(DB_NAME, 10, true, ZenMigrations.MIGRATION_9_10).use { db ->
+            db.query("SELECT id, event_uuid, input_source, original_tag, phenomenon_tag FROM liminal_events WHERE session_id=5").use {
+                assertThat(it.moveToFirst()).isTrue()
+                assertThat(java.util.UUID.fromString(it.getString(1)).leastSignificantBits and 0xffffffffffffL).isEqualTo(it.getLong(0))
+                assertThat(it.getString(2)).isEqualTo("LEGACY")
+                assertThat(it.isNull(3) && it.isNull(4)).isTrue()
+            }
+        }
+    }
+
+    @Test
     fun eightToNine_keepsLegacyNightAndCascadesOnlyItsAggregate() {
         helper.createDatabase(DB_NAME, 8).use { insertNightWithBookmark(it) }
         helper.runMigrationsAndValidate(DB_NAME, 9, true, ZenMigrations.MIGRATION_8_9).use { db ->

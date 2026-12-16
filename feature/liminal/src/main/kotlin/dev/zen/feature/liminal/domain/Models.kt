@@ -66,6 +66,7 @@ data class LiminalConfig(
     val wristCue: WristCueMode = WristCueMode.OFF,
     val bridge: NightBridgeSelection? = null,
     val returnPolicy: ReturnAnchorPolicy = ReturnAnchorPolicy(),
+    val glyphs: Boolean = false,
 ) {
     /** A gate samples ahead of each window: the mattress accelerometer or the watch. */
     val sensesStillness: Boolean get() = placementMode == PlacementMode.MATTRESS_PILLOW || wristGate

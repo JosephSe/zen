@@ -84,6 +84,11 @@ data class NightEvent(
     val pulseIndex: Int? = null,
     /** Voice memo file name (plan 0003 §3); bookmarks only. */
     val audioMemo: String? = null,
+    val eventUuid: String? = null,
+    val phenomenonTag: String? = null,
+    val originalTag: String? = null,
+    val inputSource: String = "LEGACY",
+    val captureUncertaintyMs: Long? = null,
 )
 
 /**
@@ -121,6 +126,7 @@ data class NightRuntime(
     /** Last `transitionSeq` whose cue output was claimed prior to delivery (U3.2). */
     val claimedOutputSeq: Int? = null,
     val anchor: ReturnAnchor? = null,
+    val captureFailed: Boolean = false,
 ) {
     val isFinished: Boolean get() = phase == NightPhase.FINISHED
 

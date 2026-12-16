@@ -41,7 +41,7 @@ constructor(
     }
 
     val uiState: StateFlow<NightHistoryUiState> =
-        combine(history.observeNights(), deletion.hiddenIds, deletion.pendingId) { nights, hidden, pending ->
+        combine(history.observeNightsWithEvents(), deletion.hiddenIds, deletion.pendingId) { nights, hidden, pending ->
             NightHistoryUiState(
                 loading = false,
                 nights = nights.filterNot { it.id in hidden },
