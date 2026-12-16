@@ -46,7 +46,7 @@ object LiminalTimeline {
         val conditioning =
             if (config.runBedtimeConditioning) {
                 CONDITIONING_OFFSETS_MS.mapIndexed { i, offset ->
-                    PlannedCue(CueKind.CONDITIONING, nowElapsed + offset, level(floor + CONDITIONING_BOOST_DB), pulseIndex = i)
+                    PlannedCue(CueKind.CONDITIONING, nowElapsed + offset, level((config.bridge?.floorDb ?: floor) + CONDITIONING_BOOST_DB), pulseIndex = i)
                 }
             } else {
                 emptyList()
@@ -331,7 +331,7 @@ object LiminalTimeline {
 
     private fun ghostWindows(config: LiminalConfig, starts: List<Long>): List<PlannedCue> {
         val pulses = config.ladderPulsesPerWindow.coerceIn(1, LADDER_STEPS_DB.size)
-        val base = config.profile.whisperFloorDb + config.profile.cueBoostDb
+        val base = config.bridge?.let { it.floorDb + it.boostDb } ?: (config.profile.whisperFloorDb + config.profile.cueBoostDb)
         return starts.flatMapIndexed { window, start ->
             (0 until pulses).map { p ->
                 PlannedCue(CueKind.GHOST, start + p * LADDER_SPACING_MS, level(base + LADDER_STEPS_DB[p]), windowIndex = window, pulseIndex = p)

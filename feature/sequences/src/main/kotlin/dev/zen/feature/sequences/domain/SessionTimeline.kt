@@ -1,5 +1,7 @@
 package dev.zen.feature.sequences.domain
 
+import dev.zen.core.audio.ResonanceCatalog
+import dev.zen.core.audio.ResonanceDescriptor
 import dev.zen.core.common.PranicWaveMath
 import dev.zen.core.common.ReceiptLedger
 import kotlin.math.abs
@@ -15,6 +17,7 @@ data class SessionPlan(
     val finalBell: Bell,
     /** The Sadhana Depth this plan was scaled to at Start (plan 0003 §2.1). */
     val depth: SadhanaDepth = SadhanaDepth.DAILY,
+    val bridgeChoice: String? = null,
 ) {
     init {
         require(stages.isNotEmpty()) { "A session needs at least one stage" }
@@ -35,6 +38,20 @@ data class SessionPlan(
 
     /** The bell that rings when stage [index] ends; the last stage always uses [finalBell]. */
     fun endBellFor(index: Int): Bell = if (index == stages.lastIndex) finalBell else stages[index].endBell
+
+    // Resolve after depth scaling, harmonic progression and repeat expansion.
+    val bridgeIndex: Int
+        get() = if (bridgeChoice == ResonanceCatalog.LAST_OPEN) stages.indexOfLast { it.spec is StageSpec.OpenHorizon } else stages.lastIndex
+
+    fun bridgeBowl(): ResonanceDescriptor? {
+        if (bridgeChoice == null || bridgeIndex < 0) return null
+        val source = when {
+            bridgeChoice != ResonanceCatalog.LAST_OPEN -> bridgeChoice
+            bridgeIndex == 0 -> startBell?.soundId
+            else -> stages[bridgeIndex - 1].endBell.soundId
+        }
+        return ResonanceCatalog.bowls.find { it.sourceSoundId == source }
+    }
 }
 
 /**
@@ -52,6 +69,7 @@ fun MeditationSequence.toSessionPlan(depth: SadhanaDepth = SadhanaDepth.DAILY): 
         startBell = played.startBell,
         finalBell = finalBell,
         depth = depth,
+        bridgeChoice = bridgeChoice,
     )
 }
 
@@ -100,6 +118,7 @@ data class SessionRuntime(
     val receiptLedger: ReceiptLedger = ReceiptLedger(),
     /** Last `transitionSeq` whose boundary bell was claimed prior to playback (U3.2). */
     val claimedOutputSeq: Int? = null,
+    val resonance: ResonanceDescriptor? = null,
 ) {
     val isPaused: Boolean get() = pausedAtElapsed != null
     val isFinished: Boolean get() = cursor == RuntimeCursor.Finished
@@ -408,6 +427,7 @@ object SessionTimeline {
         val reached = spec is StageSpec.OpenHorizon && spec.minimumDuration <= Duration.ZERO
         return copy(
             cursor = RuntimeCursor.InStage(index, horizonReached = reached),
+            resonance = if (index == plan.bridgeIndex) plan.bridgeBowl() else resonance,
             cursorStartedElapsed = atElapsed,
             cursorPausedMs = 0L,
             pausedAtElapsed = if (paused) atElapsed else null,

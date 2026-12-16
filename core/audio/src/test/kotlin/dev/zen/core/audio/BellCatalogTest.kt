@@ -5,6 +5,20 @@ import org.junit.Test
 
 class BellCatalogTest {
     @Test
+    fun carryHasPinnedIdentityAndSeparateStrikeFreeAssets() {
+        val bowls = ResonanceCatalog.bowls
+        assertThat(bowls.map(ResonanceCatalog::pitch)).containsExactly("C3", "E♭3", "G3", "B♭3").inOrder()
+        assertThat(bowls[2].contentHash).isEqualTo("8ee51d2f1c6a1fcae0bafda2ecf02957c89c0faf3ba0d6a3d8b552fe6998ff1f")
+        assertThat(bowls.map { it.contentHash }.distinct()).hasSize(4)
+        bowls.forEach { bowl ->
+            assertThat(ResonanceCatalog.decode(bowl.encode())).isEqualTo(bowl)
+            assertThat(ResonanceCatalog.decode(bowl.copy(synthVersion = 2).encode())).isNull()
+            assertThat(BellCatalog.resolveTotem(bowl.soundId).id).isEqualTo(bowl.soundId)
+            assertThat(BellCatalog.resolve(bowl.soundId).rawResId).isNotEqualTo(BellCatalog.resolve(bowl.sourceSoundId).rawResId)
+        }
+    }
+
+    @Test
     fun idsAreStableAndUnique() {
         assertThat(BellCatalog.sounds.map { it.id })
             .containsExactly(

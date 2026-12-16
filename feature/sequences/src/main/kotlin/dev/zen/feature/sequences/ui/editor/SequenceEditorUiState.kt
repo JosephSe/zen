@@ -30,6 +30,7 @@ data class SequenceEditorUiState(
     val finalBell: Bell = Bell(soundId = "gong_temple", strikes = 3),
     /** Stage openings step up the pitched bowl ladder (plan 0003 §2.2). */
     val harmonicProgression: Boolean = false,
+    val bridgeChoice: String? = null,
     /** Sound used for new stages and for turning the start bell on. */
     val defaultStageBell: Bell = Bell(soundId = "bowl_soft"),
     /** Incremented on every user edit; autosave persists when it is ahead of the saved revision. */
@@ -69,7 +70,7 @@ data class SequenceEditorUiState(
 
     fun bellForStage(index: Int): Bell = if (isFinalBellStage(index)) finalBell else stages[index].stage.endBell
 
-    internal fun snapshot(): EditorSnapshot = EditorSnapshot(name, stages, prepDuration, startBell, finalBell, harmonicProgression)
+    internal fun snapshot(): EditorSnapshot = EditorSnapshot(name, stages, prepDuration, startBell, finalBell, harmonicProgression, bridgeChoice)
 
     internal fun restoring(snapshot: EditorSnapshot): SequenceEditorUiState = copy(
         name = snapshot.name,
@@ -78,6 +79,7 @@ data class SequenceEditorUiState(
         startBell = snapshot.startBell,
         finalBell = snapshot.finalBell,
         harmonicProgression = snapshot.harmonicProgression,
+        bridgeChoice = snapshot.bridgeChoice,
     )
 
     internal fun toSequence(meta: PersistedMeta): MeditationSequence = MeditationSequence(
@@ -91,6 +93,7 @@ data class SequenceEditorUiState(
         createdAt = meta.createdAt,
         updatedAt = meta.createdAt,
         harmonicProgression = harmonicProgression,
+        bridgeChoice = bridgeChoice,
     )
 }
 
@@ -108,6 +111,7 @@ internal data class EditorSnapshot(
     val startBell: Bell?,
     val finalBell: Bell,
     val harmonicProgression: Boolean,
+    val bridgeChoice: String?,
 )
 
 /** Fields the repository owns; carried through saves but never edited in the UI. */

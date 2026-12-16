@@ -1,5 +1,6 @@
 package dev.zen.feature.sequences.session
 
+import dev.zen.core.audio.ResonanceDescriptor
 import dev.zen.core.common.PracticeInput
 import dev.zen.core.common.PracticeInputSource
 import dev.zen.core.common.PracticeReceipt
@@ -108,6 +109,7 @@ object SessionRuntimeCodec {
         val startBell: BellDto?,
         val finalBell: BellDto,
         val depth: String = DEPTH_DAILY,
+        val bridgeChoice: String? = null,
     )
 
     @Serializable
@@ -153,6 +155,7 @@ object SessionRuntimeCodec {
         val outcome: String? = null,
         val receiptStates: List<SourceReceiptDto> = emptyList(),
         val claimedOutputSeq: Int? = null,
+        val resonance: ResonanceDescriptor? = null,
     )
 
     @Serializable
@@ -254,6 +257,7 @@ object SessionRuntimeCodec {
                 startBell = plan.startBell?.toDto(),
                 finalBell = plan.finalBell.toDto(),
                 depth = plan.depth.name,
+                bridgeChoice = plan.bridgeChoice,
             ),
             cursor =
             when (cursor) {
@@ -279,6 +283,7 @@ object SessionRuntimeCodec {
             outcome = outcome?.name,
             receiptStates = receiptLedger.toDtoList(),
             claimedOutputSeq = claimedOutputSeq,
+            resonance = resonance,
         )
     }
 
@@ -341,6 +346,7 @@ object SessionRuntimeCodec {
                 startBell = plan.startBell?.toDomain(),
                 finalBell = plan.finalBell.toDomain(),
                 depth = runCatching { SadhanaDepth.valueOf(plan.depth) }.getOrDefault(SadhanaDepth.DAILY),
+                bridgeChoice = plan.bridgeChoice,
             )
         val runtimeCursor =
             when (cursor) {
@@ -377,6 +383,7 @@ object SessionRuntimeCodec {
             outcome = outcome?.let { SessionOutcome.valueOf(it) },
             receiptLedger = receiptStates.toReceiptLedger(),
             claimedOutputSeq = claimedOutputSeq,
+            resonance = resonance,
         )
     }
 

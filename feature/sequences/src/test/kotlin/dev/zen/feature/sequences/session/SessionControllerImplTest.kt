@@ -91,6 +91,8 @@ class SessionControllerImplTest {
     }
 
     private class FakeLogDao : SessionLogDao {
+        override suspend fun insertLink(link: dev.zen.core.database.entity.ResonanceLink) = Unit
+
         val logs = mutableListOf<SessionLogEntity>()
 
         override suspend fun insert(log: SessionLogEntity): Long {
@@ -111,7 +113,9 @@ class SessionControllerImplTest {
 
         override suspend fun getById(id: Long) = logs.getOrNull(id.toInt() - 1)
 
-        override suspend fun deleteById(id: Long) = Unit
+        override suspend fun deleteSit(id: Long) = Unit
+
+        override suspend fun deleteLinks(id: Long) = Unit
     }
 
     private val clock = FakeClock(initialElapsedRealtimeMs = 1_000_000L, initialWallTimeMillis = 1_700_000_000_000L)

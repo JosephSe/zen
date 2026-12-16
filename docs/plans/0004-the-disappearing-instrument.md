@@ -1018,9 +1018,11 @@ The engineering for U4.1–U4.3 is on the U4 branch. These boxes stay open until
 
 ### F1 — Ship Resonance Carry
 
-- [ ] Descriptor + deterministic strike-free assets and matched floor fingerprint.
-- [ ] Completed-sit offer, explicit selection, immutable night snapshot and v8 migration.
-- [ ] Trace provenance, deletion semantics, invalid-calibration refusal.
+- [x] Descriptor + deterministic strike-free assets and matched floor fingerprint.
+- [x] Completed-sit offer, explicit selection, immutable night snapshot and v8 migration.
+- [x] Trace provenance, deletion semantics, invalid-calibration refusal.
+
+Implementation details and pending physical checks are in [F1 engineering notes](0004-deviations.md#f1--resonance-carry).
 
 **Gate:** synth endpoint/normalization tests; snapshot/hash determinism; calibration does not cross routes/sounds; no extra output count; source deletion and process death tests. Physical Pixel listening at approved levels: no transient strike/click or unexpected gain; F1 works with watch and Health Connect absent. Handoff alone never arms a night.
 

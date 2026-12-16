@@ -59,17 +59,17 @@ object BellCatalog {
             BellSound(TOTEM_DISTANT_BOWL, "Distant bowl", R.raw.totem_distant_bowl),
         )
 
-    private val all: List<BellSound> = sounds + totems
+    private val all: List<BellSound> = sounds + totems + ResonanceCatalog.sounds
 
     fun displayName(id: String): String = all.firstOrNull { it.id == id }?.displayName ?: id
 
     fun isKnown(id: String): Boolean = all.any { it.id == id }
 
-    fun isTotem(id: String): Boolean = totems.any { it.id == id }
+    fun isTotem(id: String): Boolean = (totems + ResonanceCatalog.sounds).any { it.id == id }
 
     /** The sound for [id], falling back to the soft bowl for unknown (e.g. future/restored) IDs. */
     fun resolve(id: String): BellSound = all.firstOrNull { it.id == id } ?: sounds.first()
 
     /** A totem for [id], falling back to the default theta shimmer. */
-    fun resolveTotem(id: String): BellSound = totems.firstOrNull { it.id == id } ?: totems.first()
+    fun resolveTotem(id: String): BellSound = (totems + ResonanceCatalog.sounds).firstOrNull { it.id == id } ?: totems.first()
 }

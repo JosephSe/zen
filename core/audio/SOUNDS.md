@@ -53,3 +53,16 @@ sequence bell picker.
 | `totem_distant_bowl` | 174 Hz + 2.71× overtone, slow beating | 5.5 s | 2 s exponential swell, T60 9 s, 1.2 s fade-out, no mallet noise | A bowl heard from another room |
 
 Never rename an ID once shipped (IDs are stored in Room); add new sounds instead.
+
+## Resonance Carry v1
+
+The four `carry_v1_bowl_*` assets use the ladder fundamentals and five partials. Each voice starts at zero phase with no strike noise, glide or detuned twin. A raised-cosine attack lasts 800 ms, followed by a 400 ms plateau and a 1,600 ms raised-cosine release. These assets always use lossless 48 kHz mono PCM WAV so the stored endpoints remain zero. The first two seconds use the same −16 dBFS normalization and −1 dBFS peak ceiling as the other sounds.
+
+Regenerate and check the four variants independently with the following commands.
+
+```sh
+.venv/bin/python tools/bellsynth/bellsynth.py --only carry_v1_bowl_c3 carry_v1_bowl_eb3 carry_v1_bowl_g3 carry_v1_bowl_bb3
+.venv/bin/python -B -m unittest discover tools/bellsynth
+```
+
+A synthesis change needs a new version, resource IDs and calibration. The catalog test pins the G3 descriptor hash.

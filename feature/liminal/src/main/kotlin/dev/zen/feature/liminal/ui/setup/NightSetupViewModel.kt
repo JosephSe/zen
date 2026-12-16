@@ -3,12 +3,15 @@ package dev.zen.feature.liminal.ui.setup
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.zen.core.audio.ResonanceDescriptor
 import dev.zen.core.audio.StreamStep
 import dev.zen.core.audio.StreamVolumes
 import dev.zen.core.common.Clock
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.wrist.WristLink
 import dev.zen.feature.liminal.data.AcousticProfileRepository
+import dev.zen.feature.liminal.data.BridgeOptions
+import dev.zen.feature.liminal.data.BridgeStore
 import dev.zen.feature.liminal.data.MicPermission
 import dev.zen.feature.liminal.data.NightHistoryRepository
 import dev.zen.feature.liminal.data.PowerState
@@ -19,6 +22,7 @@ import dev.zen.feature.liminal.domain.CueKind
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.LiminalTimeline
+import dev.zen.feature.liminal.domain.NightBridgeSelection
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.session.LiminalController
@@ -81,6 +85,8 @@ data class NightSetupUiState(
     val streamStep: StreamStep? = null,
     /** A Liminal night is already running (offer returning to it). */
     val nightRunning: Boolean = false,
+    val options: BridgeOptions = BridgeOptions(),
+    val rejected: Boolean = false,
 ) {
     /** The chosen profile's stream is off: every chime tonight would be silent. */
     val streamMuted: Boolean get() = streamStep != null && streamStep.max > 0 && streamStep.current == 0
@@ -103,6 +109,14 @@ data class NightSetupUiState(
     val lowBattery: Boolean get() = !power.isCharging && power.batteryPct in 0 until LOW_BATTERY_PCT
 
     val canStart: Boolean get() = !loading && profile != null && !starting
+
+    val selection: NightBridgeSelection?
+        get() {
+            val output = profile?.audioOutput ?: return null
+            val selected = options.selection(output) ?: return null
+            val route = options.route ?: return null
+            return selected.takeIf { it.matches(output, choices.placement, route, streamStep?.current ?: 0) }
+        }
 
     companion object {
         const val LOW_BATTERY_PCT = 50
@@ -127,6 +141,7 @@ class NightSetupViewModel private constructor(
     private val streamVolumes: StreamVolumes,
     private val totemAudition: TotemAudition?,
     @Suppress("UNUSED_PARAMETER") marker: Int,
+    private val bridges: BridgeStore? = null,
 ) : ViewModel() {
     @Inject
     constructor(
@@ -140,7 +155,8 @@ class NightSetupViewModel private constructor(
         wrist: WristLink,
         streamVolumes: StreamVolumes,
         totemAudition: TotemAudition,
-    ) : this(profiles, history, controller, powerStatus, clock, settings, mic, wrist, streamVolumes, totemAudition, 0)
+        bridges: BridgeStore? = null,
+    ) : this(profiles, history, controller, powerStatus, clock, settings, mic, wrist, streamVolumes, totemAudition, 0, bridges)
 
     /** 9-argument constructor preserved for existing unit tests. */
     constructor(
@@ -196,6 +212,7 @@ class NightSetupViewModel private constructor(
                         choices = chosen,
                         power = powerState,
                         busy = flag.busy,
+                        rejected = flag.rejected,
                         starting = flag.starting,
                         micGranted = env.micGranted,
                         micDenied = flag.micDenied,
@@ -206,6 +223,8 @@ class NightSetupViewModel private constructor(
                     )
                 state.copy(preview = state.profile?.let { preview(config(chosen, it, env.micGranted)) })
             }
+        }.combine(bridges?.options ?: flowOf(BridgeOptions())) { state, options ->
+            state.copy(options = options)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), NightSetupUiState())
 
     init {
@@ -306,19 +325,31 @@ class NightSetupViewModel private constructor(
         viewModelScope.launch { watchReachable.value = wrist.reachable() }
     }
 
-    /**
-     * Starts tonight's night. [onStarted] opens the night screen; it also runs when this app's own
-     * night is already running, so the user lands back on it.
-     */
-    fun start(onStarted: () -> Unit) {
+    fun selectDraft(id: String?) {
+        viewModelScope.launch { settings.update { it.copy(bridgeDraftId = id) } }
+    }
+
+    fun calibrate(bowl: ResonanceDescriptor, open: (Long) -> Unit) {
+        val output = uiState.value.profile?.audioOutput ?: return
+        viewModelScope.launch { bridges?.floorId(bowl, output)?.let(open) }
+    }
+
+    fun start(onStarted: () -> Unit) = arm(null, onStarted)
+
+    fun arm(bridge: NightBridgeSelection?, onStarted: () -> Unit) {
         val state = uiState.value
         val profile = state.profile ?: return
-        if (state.starting) return
+        if (flags.value.starting) return
+        if (bridge != null && state.selection != bridge) {
+            flags.value = Flags(rejected = true)
+            return
+        }
+        stopAudition()
         flags.value = Flags(starting = true)
         viewModelScope.launch {
-            val result = controller.start(config(state.choices, profile, mic.granted()))
+            val result = controller.start(config(state.choices, profile, mic.granted()).copy(bridge = bridge))
             val ownNightRunning = controller.night.value?.runtime?.isFinished == false
-            flags.value = Flags(busy = result == NightStartResult.BUSY && !ownNightRunning)
+            flags.value = Flags(busy = result == NightStartResult.BUSY && !ownNightRunning, rejected = result == NightStartResult.NEEDS_CALIBRATION)
             if (result == NightStartResult.STARTED || ownNightRunning) onStarted()
         }
     }
@@ -343,6 +374,7 @@ class NightSetupViewModel private constructor(
 
     private data class Flags(
         val busy: Boolean = false,
+        val rejected: Boolean = false,
         val starting: Boolean = false,
         val micDenied: Boolean = false,
     )

@@ -36,6 +36,7 @@ enum class NightEventKind {
     WBTB_WAKE,
     GHOST_CUE_FIRED,
     GHOST_CUE_DEFERRED,
+    CALIBRATION_SKIPPED,
     USER_BOOKMARK,
 }
 

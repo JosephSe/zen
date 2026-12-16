@@ -27,7 +27,7 @@ import subprocess
 import tempfile
 import wave
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -337,6 +337,18 @@ def render_totem(spec: TotemSpec) -> np.ndarray:
     return normalize(out)
 
 
+# Resonance Carry v1. Preserve the ladder spectrum without mallet noise, beating or glide.
+CARRIES = tuple(replace(s, sound_id="carry_v1_" + s.sound_id, duration_s=2.8,
+                        notes="Strike-free " + s.sound_id) for s in SPECS[-4:])
+
+
+def render_carry(spec: BellSpec) -> np.ndarray:
+    envelope = np.concatenate((raised_cosine(38400), np.ones(19200), raised_cosine(76800)[::-1]))
+    phase = np.arange(len(envelope)) * (2 * np.pi * spec.f0 / SAMPLE_RATE)
+    voice = sum(m.amp * np.sin(phase * m.ratio) for m in spec.modes)
+    return normalize(voice * envelope)
+
+
 def normalize(signal: np.ndarray) -> np.ndarray:
     head = signal[: 2 * SAMPLE_RATE]
     rms = np.sqrt(np.mean(head**2))
@@ -401,6 +413,7 @@ def main() -> None:
 
     jobs = [(spec, lambda spec=spec: render(spec)) for spec in SPECS]
     jobs += [(spec, lambda spec=spec: render_totem(spec)) for spec in TOTEMS]
+    jobs += [(spec, lambda spec=spec: render_carry(spec)) for spec in CARRIES]
     if args.only:
         unknown = set(args.only) - {spec.sound_id for spec, _ in jobs}
         assert not unknown, f"unknown sound IDs: {sorted(unknown)}"
@@ -409,7 +422,7 @@ def main() -> None:
         for spec, make in jobs:
             signal = make()
             clean(args.out, spec.sound_id)
-            if use_ogg:
+            if use_ogg and spec not in CARRIES:
                 wav_tmp = Path(tmp) / f"{spec.sound_id}.wav"
                 write_wav(wav_tmp, signal)
                 target = args.out / f"{spec.sound_id}.ogg"

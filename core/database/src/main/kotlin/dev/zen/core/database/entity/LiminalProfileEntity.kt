@@ -27,4 +27,5 @@ data class LiminalProfileEntity(
     val audioOutput: String,
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long,
+    @ColumnInfo(name = "calibration_fingerprint_json") val calibrationFingerprintJson: String? = null,
 )

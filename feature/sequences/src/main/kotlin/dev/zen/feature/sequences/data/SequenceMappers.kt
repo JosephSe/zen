@@ -164,6 +164,7 @@ internal fun SequenceWithStages.toDomain(): MeditationSequence = MeditationSeque
     createdAt = Instant.ofEpochMilli(sequence.createdAt),
     updatedAt = Instant.ofEpochMilli(sequence.updatedAt),
     harmonicProgression = sequence.harmonicProgression,
+    bridgeChoice = sequence.bridgeChoice,
 )
 
 internal fun MeditationSequence.toEntityWithStages(): SequenceWithStages = SequenceWithStages(
@@ -178,6 +179,7 @@ internal fun MeditationSequence.toEntityWithStages(): SequenceWithStages = Seque
         createdAt = createdAt.toEpochMilli(),
         updatedAt = updatedAt.toEpochMilli(),
         harmonicProgression = harmonicProgression,
+        bridgeChoice = bridgeChoice,
     ),
     stages = stages.mapIndexed { index, stage -> stage.toEntity(sequenceId = id.value, position = index) },
 )

@@ -5,9 +5,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.audio.ResonanceCatalog
 import dev.zen.core.database.ZenDatabase
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
+import dev.zen.core.database.entity.SessionLogEntity
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightOutcome
@@ -24,6 +26,38 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NightHistoryRepositoryTest {
+    @Test
+    fun deletingTheSitAfterLoggingRemovesProvenanceWithoutChangingSoundOrRecall() = runTest {
+        val sit = SessionLogEntity(
+            sequenceId = null, sequenceName = "Evening", startedAt = 100L, endedAt = 200L,
+            plannedSeconds = 60, meditatedSeconds = 60, stagesPlanned = 1, stagesCompleted = 1,
+            outcome = "COMPLETED", stagesJson = "[]", practiceToken = "source",
+        )
+        val bowl = ResonanceCatalog.bowls.first()
+        db.sessionLogDao().finish(sit, bowl.encode())
+        val link = requireNotNull(db.liminalDao().link("source"))
+        assertThat(link.eligible(199L)).isFalse()
+        assertThat(link.eligible(200L)).isTrue()
+        assertThat(link.eligible(200L + 8 * 3_600_000L)).isFalse()
+        val night = LiminalSessionEntity(
+            mode = "PASSIVE_TLR", placementMode = "NIGHTSTAND", profileName = "Bedside",
+            totemSoundId = bowl.soundId, startedAt = 300L, endedAt = 400L,
+            conditioningCompleted = false, cuesFired = 1, cuesDeferred = 0, bookmarksCount = 0,
+            outcome = "COMPLETED", notes = "raw recall", bridgeDescriptorJson = bowl.encode(),
+            bridgeSourceSessionId = link.sourceSessionId,
+        )
+        val id = db.liminalDao().insertSessionWithEvents(night, emptyList())
+        assertThat(repo.observeNight(id).first()?.bridgeSitStart).isEqualTo(100L)
+        repo.familiar(id, true)
+        db.sessionLogDao().deleteById(requireNotNull(link.sourceSessionId))
+        val after = requireNotNull(repo.observeNight(id).first())
+        assertThat(after.bridgeSitStart).isNull()
+        assertThat(after.carried).isTrue()
+        assertThat(after.totemSoundId).isEqualTo(bowl.soundId)
+        assertThat(after.familiar).isTrue()
+        assertThat(after.notes).isEqualTo("raw recall")
+    }
+
     private lateinit var db: ZenDatabase
     private lateinit var repo: NightHistoryRepositoryImpl
 

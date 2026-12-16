@@ -54,12 +54,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,7 +80,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.audio.BellCatalog
+import dev.zen.core.audio.ResonanceCatalog
+import dev.zen.core.audio.ResonanceDescriptor
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.InstrumentCard
 import dev.zen.core.designsystem.component.InstrumentPrimaryButton
 import dev.zen.core.designsystem.component.RecessedWell
@@ -92,6 +98,7 @@ import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalMode
+import dev.zen.feature.liminal.domain.NightBridgeSelection
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.ui.formatDb
@@ -117,6 +124,11 @@ fun NightSetupRouteScreen(
     DisposableEffect(viewModel) { onDispose { viewModel.stopAudition() } }
     // The silent night notification carries End night; ask once, then start whatever the answer.
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.start(onStarted) }
+    var pending by remember { mutableStateOf<NightBridgeSelection?>(null) }
+    val carryPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        pending?.let { viewModel.arm(it, onStarted) }
+        pending = null
+    }
     // K3: the microphone is asked for only when voice recall is switched on.
     val micPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -144,6 +156,16 @@ fun NightSetupRouteScreen(
             }
         },
         onTotemSelected = viewModel::onTotemSelected,
+        onDraft = viewModel::selectDraft,
+        onFloor = { viewModel.calibrate(it, onCalibrate) },
+        onCarry = { selection ->
+            if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                viewModel.arm(selection, onStarted)
+            } else {
+                pending = selection
+                carryPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
         onOpenProfile = onOpenProfile,
         onCalibrate = onCalibrate,
         onNewProfile = { viewModel.createProfile(newProfileName, onOpenProfile) },
@@ -166,6 +188,9 @@ fun NightSetupScreen(
     onWristGateChanged: (Boolean) -> Unit = {},
     onWristCueSelected: (WristCueMode) -> Unit = {},
     onTotemSelected: (String) -> Unit = {},
+    onDraft: (String?) -> Unit = {},
+    onFloor: (ResonanceDescriptor) -> Unit = {},
+    onCarry: (NightBridgeSelection) -> Unit = {},
     onOpenProfile: (Long) -> Unit = {},
     onCalibrate: (Long) -> Unit = {},
     onNewProfile: () -> Unit = {},
@@ -591,6 +616,9 @@ fun NightSetupScreen(
                 }
             }
 
+            if (!state.nightRunning && state.profile != null) {
+                NightBridgeRow(state, onDraft, onFloor, onCarry)
+            }
             // Zero-photon note & Arm Night Chamber CTA
             Text(
                 text = stringResource(R.string.liminal_zero_photon_footer),
@@ -608,7 +636,11 @@ fun NightSetupScreen(
             )
             if (state.busy) Warning(stringResource(R.string.setup_busy), "setup_busy")
             InstrumentPrimaryButton(
-                text = stringResource(if (state.nightRunning) R.string.liminal_return_night else R.string.liminal_arm_chamber),
+                text = if (state.options.draft != null && !state.nightRunning) {
+                    "Arm ordinary night without carried tone"
+                } else {
+                    stringResource(if (state.nightRunning) R.string.liminal_return_night else R.string.liminal_arm_chamber)
+                },
                 icon = Icons.Rounded.ShieldMoon,
                 onClick = onStart,
                 enabled = state.canStart || state.nightRunning,
@@ -1036,4 +1068,53 @@ private fun PlanPreview(preview: NightPlanPreview, mode: LiminalMode) {
             modifier = Modifier.testTag("setup_preview"),
         )
     }
+}
+
+@Composable
+private fun NightBridgeRow(
+    state: NightSetupUiState,
+    onDraft: (String?) -> Unit,
+    onFloor: (ResonanceDescriptor) -> Unit,
+    onCarry: (NightBridgeSelection) -> Unit,
+) {
+    val time = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
+    val draft = state.options.draft
+    var expanded by remember { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Close Night bridge" else "Night bridge · Floor Finder") }
+    if (expanded) {
+        Text("Calibrate a strike-free bowl on the selected stream and placement.")
+        Row {
+            ResonanceCatalog.bowls.forEach { bowl ->
+                TextButton(onClick = { onFloor(bowl) }) { Text(ResonanceCatalog.pitch(bowl)) }
+            }
+        }
+        state.options.tones.forEach { sit ->
+            val bowl = ResonanceCatalog.decode(sit.link.descriptorJson) ?: return@forEach
+            val suffix = if (sit.outcome == "COMPLETED") "" else " · interrupted"
+            TextButton(onClick = { onDraft(sit.link.id) }) {
+                Text("Select ${ResonanceCatalog.pitch(bowl)} · ${time.format(Date(sit.startedAt))} sit$suffix")
+            }
+        }
+    }
+    if (state.rejected) Text("Tone unavailable. Check the sit, route and Floor Finder before arming again.")
+    if (draft == null) return
+    val bowl = ResonanceCatalog.decode(draft.link.descriptorJson) ?: return
+    val pitch = ResonanceCatalog.pitch(bowl)
+    val selection = state.selection
+    Text("Night contract · Strike-free $pitch from ${time.format(Date(draft.startedAt))} sit")
+    Text("Timing and cue count stay the same. This tone replaces Ghost Chimes and any selected conditioning.")
+    if (state.choices.wristCue == WristCueMode.WRIST_ONLY) Text("Wrist only · no sound fallback for Ghost Chimes.")
+    if (selection == null) {
+        TextButton(onClick = { onFloor(bowl) }) { Text("Calibrate strike-free $pitch in Floor Finder") }
+    } else {
+        val floor = selection.calibration
+        Text("${floor.routeLabel} · ${floor.audioOutputName} step ${floor.streamStep} · floor ${formatDb(selection.floorDb)}")
+    }
+    HoldToConfirmButton(
+        label = "Hold 1.5 s to arm with $pitch",
+        enabled = state.canStart && selection != null,
+        onConfirm = { selection?.let(onCarry) },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    TextButton(onClick = { onDraft(null) }) { Text("Not tonight") }
 }

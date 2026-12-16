@@ -111,7 +111,28 @@ object ZenMigrations {
             }
         }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+    val MIGRATION_7_8: Migration =
+        object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sequences ADD COLUMN bridge_choice TEXT")
+                db.execSQL("ALTER TABLE liminal_profiles ADD COLUMN calibration_fingerprint_json TEXT")
+                db.execSQL("ALTER TABLE liminal_sessions ADD COLUMN bridge_descriptor_json TEXT")
+                db.execSQL("ALTER TABLE liminal_sessions ADD COLUMN bridge_source_session_id INTEGER REFERENCES session_log(id) ON DELETE SET NULL")
+                db.execSQL("ALTER TABLE liminal_sessions ADD COLUMN bridge_familiar INTEGER")
+                db.execSQL("CREATE INDEX index_liminal_sessions_bridge_source_session_id ON liminal_sessions(bridge_source_session_id)")
+                db.execSQL(
+                    """CREATE TABLE resonance_links (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        source_session_id INTEGER REFERENCES session_log(id) ON DELETE SET NULL,
+                        descriptor_json TEXT NOT NULL, created_wall INTEGER NOT NULL, expires_wall INTEGER NOT NULL,
+                        note TEXT, consumed INTEGER NOT NULL
+                    )""",
+                )
+                db.execSQL("CREATE INDEX index_resonance_links_source_session_id ON resonance_links(source_session_id)")
+            }
+        }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
     const val DEFAULT_PROFILE_NAME = "Next to Pillow (Quiet)"
     const val DEFAULT_TOTEM_SOUND_ID = "totem_theta_shimmer"

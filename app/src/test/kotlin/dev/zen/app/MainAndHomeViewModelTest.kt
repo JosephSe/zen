@@ -249,7 +249,7 @@ class MainAndHomeViewModelTest {
 
         override suspend fun update(profile: AcousticProfile) = Unit
 
-        override suspend fun saveCalibration(id: Long, whisperFloorDb: Float, streamStep: Int) = Unit
+        override suspend fun saveCalibration(id: Long, whisperFloorDb: Float, streamStep: Int, fingerprint: String?) = Unit
 
         override suspend fun delete(id: Long) = Unit
     }

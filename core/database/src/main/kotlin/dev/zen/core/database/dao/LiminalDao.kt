@@ -9,10 +9,33 @@ import androidx.room.Update
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalProfileEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
+import dev.zen.core.database.entity.ResonanceLink
+import dev.zen.core.database.entity.SitTone
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LiminalDao {
+    @Query(
+        """SELECT r.*, s.started_at, s.outcome FROM resonance_links r JOIN session_log s ON s.id = r.source_session_id
+        WHERE r.consumed = 0 AND r.expires_wall > :now ORDER BY r.created_wall DESC""",
+    )
+    fun observeTones(now: Long): Flow<List<SitTone>>
+
+    @Query("SELECT * FROM resonance_links WHERE id = :id")
+    suspend fun link(id: String): ResonanceLink?
+
+    @Query("UPDATE resonance_links SET note = :note WHERE id = :id AND source_session_id IS NOT NULL AND consumed = 0")
+    suspend fun noteTone(id: String, note: String?): Int
+
+    @Query("UPDATE resonance_links SET consumed = 1 WHERE id = :id")
+    suspend fun consume(id: String)
+
+    @Query("UPDATE liminal_sessions SET bridge_familiar = :answer WHERE id = :id")
+    suspend fun familiar(id: Long, answer: Boolean?)
+
+    @Query("SELECT started_at FROM session_log WHERE id = :id")
+    suspend fun sitStart(id: Long): Long?
+
     @Query("SELECT * FROM liminal_profiles ORDER BY id ASC")
     fun observeProfiles(): Flow<List<LiminalProfileEntity>>
 
@@ -53,7 +76,8 @@ interface LiminalDao {
         if (token != null) {
             idByPracticeToken(token)?.let { return it }
         }
-        val id = insertSessionOrIgnore(session)
+        val source = session.bridgeSourceSessionId?.takeIf { sitStart(it) != null }
+        val id = insertSessionOrIgnore(session.copy(bridgeSourceSessionId = source))
         if (id > 0L) {
             insertEvents(events.map { it.copy(sessionId = id) })
             return id

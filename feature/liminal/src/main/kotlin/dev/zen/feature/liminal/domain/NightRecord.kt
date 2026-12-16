@@ -49,6 +49,9 @@ data class NightRecord(
     val events: List<NightLogEvent> = emptyList(),
     /** Explicit first-light answer. [RecallStatus.UNKNOWN] is not "no experience". */
     val recallStatus: RecallStatus = RecallStatus.UNKNOWN,
+    val bridgeSitStart: Long? = null,
+    val carried: Boolean = false,
+    val familiar: Boolean? = null,
 ) {
     /**
      * Lights-out: three minutes after the start when conditioning ran (any pulse played or it

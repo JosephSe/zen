@@ -28,7 +28,7 @@ class FakeAcousticProfileRepository(
         profiles.value = profiles.value.map { if (it.id == profile.id) profile.copy(cueBoostDb = AcousticLevels.clampBoost(profile.cueBoostDb)) else it }
     }
 
-    override suspend fun saveCalibration(id: Long, whisperFloorDb: Float, streamStep: Int) {
+    override suspend fun saveCalibration(id: Long, whisperFloorDb: Float, streamStep: Int, fingerprint: String?) {
         calibrations += Triple(id, whisperFloorDb, streamStep)
         profiles.value =
             profiles.value.map {

@@ -6,6 +6,7 @@ import dev.zen.core.audio.BellCue
 import dev.zen.core.audio.BellPlaybackSettings
 import dev.zen.core.audio.BellPlayer
 import dev.zen.core.audio.HapticCuePlayer
+import dev.zen.core.audio.ResonanceCatalog
 import dev.zen.core.audio.SensoryArbiter
 import dev.zen.core.audio.SensoryArbiterImpl
 import dev.zen.core.audio.SensoryPriority
@@ -28,6 +29,7 @@ import dev.zen.core.datastore.RecallDraftStore
 import dev.zen.core.wrist.WristCueDeclineHandler
 import dev.zen.core.wrist.WristLink
 import dev.zen.core.wrist.WristProtocol
+import dev.zen.feature.liminal.data.BridgeStore
 import dev.zen.feature.liminal.data.VoiceMemoRecorder
 import dev.zen.feature.liminal.data.VoiceMemoStore
 import dev.zen.feature.liminal.domain.AcousticProfile
@@ -77,6 +79,7 @@ constructor(
     @param:ApplicationScope private val appScope: CoroutineScope,
     private val sensoryArbiter: SensoryArbiter,
     private val recallDrafts: RecallDraftStore = RecallDraftStore.None,
+    private val bridges: BridgeStore? = null,
 ) : LiminalController,
     WristCueDeclineHandler {
     constructor(
@@ -130,6 +133,12 @@ constructor(
     private var cueJob: Job? = null
     private var micOpen = false
 
+    private suspend fun consumeDraft(config: LiminalConfig) {
+        val id = config.bridge?.linkId ?: return
+        runCatching { bridges?.consume(id) }
+            .onFailure { Log.w(TAG, "Could not retire bridge draft", it) }
+    }
+
     override suspend fun start(config: LiminalConfig): NightStartResult {
         // A Start can beat the restore initializer in a fresh process: restore first, so a saved
         // night is resumed (or logged as interrupted) rather than overwritten, and its memos are not swept.
@@ -138,6 +147,11 @@ constructor(
         val started =
             mutex.withLock {
                 if (_night.value?.runtime?.isFinished == false) return@withLock false
+                if (config.profile.totemSoundId.startsWith(ResonanceCatalog.PREFIX) ||
+                    (config.bridge != null && bridges?.canArm(config) != true)
+                ) {
+                    return NightStartResult.NEEDS_CALIBRATION
+                }
                 if (!coordinator.tryAcquire(ActivePracticeType.LIMINAL)) return@withLock false
                 val ok = commit(UUID.randomUUID().toString(), LiminalTimeline.start(config, clock.elapsedRealtime(), clock.currentTimeMillis()))
                 if (!ok) {
@@ -147,6 +161,10 @@ constructor(
                 true
             }
         if (!started) return NightStartResult.BUSY
+        config.bridge?.let {
+            consumeDraft(config)
+            haptics.armedReady()
+        }
         startService()
         return NightStartResult.STARTED
     }
@@ -375,8 +393,19 @@ constructor(
                     val decision = gates.forNight(transition.runtime.config).evaluateBeforeCue()
                     if (decision is GateDecision.Defer) transition = LiminalTimeline.defer(transition, decision.by)
                 }
+                val config = transition.runtime.config
+                val carried = config.bridge != null && (transition.cue?.kind == CueKind.GHOST || transition.cue?.kind == CueKind.CONDITIONING)
+                if (carried && bridges?.matches(config) != true) {
+                    // Replace the tentative fired event before committing the receipt. Never replay on regain.
+                    val rt = transition.runtime
+                    val skipped = rt.events.last().copy(kind = NightEventKind.CALIBRATION_SKIPPED, levelDb = null)
+                    transition = transition.copy(
+                        runtime = rt.copy(events = rt.events.dropLast(1) + skipped, cuesMissed = rt.cuesMissed + 1),
+                        cue = null,
+                    )
+                }
                 cue = transition.cue
-                profile = transition.runtime.config.profile
+                profile = if (carried && cue != null) config.bridge?.profile() else config.profile
                 wristCue = transition.runtime.config.wristCue
                 val runtimeToPersist =
                     if (transition.cue != null) {
@@ -404,6 +433,7 @@ constructor(
                 if (_night.value != null) return@withLock false
                 val snapshot = snapshots.get() ?: return@withLock false
                 val runtime = NightRuntimeCodec.decode(snapshot.payloadJson)
+                runtime?.let { consumeDraft(it.config) }
                 if (runtime?.isFinished == true) {
                     val saved =
                         log(
@@ -499,7 +529,9 @@ constructor(
                         mode = config.mode.name,
                         placementMode = config.placementMode.name,
                         profileName = config.profile.name,
-                        totemSoundId = config.profile.totemSoundId,
+                        totemSoundId = config.bridge?.descriptor?.soundId ?: config.profile.totemSoundId,
+                        bridgeDescriptorJson = config.bridge?.descriptor?.encode(),
+                        bridgeSourceSessionId = config.bridge?.let { liminalDao.link(it.linkId)?.sourceSessionId },
                         startedAt = runtime.startedWall,
                         endedAt = endedWall,
                         conditioningCompleted = runtime.conditioningCompleted,
@@ -566,7 +598,7 @@ constructor(
         }
         if (mode == WristCueMode.WITH_CHIME) ring(cue, profile)
         // The chime that rang already is the fallback; only a wrist-only cue can be left with nothing.
-        if (mode == WristCueMode.WRIST_ONLY) synchronized(cueLock) { onTheWrist = OnTheWrist(cue, profile) }
+        if (mode == WristCueMode.WRIST_ONLY && !profile.totemSoundId.startsWith(ResonanceCatalog.PREFIX)) synchronized(cueLock) { onTheWrist = OnTheWrist(cue, profile) }
         appScope.launch {
             val tapped = wrist.send(WristProtocol.GHOST_TAP, WristProtocol.encodePulse(cue.pulseIndex ?: 0))
             if (!tapped) ringAfterAll(cue.pulseIndex ?: 0)

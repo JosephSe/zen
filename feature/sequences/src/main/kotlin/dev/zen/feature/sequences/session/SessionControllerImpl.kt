@@ -510,7 +510,7 @@ constructor(
         endedWall: Long,
         meditatedMs: Long,
     ): Boolean = runCatching {
-        sessionLogDao.insertIdempotent(
+        sessionLogDao.finish(
             SessionLogEntity(
                 sequenceId = runtime.plan.sequenceId.value.takeIf { it > 0L },
                 sequenceName = runtime.plan.sequenceName,
@@ -526,6 +526,7 @@ constructor(
                 stagesJson = SessionRuntimeCodec.encodeStageOutcomes(runtime),
                 practiceToken = token,
             ),
+            runtime.resonance?.encode(),
         )
         true
     }.onFailure { Log.e(TAG, "Could not log session", it) }.getOrDefault(false)

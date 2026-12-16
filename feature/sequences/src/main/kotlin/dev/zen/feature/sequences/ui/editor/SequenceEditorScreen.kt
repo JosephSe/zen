@@ -61,6 +61,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zen.core.audio.ResonanceCatalog
+import dev.zen.core.designsystem.component.BridgeAudition
 import dev.zen.core.designsystem.component.InstrumentAxis
 import dev.zen.core.designsystem.component.PrimaryAction
 import dev.zen.core.designsystem.component.SequenceScore
@@ -70,11 +72,13 @@ import dev.zen.core.designsystem.theme.ZenDimens
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
+import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SadhanaScaler
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.toScoreItems
+import dev.zen.feature.sequences.domain.toSessionPlan
 import dev.zen.feature.sequences.domain.truthfulSummaryLabel
 import dev.zen.feature.sequences.ui.start.StartDepthSheet
 import dev.zen.feature.sequences.ui.start.depthPreviews
@@ -646,6 +650,32 @@ private fun SequenceSettingsSection(
                     onCheckedChange = actions::setHarmonicProgression,
                     modifier = Modifier.testTag("editor_harmonic_switch"),
                 )
+                SectionLabel("Night bridge")
+                SwitchRow(
+                    title = "Carry closing tone",
+                    checked = uiState.bridgeChoice != null,
+                    onCheckedChange = { actions.setBridge(if (it) ResonanceCatalog.LAST_OPEN else null) },
+                )
+                if (uiState.bridgeChoice != null) {
+                    AssistChip(onClick = { actions.setBridge(ResonanceCatalog.LAST_OPEN) }, label = { Text("Last Open Horizon entry") })
+                    FlowRow {
+                        ResonanceCatalog.bowls.forEach { bowl ->
+                            AssistChip(
+                                onClick = { actions.setBridge(bowl.sourceSoundId) },
+                                label = { Text(ResonanceCatalog.pitch(bowl)) },
+                            )
+                        }
+                    }
+                    val bowl = if (uiState.stages.isEmpty()) null else uiState.toSequence(PersistedMeta()).toSessionPlan().bridgeBowl()
+                    if (bowl == null) {
+                        Text("Choose a ladder bowl or use a pitched bowl to enter Open Horizon.")
+                    } else {
+                        val pitch = ResonanceCatalog.pitch(bowl)
+                        Text("Closing practice · $pitch · Night version · strike-free $pitch")
+                        BridgeAudition(pitch, { actions.previewBell(Bell(bowl.soundId)) }, actions::stopBellPreview)
+                        Text("Calibrate this version in Night Setup before carrying it.")
+                    }
+                }
                 SectionLabel(stringResource(R.string.editor_final_bell))
                 AssistChip(
                     onClick = { onOpenBell(BellTarget.Final) },

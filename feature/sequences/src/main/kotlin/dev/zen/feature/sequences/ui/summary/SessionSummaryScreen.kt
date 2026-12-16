@@ -15,8 +15,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -52,6 +56,7 @@ fun SessionSummaryRouteScreen(
     BackHandler(onBack = done)
     SessionSummaryScreen(
         state = state,
+        onChoose = viewModel::choose,
         onDone = done,
         onRepeat = { id, depth ->
             viewModel.dismiss()
@@ -66,6 +71,7 @@ fun SessionSummaryScreen(
     onDone: () -> Unit,
     onRepeat: (SequenceId, SadhanaDepth) -> Unit,
     modifier: Modifier = Modifier,
+    onChoose: (Boolean, String?) -> Unit = { _, _ -> },
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -106,6 +112,24 @@ fun SessionSummaryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 SummaryStats(record)
+                state.pitch?.let { pitch ->
+                    var note by rememberSaveable(state.note) { mutableStateOf(state.note) }
+                    Text("Strike-free $pitch · Night bridge")
+                    if (!state.selected) {
+                        Row {
+                            listOf("Settled", "Stirred", null).forEach { option ->
+                                TextButton(onClick = { note = option }) {
+                                    Text((if (note == option) "✓ " else "") + (option ?: "Leave unmarked"))
+                                }
+                            }
+                        }
+                        if (note == "Stirred") TextButton(onClick = { onChoose(false, note) }) { Text("Leave tonight unarmed · no cues") }
+                        TextButton(onClick = { onChoose(true, note) }) { Text("Use this tone tonight") }
+                    } else {
+                        Text("Saved for 8 hours from the end of this sit. Open Tonight → Review tonight to calibrate and arm.")
+                    }
+                    TextButton(onClick = { onChoose(false, note) }) { Text("Not tonight") }
+                }
             } else if (!state.loading) {
                 Spacer(Modifier.height(24.dp))
                 Text(

@@ -50,6 +50,8 @@ interface NightHistoryRepository {
 
     /** Deletes a night, its events and its voice memo files. */
     suspend fun deleteNight(id: Long)
+
+    suspend fun familiar(id: Long, answer: Boolean?) = Unit
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -73,6 +75,8 @@ constructor(
     override fun observeNightStartedAt(startedWall: Long): Flow<NightRecord?> = dao.observeSessionStartedAt(startedWall).withLiveEvents()
 
     override suspend fun latestId(): Long? = dao.observeSessions().first().firstOrNull()?.id
+
+    override suspend fun familiar(id: Long, answer: Boolean?) = dao.familiar(id, answer)
 
     override suspend fun saveJournal(id: Long, notes: String, tags: Set<NightTag>) {
         dao.updateJournal(id, notes, NightTag.format(tags))
@@ -99,7 +103,9 @@ constructor(
         if (session == null) {
             flowOf(null)
         } else {
-            dao.observeEventsFor(session.id).map { events -> session.toRecord(events, memos::exists) }
+            dao.observeEventsFor(session.id).map { events ->
+                session.toRecord(events, memos::exists).copy(bridgeSitStart = session.bridgeSourceSessionId?.let { dao.sitStart(it) })
+            }
         }
     }.flowOn(Dispatchers.IO)
 }
@@ -123,6 +129,8 @@ internal fun LiminalSessionEntity.toRecord(
     notes = notes,
     tags = NightTag.parse(tagsCsv),
     recallStatus = RecallStatus.parse(recallStatus),
+    carried = bridgeDescriptorJson != null,
+    familiar = bridgeFamiliar,
     events =
     events.mapNotNull { event ->
         val kind = NightEventKind.entries.firstOrNull { it.name == event.kind } ?: return@mapNotNull null

@@ -26,4 +26,5 @@ data class SequenceEntity(
     /** v4: stage openings step up the pitched bowl ladder (plan 0003 §2.2). */
     @ColumnInfo(name = "harmonic_progression", defaultValue = "0")
     val harmonicProgression: Boolean = false,
+    @ColumnInfo(name = "bridge_choice") val bridgeChoice: String? = null,
 )

@@ -7,8 +7,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.audio.AudioRouteInfo
 import dev.zen.core.audio.AudioRouteMonitor
 import dev.zen.core.audio.HapticCuePlayer
+import dev.zen.core.audio.ResonanceCatalog
 import dev.zen.core.audio.StreamStep
 import dev.zen.core.audio.StreamVolumes
+import dev.zen.core.common.ActivePracticeCoordinator
+import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.feature.liminal.data.AcousticProfileRepository
 import dev.zen.feature.liminal.data.TotemAudition
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 
 sealed interface CalibrationPhase {
@@ -86,6 +90,7 @@ class CalibrationViewModel private constructor(
     private val audioRouteMonitor: AudioRouteMonitor?,
     private val settingsRepository: SettingsRepository?,
     @Suppress("UNUSED_PARAMETER") marker: Int,
+    private val coordinator: ActivePracticeCoordinator? = null,
 ) : ViewModel() {
     @Inject
     constructor(
@@ -96,7 +101,8 @@ class CalibrationViewModel private constructor(
         haptics: HapticCuePlayer,
         audioRouteMonitor: AudioRouteMonitor,
         settingsRepository: SettingsRepository,
-    ) : this(savedStateHandle, profiles, audition, streamVolumes, haptics, audioRouteMonitor, settingsRepository, 0)
+        coordinator: ActivePracticeCoordinator? = null,
+    ) : this(savedStateHandle, profiles, audition, streamVolumes, haptics, audioRouteMonitor, settingsRepository, 0, coordinator)
 
     /** 5-argument constructor preserved for existing CalibrationViewModel unit tests. */
     constructor(
@@ -125,6 +131,9 @@ class CalibrationViewModel private constructor(
 
     private var latestRoute: AudioRouteInfo = audioRouteMonitor?.currentRoute() ?: AudioRouteInfo.PHONE_SPEAKER
     private var runStartRouteId: String? = null
+    private var runStep = 0
+    private var runProfile: AcousticProfile? = null
+    private var runPlacement = PlacementMode.MATTRESS_PILLOW
     private var firstPassDb: Float? = null
 
     /** The live step of the profile's stream: the volume keys change it during calibration. */
@@ -139,6 +148,13 @@ class CalibrationViewModel private constructor(
     private var withinReactionGrace = false
 
     init {
+        if (coordinator != null) {
+            viewModelScope.launch {
+                coordinator.activePractice.collect { active ->
+                    if (active != ActivePracticeType.NONE && runProfile?.totemSoundId?.startsWith(ResonanceCatalog.PREFIX) == true) reset()
+                }
+            }
+        }
         if (audioRouteMonitor != null) {
             viewModelScope.launch {
                 currentRouteFlow.collect { route ->
@@ -206,13 +222,29 @@ class CalibrationViewModel private constructor(
 
     private fun launchLadder() {
         val current = profile.value?.profile ?: return
+        if (current.totemSoundId.startsWith(ResonanceCatalog.PREFIX)) {
+            if (coordinator != null && coordinator.activePractice.value != ActivePracticeType.NONE) return
+            if (firstPassDb != null && !sameSetup(current)) {
+                reset()
+                routeChangedDuringRun.value = true
+                return
+            }
+        }
+        runProfile = current
         stopLadder()
-        runStartRouteId = latestRoute.routeId
+        runStartRouteId = audioRouteMonitor?.currentRoute()?.routeId ?: latestRoute.routeId
+        runStep = streamVolumes.step(current.audioOutput).current
+        runPlacement = placement.value
         ladderJob =
             viewModelScope.launch {
                 phase.value = CalibrationPhase.LeadIn
                 delay(CalibrationLadder.LEAD_IN)
                 CalibrationLadder.stepsDb.forEachIndexed { index, levelDb ->
+                    if (current.totemSoundId.startsWith(ResonanceCatalog.PREFIX) && !sameSetup(current)) {
+                        reset()
+                        routeChangedDuringRun.value = true
+                        return@launch
+                    }
                     phase.value = CalibrationPhase.Playing(index, levelDb)
                     pulseJob?.cancel()
                     pulseJob = audition.play(current.totemSoundId, current.audioOutput, levelDb)
@@ -253,9 +285,14 @@ class CalibrationViewModel private constructor(
     fun previewCaptured() {
         val captured = phase.value as? CalibrationPhase.Captured ?: return
         val current = profile.value?.profile ?: return
+        if (current.totemSoundId.startsWith(ResonanceCatalog.PREFIX) && !sameSetup(current)) return
         pulseJob?.cancel()
         pulseJob = audition.play(current.totemSoundId, current.audioOutput, AcousticLevels.cueLevelDb(captured.levelDb, current.cueBoostDb))
     }
+
+    private fun sameSetup(current: AcousticProfile): Boolean = current == runProfile && placement.value == runPlacement &&
+        runStep > 0 && runStep == streamVolumes.step(current.audioOutput).current &&
+        runStartRouteId == (audioRouteMonitor?.currentRoute() ?: latestRoute).routeId
 
     fun save() {
         val captured = phase.value as? CalibrationPhase.Captured ?: return
@@ -265,20 +302,27 @@ class CalibrationViewModel private constructor(
         val routeNow = audioRouteMonitor?.currentRoute() ?: latestRoute
         val currentBracket = bracket.value
         val currentPlacement = placement.value
+        val variant = ResonanceCatalog.bowls.find { it.soundId == current.totemSoundId }
+        if (variant != null && !sameSetup(current)) {
+            reset()
+            routeChangedDuringRun.value = true
+            return
+        }
         viewModelScope.launch {
-            profiles.saveCalibration(current.id, captured.levelDb, step)
+            val fingerprint =
+                CalibrationFingerprint(
+                    routeId = routeNow.routeId,
+                    routeLabel = routeNow.label,
+                    audioOutputName = current.audioOutput.name,
+                    streamStep = step,
+                    soundId = current.totemSoundId,
+                    resonanceHash = variant?.contentHash,
+                    placementModeName = currentPlacement.name,
+                    bracketMinDb = currentBracket?.quieterFloorDb,
+                    bracketMaxDb = currentBracket?.louderFloorDb,
+                )
+            profiles.saveCalibration(current.id, captured.levelDb, step, Json.encodeToString(CalibrationFingerprint.serializer(), fingerprint))
             settingsRepository?.update { settings ->
-                val fingerprint =
-                    CalibrationFingerprint(
-                        routeId = routeNow.routeId,
-                        routeLabel = routeNow.label,
-                        audioOutputName = current.audioOutput.name,
-                        streamStep = step,
-                        soundId = current.totemSoundId,
-                        placementModeName = currentPlacement.name,
-                        bracketMinDb = currentBracket?.quieterFloorDb,
-                        bracketMaxDb = currentBracket?.louderFloorDb,
-                    )
                 settings.copy(
                     calibrationFingerprintsJson =
                     CalibrationFingerprintCodec.put(settings.calibrationFingerprintsJson, current.id, fingerprint),
@@ -310,7 +354,6 @@ class CalibrationViewModel private constructor(
         pulseJob?.cancel()
         pulseJob = null
         withinReactionGrace = false
-        runStartRouteId = null
     }
 
     private data class Loaded(val profile: AcousticProfile?)

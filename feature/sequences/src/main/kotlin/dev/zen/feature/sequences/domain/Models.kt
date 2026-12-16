@@ -127,4 +127,5 @@ data class MeditationSequence(
     val updatedAt: Instant,
     /** Stage openings step up the pitched bowl ladder (plan 0003 §2.2). */
     val harmonicProgression: Boolean = false,
+    val bridgeChoice: String? = null,
 )

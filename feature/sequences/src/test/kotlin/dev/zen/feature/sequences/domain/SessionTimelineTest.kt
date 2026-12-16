@@ -1,12 +1,29 @@
 package dev.zen.feature.sequences.domain
 
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.audio.ResonanceCatalog
+import dev.zen.feature.sequences.session.SessionRuntimeCodec
 import org.junit.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class SessionTimelineTest {
+    @Test
+    fun carrySnapshotsOnlyAtSelectedBoundaryAndDoesNotAddABell() {
+        val sequence = plan(timed(1.minutes, Bell("bowl_g3")), open(Duration.ZERO))
+        val started = begin(sequence.copy(bridgeChoice = ResonanceCatalog.LAST_OPEN))
+        assertThat(started.runtime.resonance).isNull()
+        val restored = requireNotNull(SessionRuntimeCodec.decode(SessionRuntimeCodec.encode(started.runtime)))
+        val transition = SessionTimeline.advanceDueTransitions(restored, t0 + 60_000L)
+        val ordinary = SessionTimeline.advanceDueTransitions(begin(sequence).runtime, t0 + 60_000L)
+        assertThat(transition.bell).isEqualTo(ordinary.bell)
+        assertThat(ordinary.runtime.resonance).isNull()
+        val captured = requireNotNull(transition.runtime.resonance)
+        assertThat(captured.sourceSoundId).isEqualTo("bowl_g3")
+        assertThat(SessionRuntimeCodec.decode(SessionRuntimeCodec.encode(transition.runtime))?.resonance?.contentHash).isEqualTo(captured.contentHash)
+    }
+
     private val soft = Bell("bowl_soft")
     private val bright = Bell("bowl_bright")
     private val chime = Bell("chime_wood")

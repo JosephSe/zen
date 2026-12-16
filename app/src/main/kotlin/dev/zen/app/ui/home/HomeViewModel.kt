@@ -671,6 +671,8 @@ class HomeViewModel internal constructor(
                         onArmed()
                     }
 
+                    NightStartResult.NEEDS_CALIBRATION -> armErrorMessage.value = "Recheck Floor Finder in Night Setup."
+
                     NightStartResult.BUSY -> {
                         armErrorMessage.value = "Another practice is already running."
                     }

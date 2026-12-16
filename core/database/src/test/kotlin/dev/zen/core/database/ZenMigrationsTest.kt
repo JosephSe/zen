@@ -18,6 +18,18 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ZenMigrationsTest {
+    @Test
+    fun migrate7To8_keepsLegacyNightUnlinked() {
+        helper.createDatabase(DB_NAME, 7).use { db -> insertNightWithBookmark(db) }
+        helper.runMigrationsAndValidate(DB_NAME, 8, true, ZenMigrations.MIGRATION_7_8).use { db ->
+            db.query("SELECT bridge_descriptor_json, bridge_source_session_id FROM liminal_sessions WHERE id = 5").use { c ->
+                assertThat(c.moveToFirst()).isTrue()
+                assertThat(c.isNull(0)).isTrue()
+                assertThat(c.isNull(1)).isTrue()
+            }
+        }
+    }
+
     @get:Rule
     val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), ZenDatabase::class.java)
 

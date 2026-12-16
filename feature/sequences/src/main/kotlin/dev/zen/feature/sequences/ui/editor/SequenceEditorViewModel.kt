@@ -7,6 +7,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.audio.BellPlayer
 import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.audio.PranicWavePlayer
+import dev.zen.core.audio.ResonanceCatalog
+import dev.zen.core.common.ActivePracticeCoordinator
+import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.Clock
 import dev.zen.core.datastore.SettingsRepository
@@ -73,6 +76,7 @@ class SequenceEditorViewModel private constructor(
     @param:ApplicationScope private val applicationScope: CoroutineScope,
     private val clock: Clock,
     @Suppress("UNUSED_PARAMETER") marker: Int,
+    private val coordinator: ActivePracticeCoordinator? = null,
 ) : ViewModel(),
     SequenceEditorActions {
     @Inject
@@ -85,7 +89,8 @@ class SequenceEditorViewModel private constructor(
         haptics: HapticCuePlayer,
         @ApplicationScope applicationScope: CoroutineScope,
         clock: Clock,
-    ) : this(savedStateHandle, repository, settingsRepository, bellPlayer, wavePlayer, haptics, applicationScope, clock, 0)
+        coordinator: ActivePracticeCoordinator,
+    ) : this(savedStateHandle, repository, settingsRepository, bellPlayer, wavePlayer, haptics, applicationScope, clock, 0, coordinator)
 
     /** 6-argument constructor preserved for existing SequenceEditorViewModel unit tests. */
     constructor(
@@ -240,6 +245,8 @@ class SequenceEditorViewModel private constructor(
 
     override fun setHarmonicProgression(enabled: Boolean) = edit { it.copy(harmonicProgression = enabled) }
 
+    override fun setBridge(choice: String?) = edit { it.copy(bridgeChoice = choice) }
+
     /** Restores the buffer from before the newest step; the change is autosaved like any edit. */
     override fun undo() {
         if (!_uiState.value.isEditable) return
@@ -259,7 +266,10 @@ class SequenceEditorViewModel private constructor(
         val job =
             viewModelScope.launch(start = CoroutineStart.LAZY) {
                 val playback = settingsRepository.settings.first().toBellPlayback()
-                val ringing = bellPlayer.launch(bell.toCue(), playback)
+                val carry = bell.soundId.startsWith(ResonanceCatalog.PREFIX)
+                if (carry && coordinator?.activePractice?.value != ActivePracticeType.NONE) return@launch
+                val settings = if (carry) playback.copy(attenuationDb = -24f, vibrateWithBell = false) else playback
+                val ringing = bellPlayer.launch(bell.toCue(), settings)
                 _uiState.update { it.copy(isBellPreviewPlaying = true) }
                 try {
                     ringing.join()
@@ -377,6 +387,7 @@ class SequenceEditorViewModel private constructor(
                 startBell = sequence.startBell,
                 finalBell = sequence.finalBell,
                 harmonicProgression = sequence.harmonicProgression,
+                bridgeChoice = sequence.bridgeChoice,
                 defaultStageBell = defaultStageBell,
             )
     }

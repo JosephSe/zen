@@ -13,6 +13,7 @@ import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightBoundary
 import dev.zen.feature.liminal.domain.NightBoundaryKind
+import dev.zen.feature.liminal.domain.NightBridgeSelection
 import dev.zen.feature.liminal.domain.NightEvent
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightOutcome
@@ -74,6 +75,7 @@ object NightRuntimeCodec {
         val voiceRecall: Boolean = false,
         val wristGate: Boolean = false,
         val wristCue: String = "OFF",
+        val bridge: NightBridgeSelection? = null,
     )
 
     @Serializable
@@ -166,6 +168,7 @@ object NightRuntimeCodec {
                 voiceRecall = voiceRecall,
                 wristGate = wristGate,
                 wristCue = wristCue.name,
+                bridge = bridge,
             )
         },
         startedElapsed = startedElapsed,
@@ -257,6 +260,7 @@ object NightRuntimeCodec {
                 voiceRecall = voiceRecall,
                 wristGate = wristGate,
                 wristCue = WristCueMode.entries.firstOrNull { it.name == wristCue } ?: WristCueMode.OFF,
+                bridge = bridge,
             )
         },
         startedElapsed = startedElapsed,

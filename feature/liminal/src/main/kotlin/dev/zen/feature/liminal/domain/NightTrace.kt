@@ -133,7 +133,7 @@ object NightTraceBuilder {
                 val kind =
                     when (event.kind) {
                         NightEventKind.GHOST_CUE_FIRED -> OutputKind.EMITTED
-                        NightEventKind.GHOST_CUE_DEFERRED -> OutputKind.SKIPPED
+                        NightEventKind.GHOST_CUE_DEFERRED, NightEventKind.CALIBRATION_SKIPPED -> OutputKind.SKIPPED
                         else -> null
                     } ?: return@mapNotNull null
                 OutputMark(idOf(event), event.atWall, kind)

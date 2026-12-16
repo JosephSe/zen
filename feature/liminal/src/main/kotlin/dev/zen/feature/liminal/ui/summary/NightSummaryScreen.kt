@@ -112,6 +112,7 @@ fun NightSummaryRouteScreen(
         onShowEvidence = viewModel::showEvidence,
         onUseDaytimeLight = viewModel::useDaytimeLight,
         onChooseOrigin = viewModel::chooseOrigin,
+        onFamiliar = viewModel::familiar,
         onCompare = onCompare,
     )
 }
@@ -136,6 +137,7 @@ fun NightSummaryScreen(
     onShowEvidence: () -> Unit = {},
     onUseDaytimeLight: () -> Unit = {},
     onChooseOrigin: (String) -> Unit = {},
+    onFamiliar: (Boolean?) -> Unit = {},
     onCompare: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -190,6 +192,17 @@ fun NightSummaryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Stats(record, clock)
+                    if (record.carried) {
+                        record.bridgeSitStart?.let { Text("Tone carried from ${clock(it)} sit") }
+                        Text("Was this familiar?")
+                        Row {
+                            listOf(true to "Yes", false to "No", null to "Unmarked").forEach { (answer, label) ->
+                                androidx.compose.material3.TextButton(onClick = { onFamiliar(answer) }) {
+                                    Text(if (record.familiar == answer) "✓ $label" else label)
+                                }
+                            }
+                        }
+                    }
                     if (state.trace != null) {
                         NightTracePanel(
                             trace = state.trace,
@@ -476,6 +489,8 @@ private fun eventLabel(event: NightLogEvent): String {
         NightEventKind.WBTB_WAKE -> stringResource(R.string.summary_event_wake, (event.pulseIndex ?: 0) + 1)
 
         NightEventKind.GHOST_CUE_DEFERRED -> stringResource(R.string.summary_event_deferred)
+
+        NightEventKind.CALIBRATION_SKIPPED -> "Tone skipped · calibration changed"
 
         NightEventKind.USER_BOOKMARK ->
             stringResource(if (event.audioMemo != null) R.string.summary_event_bookmark_memo else R.string.summary_event_bookmark)

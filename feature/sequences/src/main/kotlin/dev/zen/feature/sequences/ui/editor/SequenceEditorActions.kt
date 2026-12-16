@@ -51,6 +51,8 @@ interface SequenceEditorActions {
     /** Ascending harmonic stage bowls (plan 0003 §2.2). */
     fun setHarmonicProgression(enabled: Boolean)
 
+    fun setBridge(choice: String?) = Unit
+
     /** Rings [bell] as configured (sound, strikes, vibrate, Jyoti swell), replacing any running preview. */
     fun previewBell(bell: Bell)
 

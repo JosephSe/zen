@@ -5,11 +5,23 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import dev.zen.core.database.entity.ResonanceLink
 import dev.zen.core.database.entity.SessionLogEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SessionLogDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertLink(link: ResonanceLink)
+
+    @Transaction
+    suspend fun finish(log: SessionLogEntity, descriptorJson: String?) {
+        val id = insertIdempotent(log)
+        if (descriptorJson != null && id > 0) {
+            insertLink(ResonanceLink(requireNotNull(log.practiceToken), id, descriptorJson, log.endedAt, log.endedAt + 8 * 3_600_000L))
+        }
+    }
+
     @Insert
     suspend fun insert(log: SessionLogEntity): Long
 
@@ -38,5 +50,15 @@ interface SessionLogDao {
     suspend fun getById(id: Long): SessionLogEntity?
 
     @Query("DELETE FROM session_log WHERE id = :id")
-    suspend fun deleteById(id: Long)
+    suspend fun deleteSit(id: Long)
+
+    @Query("DELETE FROM resonance_links WHERE source_session_id = :id")
+    suspend fun deleteLinks(id: Long)
+
+    @Transaction
+    suspend fun deleteById(id: Long) {
+        // Remove the optional personal note and timestamps too. Night snapshots retain only the sound.
+        deleteLinks(id)
+        deleteSit(id)
+    }
 }

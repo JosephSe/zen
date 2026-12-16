@@ -16,6 +16,7 @@ data class ActiveNight(
 
 enum class NightStartResult {
     STARTED,
+    NEEDS_CALIBRATION,
 
     /** A night or a daytime sit is already active. */
     BUSY,

@@ -3,6 +3,7 @@ package dev.zen.feature.liminal.ui.calibration
 import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.audio.AudioRouteInfo
+import dev.zen.core.audio.ResonanceCatalog
 import dev.zen.core.audio.StreamStep
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.testing.FakeAudioRouteMonitor
@@ -28,6 +29,29 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FloorFinderTest {
+    @Test
+    fun strikeFreeFloorBindsTheAuditionAndRejectsStepChangeAfterCapture() = runTest(mainDispatcherRule.testDispatcher) {
+        val bowl = ResonanceCatalog.bowls[2]
+        repo.update(repo.get(1L).copy(totemSoundId = bowl.soundId))
+        val vm = createVm()
+        vm.start()
+        advanceTimeBy(4000)
+        assertThat(bells.played.single().first.soundId).isEqualTo(bowl.soundId)
+        vm.onTap()
+        streams[AudioOutput.ALARM] = StreamStep(2, 7)
+        vm.save()
+        runCurrent()
+        assertThat(repo.calibrations).isEmpty()
+        vm.start()
+        advanceTimeBy(4000)
+        vm.onTap()
+        vm.save()
+        runCurrent()
+        val saved = CalibrationFingerprintCodec.decode(settingsRepo.current.calibrationFingerprintsJson).getValue(1L)
+        assertThat(saved.resonanceHash).isEqualTo(bowl.contentHash)
+        assertThat(saved.streamStep).isEqualTo(2)
+    }
+
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule(StandardTestDispatcher())
 

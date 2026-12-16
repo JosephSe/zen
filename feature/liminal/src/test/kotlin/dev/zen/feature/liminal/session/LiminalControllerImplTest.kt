@@ -5,9 +5,12 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.audio.AudioRouteInfo
 import dev.zen.core.audio.BellCatalog
 import dev.zen.core.audio.BellCue
 import dev.zen.core.audio.BellPlaybackSettings
+import dev.zen.core.audio.ResonanceCatalog
+import dev.zen.core.audio.SensoryArbiterImpl
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.PracticeInput
@@ -15,20 +18,28 @@ import dev.zen.core.common.PracticeInputKind
 import dev.zen.core.common.PracticeInputSource
 import dev.zen.core.common.ReceiptStatus
 import dev.zen.core.database.ZenDatabase
+import dev.zen.core.database.entity.SessionLogEntity
 import dev.zen.core.datastore.ActiveLiminalDataStore
 import dev.zen.core.datastore.ActiveLiminalSnapshot
 import dev.zen.core.datastore.RecallDraftStore
 import dev.zen.core.testing.FakeActivePracticeCoordinator
+import dev.zen.core.testing.FakeAudioRouteMonitor
 import dev.zen.core.testing.FakeBellPlayer
 import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeHapticCuePlayer
+import dev.zen.core.testing.FakeSettingsRepository
+import dev.zen.core.testing.FakeStreamVolumes
 import dev.zen.core.wrist.WristProtocol
 import dev.zen.core.wrist.WristVerdict
 import dev.zen.core.wrist.WristVerdicts
+import dev.zen.feature.liminal.data.AcousticProfileRepositoryImpl
+import dev.zen.feature.liminal.data.BridgeStore
 import dev.zen.feature.liminal.data.VoiceMemoStore
 import dev.zen.feature.liminal.domain.AcousticProfile
+import dev.zen.feature.liminal.domain.CalibrationFingerprint
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
+import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.NightTapKind
@@ -48,6 +59,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -150,6 +162,7 @@ class LiminalControllerImplTest {
     private fun controller(
         scope: CoroutineScope = appScope,
         recallDrafts: RecallDraftStore = RecallDraftStore.None,
+        bridges: BridgeStore? = null,
     ) = LiminalControllerImpl(
         clock = clock,
         liminalDao = db.liminalDao(),
@@ -169,6 +182,8 @@ class LiminalControllerImplTest {
         wrist = wristLink,
         appScope = scope,
         recallDrafts = recallDrafts,
+        sensoryArbiter = SensoryArbiterImpl(haptics, clock),
+        bridges = bridges,
     )
 
     private class PromptDrafts : RecallDraftStore by RecallDraftStore.None {
@@ -196,6 +211,67 @@ class LiminalControllerImplTest {
     }
 
     private fun played(): List<Pair<BellCue, BellPlaybackSettings>> = bellPlayer.played
+
+    @Test
+    fun carryRequiresExactFloorRestoresWithoutSourceAndSkipsChangedRoute() = runTest {
+        val prefs = FakeSettingsRepository()
+        val routes = FakeAudioRouteMonitor()
+        val store = BridgeStore(db.liminalDao(), prefs, clock, routes, FakeStreamVolumes())
+        val bowl = ResonanceCatalog.bowls[2]
+        val log = SessionLogEntity(
+            sequenceId = null, sequenceName = "Dusk", startedAt = wall0 - 60_000, endedAt = wall0,
+            plannedSeconds = 60, meditatedSeconds = 60, stagesPlanned = 1, stagesCompleted = 1,
+            outcome = "COMPLETED", stagesJson = "[]", practiceToken = "sit",
+        )
+        db.sessionLogDao().finish(log, bowl.encode())
+        prefs.update { it.copy(bridgeDraftId = "sit") }
+        assertThat(alarms.armed).isNull()
+        val floorId = store.floorId(bowl, AudioOutput.MEDIA)
+        assertThat(store.options.first().selection(AudioOutput.MEDIA)).isNull()
+        val fingerprint = CalibrationFingerprint(
+            "speaker",
+            "Phone speaker",
+            "MEDIA",
+            1,
+            bowl.soundId,
+            placementModeName = "NIGHTSTAND",
+            resonanceHash = bowl.contentHash,
+        )
+        val repo = AcousticProfileRepositoryImpl(db.liminalDao(), clock)
+        repo.saveCalibration(floorId, -42f, 1, Json.encodeToString(CalibrationFingerprint.serializer(), fingerprint))
+        assertThat(repo.observeProfiles().first()).isEmpty()
+        val selection = requireNotNull(store.options.first().selection(AudioOutput.MEDIA))
+        val plan = config().copy(bridge = selection)
+        val owner = controller(bridges = store)
+        assertThat(owner.start(plan.copy(placementMode = PlacementMode.MATTRESS_PILLOW))).isEqualTo(NightStartResult.NEEDS_CALIBRATION)
+        assertThat(owner.start(plan.copy(bridge = selection.copy(descriptor = ResonanceCatalog.bowls[0])))).isEqualTo(NightStartResult.NEEDS_CALIBRATION)
+        assertThat(selection.matches(AudioOutput.MEDIA, PlacementMode.NIGHTSTAND, routes.currentRoute(), 2)).isFalse()
+        assertThat(owner.start(plan)).isEqualTo(NightStartResult.STARTED)
+        val ordinary = LiminalTimeline.start(config(), t0, wall0)
+        assertThat(owner.night.value!!.runtime.pendingCues.map { it.atElapsed }).isEqualTo(ordinary.pendingCues.map { it.atElapsed })
+        assertThat(prefs.current.bridgeDraftId).isNull()
+        db.sessionLogDao().deleteById(requireNotNull(db.sessionLogDao().idByPracticeToken("sit")))
+        repo.delete(floorId)
+        val restored = controller(bridges = store)
+        restored.restoreIfNeeded()
+        assertThat(restored.night.value!!.runtime.config).isEqualTo(plan)
+        restored.deliverNext()
+        assertThat(played().single().first.soundId).isEqualTo(bowl.soundId)
+        assertThat(played().single().second.attenuationDb).isEqualTo(-38f)
+        routes.setRoute(AudioRouteInfo("bt", "Bluetooth", true))
+        restored.deliverNext()
+        assertThat(played()).hasSize(1)
+        assertThat(restored.night.value!!.runtime.events.last().kind).isEqualTo(NightEventKind.CALIBRATION_SKIPPED)
+        routes.setRoute(AudioRouteInfo.PHONE_SPEAKER)
+        repeat(4) { restored.deliverNext() }
+        assertThat(played()).hasSize(4)
+        assertThat(played().last().first.soundId).isEqualTo(bowl.soundId)
+        assertThat(played().last().second.attenuationDb).isEqualTo(-40f)
+        restored.end()
+        val night = db.liminalDao().observeSessions().first().single()
+        assertThat(night.bridgeDescriptorJson).isEqualTo(bowl.encode())
+        assertThat(night.bridgeSourceSessionId).isNull()
+    }
 
     @Test
     fun start_armsTheFirstConditioningPulsePersistsAndStartsTheService() = runTest {

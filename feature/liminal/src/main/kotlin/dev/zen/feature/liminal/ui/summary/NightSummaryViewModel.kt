@@ -269,7 +269,7 @@ constructor(
                     loading = false,
                     record = night,
                     sweetSpots = night?.let { SweetSpots.find(it.events) }.orEmpty(),
-                    profile = night?.let { n -> list.firstOrNull { it.name == n.profileName } },
+                    profile = night?.takeUnless { it.carried }?.let { n -> list.firstOrNull { it.name == n.profileName } },
                     noteInput =
                     when {
                         recall.typed != null -> recall.typed
@@ -496,6 +496,11 @@ constructor(
 
     /** Releases the finished night so Home and the next start see an idle controller. */
     fun dismiss() = controller.dismissFinished()
+
+    fun familiar(answer: Boolean?) {
+        val night = record.value?.record ?: return
+        if (night.carried) appScope.launch { history.familiar(night.id, answer) }
+    }
 
     /** Confirms the typed or restored draft as the night's notes. */
     fun saveRecall() {

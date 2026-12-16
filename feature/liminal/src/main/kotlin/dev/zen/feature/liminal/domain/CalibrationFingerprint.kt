@@ -25,6 +25,7 @@ data class CalibrationFingerprint(
     val placementModeName: String,
     val bracketMinDb: Float? = null,
     val bracketMaxDb: Float? = null,
+    val resonanceHash: String? = null,
 ) {
     companion object {
         const val CURRENT_ENVELOPE_VERSION = 1

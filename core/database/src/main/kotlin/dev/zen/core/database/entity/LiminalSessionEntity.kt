@@ -2,13 +2,16 @@ package dev.zen.core.database.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /** One Liminal night (plan 0002 §4.2). Profile fields are denormalized snapshots. */
 @Entity(
     tableName = "liminal_sessions",
+    foreignKeys = [ForeignKey(entity = SessionLogEntity::class, parentColumns = ["id"], childColumns = ["bridge_source_session_id"], onDelete = ForeignKey.SET_NULL)],
     indices = [
+        Index(value = ["bridge_source_session_id"]),
         Index(value = ["started_at"], orders = [Index.Order.DESC]),
         Index(value = ["practice_token"], unique = true),
     ],
@@ -51,4 +54,7 @@ data class LiminalSessionEntity(
     /** `UNKNOWN | COMPLETE | LATER` ready for U4 recall-first capture. */
     @ColumnInfo(name = "recall_status", defaultValue = "'UNKNOWN'")
     val recallStatus: String = "UNKNOWN",
+    @ColumnInfo(name = "bridge_descriptor_json") val bridgeDescriptorJson: String? = null,
+    @ColumnInfo(name = "bridge_source_session_id") val bridgeSourceSessionId: Long? = null,
+    @ColumnInfo(name = "bridge_familiar") val bridgeFamiliar: Boolean? = null,
 )

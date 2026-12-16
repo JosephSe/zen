@@ -157,6 +157,7 @@ class SettingsRepositoryTest {
                 sanctumManualFace = dev.zen.core.common.SanctumFace.TONIGHT,
                 sanctumManualFaceExpiresAtEpochMs = 1_765_000_000_000L,
                 sanctumLastFace = dev.zen.core.common.SanctumFace.TONIGHT,
+                bridgeDraftId = "sit-token",
                 calibrationFingerprintsJson = """{"1":{"routeId":"speaker"}}""",
             )
         }
@@ -167,10 +168,12 @@ class SettingsRepositoryTest {
         assertThat(saved.sanctumManualFace).isEqualTo(dev.zen.core.common.SanctumFace.TONIGHT)
         assertThat(saved.sanctumManualFaceExpiresAtEpochMs).isEqualTo(1_765_000_000_000L)
         assertThat(saved.sanctumLastFace).isEqualTo(dev.zen.core.common.SanctumFace.TONIGHT)
+        assertThat(saved.bridgeDraftId).isEqualTo("sit-token")
         assertThat(saved.calibrationFingerprintsJson).contains("speaker")
 
-        repo.update { it.copy(sanctumManualFace = null, sanctumManualFaceExpiresAtEpochMs = null) }
+        repo.update { it.copy(bridgeDraftId = null, sanctumManualFace = null, sanctumManualFaceExpiresAtEpochMs = null) }
         val cleared = repo.settings.first()
+        assertThat(cleared.bridgeDraftId).isNull()
         assertThat(cleared.sanctumManualFace).isNull()
         assertThat(cleared.sanctumManualFaceExpiresAtEpochMs).isNull()
     }

@@ -1,5 +1,6 @@
 package dev.zen.feature.liminal.data
 
+import dev.zen.core.audio.ResonanceCatalog
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.Clock
 import dev.zen.core.database.dao.LiminalDao
@@ -22,7 +23,7 @@ interface AcousticProfileRepository {
     suspend fun update(profile: AcousticProfile)
 
     /** Stores a calibration result together with the stream step it was measured at. */
-    suspend fun saveCalibration(id: Long, whisperFloorDb: Float, streamStep: Int)
+    suspend fun saveCalibration(id: Long, whisperFloorDb: Float, streamStep: Int, fingerprint: String? = null)
 
     suspend fun delete(id: Long)
 }
@@ -33,7 +34,7 @@ constructor(
     private val dao: LiminalDao,
     private val clock: Clock,
 ) : AcousticProfileRepository {
-    override fun observeProfiles(): Flow<List<AcousticProfile>> = dao.observeProfiles().map { rows -> rows.map { it.toDomain() } }
+    override fun observeProfiles(): Flow<List<AcousticProfile>> = dao.observeProfiles().map { rows -> rows.filterNot { it.totemSoundId.startsWith(ResonanceCatalog.PREFIX) }.map { it.toDomain() } }
 
     override fun observeProfile(id: Long): Flow<AcousticProfile?> = dao.observeProfile(id).map { it?.toDomain() }
 
@@ -43,11 +44,12 @@ constructor(
         dao.updateProfile(profile.toEntity(clock.currentTimeMillis()))
     }
 
-    override suspend fun saveCalibration(id: Long, whisperFloorDb: Float, streamStep: Int) {
+    override suspend fun saveCalibration(id: Long, whisperFloorDb: Float, streamStep: Int, fingerprint: String?) {
         val current = dao.getProfile(id) ?: return
         dao.updateProfile(
             current.copy(
                 whisperFloorDb = AcousticLevels.clampFloor(whisperFloorDb),
+                calibrationFingerprintJson = fingerprint,
                 calibratedStreamStep = streamStep.coerceAtLeast(0),
                 updatedAt = clock.currentTimeMillis(),
             ),
