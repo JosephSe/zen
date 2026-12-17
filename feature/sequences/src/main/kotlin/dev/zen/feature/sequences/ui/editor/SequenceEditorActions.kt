@@ -1,5 +1,6 @@
 package dev.zen.feature.sequences.ui.editor
 
+import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.SadhanaDepth
@@ -69,4 +70,6 @@ interface SequenceEditorActions {
 
     /** Persists the sequence, then asks the host to start it at [depth]. */
     fun start(depth: SadhanaDepth)
+
+    fun startWithArrival(depth: SadhanaDepth, arrival: ArrivalPreludePlan) = start(depth)
 }

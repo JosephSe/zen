@@ -3,15 +3,21 @@ package dev.zen.feature.sequences.ui.start
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.zen.core.designsystem.theme.ZenTheme
+import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.DepthChange
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceSummary
@@ -29,6 +35,27 @@ import kotlin.time.Duration.Companion.minutes
 class StartDepthSheetTest {
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    @Test fun numericArrivalIsOptionalAndPrivateByDefault() {
+        var chosen: ArrivalPreludePlan? = null
+        composeTestRule.setContent {
+            ZenTheme { ArrivalDialog(onDismiss = {}, onPlan = { chosen = it }) }
+        }
+        with(composeTestRule) {
+            onNodeWithText("Enter cycle duration").performClick()
+            onNode(hasSetTextAction()).performTextInput("8.5")
+            onNodeWithText("Preview").performClick()
+            onNodeWithText("Keep with sit").assertIsOff()
+            onNodeWithText("Use suggestion").performScrollTo().performClick()
+            runOnIdle {
+                assertThat(chosen?.wave?.cycleMs).isEqualTo(8500L)
+                assertThat(chosen?.retained).isNull()
+            }
+            onNodeWithText("Keep with sit").performScrollTo().performClick()
+            onNodeWithText("Use suggestion").performScrollTo().performClick()
+            runOnIdle { assertThat(chosen?.retained?.cycleMs).isEqualTo(8500L) }
+        }
+    }
 
     private val manyChanges: List<DepthChange> = (0 until 20).map { DepthChange.Length(it, "Stage ${it + 1}", 10.minutes, 15.minutes) }
 

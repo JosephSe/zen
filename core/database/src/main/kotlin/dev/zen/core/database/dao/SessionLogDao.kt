@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import dev.zen.core.database.entity.ArrivalAggregate
 import dev.zen.core.database.entity.ResonanceLink
 import dev.zen.core.database.entity.SessionLogEntity
 import kotlinx.coroutines.flow.Flow
@@ -12,11 +13,18 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface SessionLogDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun keepArrival(row: ArrivalAggregate)
+
+    @Query("SELECT * FROM arrival_observations WHERE session_id = :id ORDER BY captured_wall")
+    suspend fun arrivals(id: Long): List<ArrivalAggregate>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertLink(link: ResonanceLink)
 
     @Transaction
-    suspend fun finish(log: SessionLogEntity, descriptorJson: String?) {
+    suspend fun finish(log: SessionLogEntity, descriptorJson: String?, arrival: ArrivalAggregate? = null) {
         val id = insertIdempotent(log)
+        if (arrival != null && id > 0) keepArrival(arrival.copy(sessionId = id))
         if (descriptorJson != null && id > 0) {
             insertLink(ResonanceLink(requireNotNull(log.practiceToken), id, descriptorJson, log.endedAt, log.endedAt + 8 * 3_600_000L))
         }

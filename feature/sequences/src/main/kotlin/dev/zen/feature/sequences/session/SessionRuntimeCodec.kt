@@ -7,6 +7,7 @@ import dev.zen.core.common.PracticeReceipt
 import dev.zen.core.common.ReceiptLedger
 import dev.zen.core.common.ReceiptStatus
 import dev.zen.core.common.SourceReceiptState
+import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.RuntimeCursor
@@ -156,6 +157,8 @@ object SessionRuntimeCodec {
         val receiptStates: List<SourceReceiptDto> = emptyList(),
         val claimedOutputSeq: Int? = null,
         val resonance: ResonanceDescriptor? = null,
+        val arrival: ArrivalPreludePlan? = null,
+        val arrivalConsumed: Boolean = false,
     )
 
     @Serializable
@@ -284,6 +287,8 @@ object SessionRuntimeCodec {
             receiptStates = receiptLedger.toDtoList(),
             claimedOutputSeq = claimedOutputSeq,
             resonance = resonance,
+            arrival = arrival,
+            arrivalConsumed = arrivalConsumed,
         )
     }
 
@@ -384,6 +389,8 @@ object SessionRuntimeCodec {
             receiptLedger = receiptStates.toReceiptLedger(),
             claimedOutputSeq = claimedOutputSeq,
             resonance = resonance,
+            arrival = arrival,
+            arrivalConsumed = arrivalConsumed,
         )
     }
 

@@ -26,6 +26,7 @@ import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.toBellPlayback
 import dev.zen.feature.sequences.data.SequenceRepository
 import dev.zen.feature.sequences.data.toCue
+import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.SadhanaDepth
@@ -117,7 +118,11 @@ constructor(
     /** The stage visit the wave belongs to; `running` is false while halted by a pause. Guarded by [waveMutex]. */
     private var waveState: WaveState? = null
 
-    override suspend fun start(sequenceId: SequenceId, depth: SadhanaDepth): StartResult {
+    override suspend fun start(sequenceId: SequenceId, depth: SadhanaDepth) = begin(sequenceId, depth, null)
+
+    override suspend fun startWithArrival(sequenceId: SequenceId, depth: SadhanaDepth, arrival: ArrivalPreludePlan) = begin(sequenceId, depth, arrival)
+
+    private suspend fun begin(sequenceId: SequenceId, depth: SadhanaDepth, arrival: ArrivalPreludePlan?): StartResult {
         val sequence = repository.getSequence(sequenceId) ?: return StartResult.NOT_FOUND
         // Saved before the editor capped it: unrolled, it would bloat every snapshot of the sit.
         if (sequence.playedStages > SequenceRules.PLAYED_STAGES_MAX) return StartResult.TOO_LONG
@@ -129,7 +134,7 @@ constructor(
             mutex.withLock {
                 if (_session.value?.runtime?.isFinished == false) return@withLock false
                 if (!coordinator.tryAcquire(ActivePracticeType.SEQUENCE)) return@withLock false
-                val transition = SessionTimeline.start(sequence.toSessionPlan(depth), clock.elapsedRealtime(), clock.currentTimeMillis())
+                val transition = SessionTimeline.start(sequence.toSessionPlan(depth), clock.elapsedRealtime(), clock.currentTimeMillis(), arrival)
                 val persistedRuntime =
                     if (transition.bell != null) {
                         transition.runtime.copy(claimedOutputSeq = transition.runtime.transitionSeq)
@@ -169,6 +174,21 @@ constructor(
             sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = now) { it.holdRamp() }
         }
         syncWave()
+    }
+
+    override suspend fun stopArrival() {
+        var bell: Bell? = null
+        val changed = mutate { active ->
+            if (!active.runtime.arriving) return@mutate active.runtime
+            wavePlayer.stop()
+            val transition = SessionTimeline.skip(active.runtime, clock.elapsedRealtime())
+            bell = transition.bell
+            if (bell == null) transition.runtime else transition.runtime.copy(claimedOutputSeq = transition.runtime.transitionSeq)
+        }
+        if (changed) {
+            syncWave(beside = bell)
+            ring(bell)
+        }
     }
 
     override suspend fun skip() {
@@ -497,7 +517,7 @@ constructor(
         val remaining = runtime.plan.stages.drop(firstIndex)
         if (remaining.any { it.spec !is StageSpec.Timed }) return null
         val active = SessionTimeline.activeElapsedInCursor(runtime, clock.elapsedRealtime())
-        val prepLeft = if (cursor == RuntimeCursor.Preparing) runtime.plan.prepMs - active else 0L
+        val prepLeft = if (cursor == RuntimeCursor.Preparing) runtime.plan.prepMs - active + (if (runtime.arriving) ArrivalPreludePlan.DURATION else 0L) else 0L
         val stagesMs = remaining.sumOf { (it.spec as StageSpec.Timed).duration.inWholeMilliseconds }
         val consumed = if (cursor is RuntimeCursor.InStage) active else 0L
         return nowWall + prepLeft + stagesMs - consumed
@@ -527,6 +547,7 @@ constructor(
                 practiceToken = token,
             ),
             runtime.resonance?.encode(),
+            runtime.arrival?.retained?.aggregate("$token:before", "BEFORE"),
         )
         true
     }.onFailure { Log.e(TAG, "Could not log session", it) }.getOrDefault(false)
@@ -592,12 +613,12 @@ constructor(
             val runtime = active?.runtime
             val wave = runtime?.let { SessionTimeline.activeWave(it) }
             val cursor = runtime?.cursor as? RuntimeCursor.InStage
-            if (active == null || runtime == null || runtime.isFinished || wave == null || cursor == null) {
+            if (active == null || runtime == null || runtime.isFinished || wave == null || (cursor == null && !runtime.arriving)) {
                 if (waveState != null) wavePlayer.stop()
                 waveState = null
                 return@withLock
             }
-            val key = WaveKey(active.token, cursor.index)
+            val key = WaveKey(active.token, cursor?.index ?: -1)
             val state = waveState
             if (state != null && state.key != key) {
                 wavePlayer.stop()
@@ -610,7 +631,7 @@ constructor(
             }
             if (waveState?.running == true) return@withLock
             val playback = settingsRepository.settings.first().toBellPlayback()
-            val cue = wave.toCue()
+            val cue = wave.toCue().copy(limitMs = if (runtime.arriving) ArrivalPreludePlan.DURATION else null)
             val hapticsAfterMs = if (cue.haptics) beside?.toCue()?.hapticSpanMs(playback) ?: 0L else 0L
             // Restart at the exact active stage time so the tone and autoCountFromWave never drift apart.
             wavePlayer.start(cue, playback, SessionTimeline.activeElapsedInCursor(runtime, clock.elapsedRealtime()), hapticsAfterMs)

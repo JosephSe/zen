@@ -16,6 +16,7 @@ import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.toBellPlayback
 import dev.zen.feature.sequences.data.SequenceRepository
 import dev.zen.feature.sequences.data.toCue
+import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.SadhanaDepth
@@ -326,10 +327,14 @@ class SequenceEditorViewModel private constructor(
     }
 
     /** Persists immediately (even an untouched draft) and then requests navigation to the session. */
-    override fun start(depth: SadhanaDepth) {
+    override fun start(depth: SadhanaDepth) = begin(depth, null)
+
+    override fun startWithArrival(depth: SadhanaDepth, arrival: ArrivalPreludePlan) = begin(depth, arrival)
+
+    private fun begin(depth: SadhanaDepth, arrival: ArrivalPreludePlan?) {
         viewModelScope.launch {
             val id = persist(force = true) ?: return@launch
-            _uiState.update { it.copy(pendingStart = PendingStart(id, depth)) }
+            _uiState.update { it.copy(pendingStart = PendingStart(id, depth, arrival)) }
         }
     }
 

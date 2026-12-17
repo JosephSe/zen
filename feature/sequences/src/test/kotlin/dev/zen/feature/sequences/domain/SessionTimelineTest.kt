@@ -9,6 +9,37 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class SessionTimelineTest {
+    private val arrival = ArrivalPreludePlan(4000, 5000, WaveModality.HAPTIC)
+
+    @Test fun arrivalSurvivesRestoreAndEndsBeforePrepWithoutCounting() {
+        val saved = plan(count(12), prep = 10.seconds)
+        val initial = SessionTimeline.start(saved, t0, wall0, arrival)
+        assertThat(initial.bell).isNull()
+        fun restore(rt: SessionRuntime) = requireNotNull(SessionRuntimeCodec.decode(SessionRuntimeCodec.encode(rt)))
+        val rt = restore(initial.runtime)
+        assertThat(rt.arriving).isTrue()
+        val prep = SessionTimeline.advanceDueTransitions(rt, t0 + 60000)
+        assertThat(prep.bell).isNull()
+        val resumed = restore(prep.runtime)
+        assertThat(resumed.arrivalConsumed).isTrue()
+        assertThat(resumed.arriving).isFalse()
+        assertThat(SessionTimeline.nextBoundary(resumed)).isEqualTo(ScheduledBoundary(t0 + 70000, start, BoundaryKind.PREP_END))
+        val sit = SessionTimeline.advanceDueTransitions(resumed, t0 + 70000)
+        assertThat(sit.bell).isEqualTo(start)
+        assertThat(sit.runtime.plan).isEqualTo(saved)
+        assertThat(sit.runtime.totalBreathsCounted).isEqualTo(0)
+        assertThat(SessionTimeline.meditatedMs(sit.runtime, t0 + 70000)).isEqualTo(0L)
+    }
+
+    @Test fun stopPacingKeepsPrepAndLateRecoveryDoesNotRestartArrival() {
+        val initial = SessionTimeline.start(plan(timed(1.minutes), prep = 10.seconds), t0, wall0, arrival).runtime
+        val early = SessionTimeline.skip(initial, t0 + 5000).runtime
+        assertThat(SessionTimeline.nextBoundary(early)?.atElapsed).isEqualTo(t0 + 15000)
+        val late = SessionTimeline.advanceDueTransitions(initial, t0 + 75000).runtime
+        assertThat(late.cursor).isEqualTo(RuntimeCursor.InStage(0))
+        assertThat(SessionTimeline.meditatedMs(late, t0 + 75000)).isEqualTo(5000L)
+    }
+
     @Test
     fun carrySnapshotsOnlyAtSelectedBoundaryAndDoesNotAddABell() {
         val sequence = plan(timed(1.minutes, Bell("bowl_g3")), open(Duration.ZERO))

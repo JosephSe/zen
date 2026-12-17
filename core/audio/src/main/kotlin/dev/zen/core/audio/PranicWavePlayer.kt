@@ -20,6 +20,7 @@ data class PranicWaveCue(
     val timing: PranicWaveTiming,
     val tone: Boolean = true,
     val haptics: Boolean = false,
+    val limitMs: Long? = null,
 )
 
 /**
@@ -174,12 +175,14 @@ constructor(
         private var interrupted = false
         private var focus: Releasable? = null
         private var hapticJob: Job? = null
+        private var limitJob: Job? = null
         private var wakeLock: Releasable? = null
 
         fun positionMs(): Long = offsetMs + (clock.elapsedRealtime() - anchorElapsed).coerceAtLeast(0L)
 
         fun begin(): Boolean {
             anchorElapsed = clock.elapsedRealtime()
+            if (cue.limitMs != null && offsetMs >= cue.limitMs) return false
             // Like bells, the tone never plays over a call; haptics still pace the breath.
             val willRunTone = cue.tone && !backend.isInCall()
             if (!willRunTone && !cue.haptics) return false
@@ -195,6 +198,12 @@ constructor(
                 }
             }
             if (cue.haptics) hapticJob = scope.launch { pulseHaptics() }
+            cue.limitMs?.let { limit ->
+                limitJob = scope.launch {
+                    delay((limit - positionMs()).coerceAtLeast(0))
+                    synchronized(lock) { if (current === this@Playback) end(this@Playback) }
+                }
+            }
             return true
         }
 
@@ -206,7 +215,8 @@ constructor(
             silenceTone()
             interrupted = false
             hapticJob?.cancel()
-            if (cue.haptics) haptics.cancel()
+            limitJob?.cancel()
+            if (hapticJob != null) haptics.cancel()
             releaseFocus()
             wakeLock?.release()
         }
@@ -271,7 +281,8 @@ constructor(
                 // A timer that fires a moment early still belongs to the phase it was waiting for.
                 val waveMs = maxOf(positionMs(), boundaryMs)
                 val position = PranicWaveMath.positionAt(cue.timing, waveMs)
-                val left = position.phaseDurationMs - position.phaseElapsedMs
+                val left = minOf(position.phaseDurationMs - position.phaseElapsedMs, (cue.limitMs ?: Long.MAX_VALUE) - waveMs)
+                if (left <= 0) return
                 when (position.phase) {
                     WavePhase.INHALE ->
                         sensoryArbiter.request(SensoryPriority.WAVE, clock.elapsedRealtime(), left) {

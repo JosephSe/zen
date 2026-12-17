@@ -5,19 +5,24 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.audio.ResonanceCatalog
+import dev.zen.core.common.ApplicationScope
 import dev.zen.core.common.Clock
 import dev.zen.core.database.dao.LiminalDao
+import dev.zen.core.database.dao.SessionLogDao
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.feature.sequences.data.SessionHistoryRepository
+import dev.zen.feature.sequences.domain.ArrivalObservation
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SessionRecord
 import dev.zen.feature.sequences.domain.toRecord
 import dev.zen.feature.sequences.session.SessionController
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
 data class SessionSummaryUiState(
@@ -29,6 +34,9 @@ data class SessionSummaryUiState(
     val pitch: String? = null,
     val selected: Boolean = false,
     val note: String? = null,
+    val before: ArrivalObservation? = null,
+    val after: ArrivalObservation? = null,
+    val arrivalError: Boolean = false,
 )
 
 /**
@@ -45,6 +53,8 @@ constructor(
     private val dao: LiminalDao? = null,
     private val settings: SettingsRepository? = null,
     private val haptics: HapticCuePlayer? = null,
+    private val logs: SessionLogDao? = null,
+    @param:ApplicationScope private val appScope: CoroutineScope? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SessionSummaryUiState())
     val uiState: StateFlow<SessionSummaryUiState> = _uiState.asStateFlow()
@@ -56,10 +66,16 @@ constructor(
     init {
         val finished = controller.session.value?.runtime?.takeIf { it.isFinished }
         if (finished != null) {
-            _uiState.value = SessionSummaryUiState(loading = false, record = finished.toRecord(clock.currentTimeMillis()), depth = finished.plan.depth)
+            _uiState.value = SessionSummaryUiState(loading = false, record = finished.toRecord(clock.currentTimeMillis()), depth = finished.plan.depth, before = finished.arrival?.retained)
         } else {
             viewModelScope.launch {
-                _uiState.value = SessionSummaryUiState(loading = false, record = history.latest())
+                val record = history.latest()
+                val saved = record?.let { logs?.arrivals(it.id) }.orEmpty()
+                fun read(kind: String): ArrivalObservation? {
+                    val item = saved.lastOrNull { it.kind == kind } ?: return null
+                    return ArrivalObservation(item.cycleMs ?: return null, item.source, item.coveragePct, item.capturedWall)
+                }
+                _uiState.value = SessionSummaryUiState(loading = false, record = record, before = read("BEFORE"), after = read("AFTER"))
             }
         }
         if (dao != null && token != null && finished?.resonance != null) {
@@ -73,6 +89,19 @@ constructor(
                     if (!dismissed) _uiState.value = _uiState.value.copy(pitch = pitch, selected = selected, note = offer?.link?.note)
                 }
             }
+        }
+    }
+
+    fun checkIn(value: ArrivalObservation, keep: Boolean) {
+        _uiState.value = _uiState.value.copy(after = value, arrivalError = false)
+        if (!keep) return
+        (appScope ?: viewModelScope).launch {
+            val result = runCatching {
+                val store = requireNotNull(logs)
+                val id = token?.let { store.idByPracticeToken(it) } ?: _uiState.value.record?.id?.takeIf { it > 0 }
+                store.keepArrival(value.aggregate(UUID.randomUUID().toString(), "AFTER", requireNotNull(id)))
+            }
+            if (result.isFailure) _uiState.value = _uiState.value.copy(arrivalError = true)
         }
     }
 

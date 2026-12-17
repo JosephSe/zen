@@ -42,6 +42,7 @@ data class SessionNotificationModel(
     val targetCount: Int,
     val outcome: SessionOutcome?,
     val meditatedMs: Long,
+    val arriving: Boolean = false,
 ) {
     companion object {
         fun from(runtime: SessionRuntime, nowElapsed: Long, nowWall: Long): SessionNotificationModel {
@@ -79,6 +80,7 @@ data class SessionNotificationModel(
                 }
             return SessionNotificationModel(
                 sequenceName = runtime.plan.sequenceName,
+                arriving = runtime.arriving,
                 phase = phase,
                 stageIndex = (cursor as? RuntimeCursor.InStage)?.index ?: -1,
                 stageCount = runtime.plan.stages.size,

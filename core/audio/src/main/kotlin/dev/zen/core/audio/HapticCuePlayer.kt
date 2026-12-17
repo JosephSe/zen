@@ -1,6 +1,7 @@
 package dev.zen.core.audio
 
 import android.content.Context
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -204,20 +205,40 @@ constructor(
     }
 
     override fun breathWave(durationMs: Long, rising: Boolean) {
-        if (durationMs > 0L) vibrateAlarm(HapticPatterns.breathWave(durationMs, rising).toEffect())
+        if (durationMs > 0L) vibrateAlarm(HapticPatterns.breathWave(durationMs, rising).toEffect(), durationMs)
     }
 
-    override fun cancel() = vibrator.cancel()
+    override fun cancel() {
+        ZenVibration.mark(0)
+        vibrator.cancel()
+    }
 
     private fun vibrateTouch(effect: VibrationEffect) {
-        if (vibrator.hasVibrator()) vibrator.vibrate(effect, touchAttributes)
+        if (vibrator.hasVibrator()) {
+            ZenVibration.mark(1000)
+            vibrator.vibrate(effect, touchAttributes)
+        }
     }
 
-    private fun vibrateAlarm(effect: VibrationEffect) {
-        if (vibrator.hasVibrator()) vibrator.vibrate(effect, alarmAttributes)
+    private fun vibrateAlarm(effect: VibrationEffect, durationMs: Long = 2000L) {
+        if (vibrator.hasVibrator()) {
+            ZenVibration.mark(durationMs)
+            vibrator.vibrate(effect, alarmAttributes)
+        }
     }
 
     private fun supports(primitive: Int): Boolean = vibrator.hasVibrator() && vibrator.areAllPrimitivesSupported(primitive)
 
     private fun Waveform.toEffect(): VibrationEffect = VibrationEffect.createWaveform(timingsMs, amplitudes, -1)
+}
+
+/** Excludes actuator motion from foreground observations without polling private device APIs. */
+object ZenVibration {
+    @Volatile private var until = 0L
+
+    internal fun mark(duration: Long) {
+        until = SystemClock.elapsedRealtime() + (if (duration < 0) 1000L else duration.coerceAtMost(60_000))
+    }
+
+    fun activeAt(elapsed: Long): Boolean = elapsed <= until
 }

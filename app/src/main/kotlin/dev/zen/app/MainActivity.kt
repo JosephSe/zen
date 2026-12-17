@@ -14,6 +14,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
 import dev.zen.app.navigation.ZenNavHost
+import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.LightPolicy
 import dev.zen.core.designsystem.FeatureEntry
@@ -42,6 +44,7 @@ import dev.zen.feature.liminal.navigation.liminalGraph
 import dev.zen.feature.liminal.navigation.navigateToInsights
 import dev.zen.feature.liminal.navigation.navigateToNight
 import dev.zen.feature.liminal.session.EXTRA_OPEN_NIGHT
+import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
@@ -52,6 +55,8 @@ import dev.zen.feature.sequences.session.EXTRA_OPEN_SESSION
 import dev.zen.feature.sequences.session.SessionController
 import dev.zen.feature.sequences.session.SessionKeyRouter
 import dev.zen.feature.sequences.session.StartResult
+import dev.zen.feature.sequences.ui.start.LocalArrivalStart
+import dev.zen.feature.sequences.ui.start.LocalArrivalTick
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -64,6 +69,8 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var sessionController: SessionController
+
+    @Inject lateinit var arrivalHaptics: HapticCuePlayer
 
     @Inject
     lateinit var sessionKeyRouter: SessionKeyRouter
@@ -81,10 +88,12 @@ class MainActivity : ComponentActivity() {
 
     /** Sequence waiting on the notification-permission answer; the sit starts either way. */
     private var pendingStart: Pair<SequenceId, SadhanaDepth>? = null
+    private var pendingArrival: ArrivalPreludePlan? = null
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
-            pendingStart?.let { (id, depth) -> startSession(id, depth) }
+            pendingStart?.let { (id, depth) -> startSession(id, depth, pendingArrival) }
+            pendingArrival = null
             pendingStart = null
         }
 
@@ -92,6 +101,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A rotation while the notification prompt is up recreates the activity; the answer comes to the new one.
         pendingStart = PendingStartState.restore(savedInstanceState)
+        pendingArrival = savedInstanceState?.getString("arrival")?.let(ArrivalPreludePlan::decode)
         enableEdgeToEdge()
         val isFreshLaunch = savedInstanceState == null && intent?.action != Intent.ACTION_VIEW_PERMISSION_USAGE
         if (savedInstanceState == null) handleDeepLink(intent)
@@ -194,36 +204,41 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                ZenNavHost(
-                    navController = navController,
-                    featureEntries = featureEntries,
-                    onOpenWatchSetup = {
-                        navController.navigate(NightSetupRoute) { launchSingleTop = true }
-                    },
-                    onStartSequence = ::requestSessionStart,
-                    onCalibrateProfile = { profileId ->
-                        navController.navigate(CalibrationRoute(profileId)) { launchSingleTop = true }
-                    },
-                    onReleaseNightSafeLatch = mainViewModel::releaseNightSafeLatch,
-                    onReturnToActiveSession = { practice ->
-                        when (practice) {
-                            ActivePracticeType.SEQUENCE -> openSessionRequests.trySend(Unit)
-                            ActivePracticeType.LIMINAL -> openNightRequests.trySend(Unit)
-                            ActivePracticeType.NONE -> Unit
-                        }
-                    },
-                    registerFeatureGraphs = { controller ->
-                        sequencesGraph(
-                            navController = controller,
-                            onStartSession = ::requestSessionStart,
-                            embeddedInShell = false,
-                        )
-                        liminalGraph(
-                            navController = controller,
-                            embeddedInShell = false,
-                        )
-                    },
-                )
+                CompositionLocalProvider(
+                    LocalArrivalStart provides { id, depth, plan -> requestStart(id, depth, plan) },
+                    LocalArrivalTick provides arrivalHaptics::beadTick,
+                ) {
+                    ZenNavHost(
+                        navController = navController,
+                        featureEntries = featureEntries,
+                        onOpenWatchSetup = {
+                            navController.navigate(NightSetupRoute) { launchSingleTop = true }
+                        },
+                        onStartSequence = ::requestSessionStart,
+                        onCalibrateProfile = { profileId ->
+                            navController.navigate(CalibrationRoute(profileId)) { launchSingleTop = true }
+                        },
+                        onReleaseNightSafeLatch = mainViewModel::releaseNightSafeLatch,
+                        onReturnToActiveSession = { practice ->
+                            when (practice) {
+                                ActivePracticeType.SEQUENCE -> openSessionRequests.trySend(Unit)
+                                ActivePracticeType.LIMINAL -> openNightRequests.trySend(Unit)
+                                ActivePracticeType.NONE -> Unit
+                            }
+                        },
+                        registerFeatureGraphs = { controller ->
+                            sequencesGraph(
+                                navController = controller,
+                                onStartSession = ::requestSessionStart,
+                                embeddedInShell = false,
+                            )
+                            liminalGraph(
+                                navController = controller,
+                                embeddedInShell = false,
+                            )
+                        },
+                    )
+                }
             }
         }
     }
@@ -231,22 +246,27 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         PendingStartState.save(outState, pendingStart)
+        pendingArrival?.let { outState.putString("arrival", it.encode()) }
     }
 
     /** Asks for POST_NOTIFICATIONS once (the session's pause/end controls live there), then starts. */
-    private fun requestSessionStart(id: SequenceId, depth: SadhanaDepth) {
+    private fun requestSessionStart(id: SequenceId, depth: SadhanaDepth) = requestStart(id, depth, null)
+
+    private fun requestStart(id: SequenceId, depth: SadhanaDepth, arrival: ArrivalPreludePlan?) {
         val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (granted) {
-            startSession(id, depth)
+            startSession(id, depth, arrival)
         } else {
+            pendingArrival = arrival
             pendingStart = id to depth
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
-    private fun startSession(id: SequenceId, depth: SadhanaDepth) {
+    private fun startSession(id: SequenceId, depth: SadhanaDepth, arrival: ArrivalPreludePlan?) {
         lifecycleScope.launch {
-            when (sessionController.start(id, depth)) {
+            val result = if (arrival == null) sessionController.start(id, depth) else sessionController.startWithArrival(id, depth, arrival)
+            when (result) {
                 StartResult.STARTED -> openSessionRequests.trySend(Unit)
 
                 StartResult.BUSY -> {

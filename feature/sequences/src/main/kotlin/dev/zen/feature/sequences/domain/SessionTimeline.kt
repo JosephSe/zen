@@ -119,12 +119,16 @@ data class SessionRuntime(
     /** Last `transitionSeq` whose boundary bell was claimed prior to playback (U3.2). */
     val claimedOutputSeq: Int? = null,
     val resonance: ResonanceDescriptor? = null,
+    val arrival: ArrivalPreludePlan? = null,
+    val arrivalConsumed: Boolean = false,
 ) {
     val isPaused: Boolean get() = pausedAtElapsed != null
+    val arriving: Boolean get() = cursor == RuntimeCursor.Preparing && arrival != null && !arrivalConsumed
     val isFinished: Boolean get() = cursor == RuntimeCursor.Finished
 }
 
 enum class BoundaryKind {
+    ARRIVAL_END,
     PREP_END,
     STAGE_END,
     HORIZON,
@@ -173,15 +177,16 @@ object SessionTimeline {
     /** A tap within this of a wave cycle's end is the breath that cycle counts (plan 0003 §1.2). */
     const val WAVE_TAP_WINDOW_MS = 1_500L
 
-    fun start(plan: SessionPlan, nowElapsed: Long, nowWall: Long): Transition {
+    fun start(plan: SessionPlan, nowElapsed: Long, nowWall: Long, arrival: ArrivalPreludePlan? = null): Transition {
         val base =
             SessionRuntime(
                 plan = plan,
                 cursor = RuntimeCursor.Preparing,
+                arrival = arrival,
                 startedWall = nowWall,
                 cursorStartedElapsed = nowElapsed,
             )
-        return if (plan.prepMs > 0) {
+        return if (arrival != null || plan.prepMs > 0) {
             Transition(base, bell = null)
         } else {
             Transition(base.enterStage(0, nowElapsed, paused = false), bell = plan.startBell)
@@ -196,6 +201,7 @@ object SessionTimeline {
     fun nextBoundary(rt: SessionRuntime): ScheduledBoundary? {
         if (rt.isPaused) return null
         val anchor = rt.cursorStartedElapsed + rt.cursorPausedMs
+        if (rt.arriving) return ScheduledBoundary(anchor + ArrivalPreludePlan.DURATION, null, BoundaryKind.ARRIVAL_END)
         return when (val cursor = rt.cursor) {
             RuntimeCursor.Preparing -> ScheduledBoundary(anchor + rt.plan.prepMs, rt.plan.startBell, BoundaryKind.PREP_END)
 
@@ -229,6 +235,7 @@ object SessionTimeline {
 
     /** The Pranic Wave of the current stage, if it has one (the wave plays in active stage time). */
     fun activeWave(rt: SessionRuntime): PranicWaveConfig? {
+        if (rt.arriving) return rt.arrival?.wave
         val cursor = rt.cursor as? RuntimeCursor.InStage ?: return null
         return rt.plan.stages[cursor.index].spec.waveConfig
     }
@@ -248,6 +255,8 @@ object SessionTimeline {
             var stepBell = boundary.bell
             current =
                 when (boundary.kind) {
+                    BoundaryKind.ARRIVAL_END -> current.consumeArrival(boundary.atElapsed)
+
                     BoundaryKind.PREP_END -> current.enterStage(0, boundary.atElapsed, paused = false).bump()
 
                     BoundaryKind.STAGE_END -> {
@@ -310,7 +319,18 @@ object SessionTimeline {
         return skipNow(due.runtime, nowElapsed)
     }
 
+    private fun SessionRuntime.consumeArrival(at: Long) = copy(
+        arrivalConsumed = true,
+        cursorStartedElapsed = at,
+        cursorPausedMs = 0,
+        pausedAtElapsed = if (isPaused) at else null,
+    ).bump()
+
     private fun skipNow(rt: SessionRuntime, nowElapsed: Long): Transition {
+        if (rt.arriving) {
+            val prep = rt.consumeArrival(nowElapsed)
+            return if (prep.plan.prepMs == 0L) skipNow(prep, nowElapsed) else Transition(prep, null)
+        }
         if (rt.isFinished) return Transition(rt, null)
         return when (val cursor = rt.cursor) {
             RuntimeCursor.Preparing -> Transition(rt.enterStage(0, nowElapsed, paused = rt.isPaused).bump(), rt.plan.startBell)

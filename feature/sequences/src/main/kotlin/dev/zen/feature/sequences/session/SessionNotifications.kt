@@ -96,7 +96,9 @@ internal class SessionNotifications(
 
     private fun contentText(model: SessionNotificationModel): String {
         val stage =
-            if (model.stageIndex < 0) {
+            if (model.arriving) {
+                context.getString(R.string.session_arrival)
+            } else if (model.stageIndex < 0) {
                 context.getString(R.string.session_preparing)
             } else {
                 context.getString(

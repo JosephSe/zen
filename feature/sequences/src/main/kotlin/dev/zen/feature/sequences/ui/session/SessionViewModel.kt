@@ -90,6 +90,10 @@ constructor(
         viewModelScope.launch { if (paused) controller.resume() else controller.pause() }
     }
 
+    fun stopArrival() {
+        viewModelScope.launch { controller.stopArrival() }
+    }
+
     fun skip() {
         viewModelScope.launch { controller.skip() }
     }

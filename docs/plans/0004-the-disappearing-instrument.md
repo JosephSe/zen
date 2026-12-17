@@ -1044,9 +1044,9 @@ Implementation details and pending physical checks are in [F1 engineering notes]
 
 ### F4 — Ship Somatic Arrival
 
-- [ ] Bounded local estimator plus equally capable manual five-tap entry.
-- [ ] Confidence refusal, separate zero-hold prelude and immutable saved practice.
-- [ ] Optional retained aggregates with consent and v11 migration.
+- [x] Bounded local estimator plus equally capable manual five-tap entry.
+- [x] Confidence refusal, separate zero-hold prelude and immutable saved practice.
+- [x] Optional retained aggregates with consent and v11 migration.
 
 **Gate:** synthetic frequency/motion/gap/low-SNR tests; no estimate on rigid stationary surfaces; no automatic holds/lengthening; no raw sensor data stored. Physical Pixel tests in comfortable awake placements, phone case variants, and deliberate hand motion; watch short foreground sample and permission denial. Preliminary cycle estimates must agree with manually marked cycles within 10% on ≥90% of accepted trials, with refusal rate reported. This validates an interaction estimate, not a clinical respiration claim; otherwise ship manual Arrival only.
 

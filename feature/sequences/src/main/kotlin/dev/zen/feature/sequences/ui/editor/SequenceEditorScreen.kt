@@ -80,6 +80,7 @@ import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.toScoreItems
 import dev.zen.feature.sequences.domain.toSessionPlan
 import dev.zen.feature.sequences.domain.truthfulSummaryLabel
+import dev.zen.feature.sequences.ui.start.LocalArrivalStart
 import dev.zen.feature.sequences.ui.start.StartDepthSheet
 import dev.zen.feature.sequences.ui.start.depthPreviews
 import sh.calvin.reorderable.ReorderableItem
@@ -95,10 +96,15 @@ fun SequenceEditorRouteScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // The muted-stream warning says to raise it with the volume keys: while it shows, they do.
     VolumeKeysAdjust(uiState.mutedOutput)
+    val arrivalStart = LocalArrivalStart.current
     LaunchedEffect(uiState.pendingStart) {
         val pending = uiState.pendingStart ?: return@LaunchedEffect
         viewModel.onStartHandled()
-        onStart(pending.sequenceId, pending.depth)
+        if (pending.arrival != null && arrivalStart != null) {
+            arrivalStart(pending.sequenceId, pending.depth, pending.arrival)
+        } else {
+            onStart(pending.sequenceId, pending.depth)
+        }
     }
     SequenceEditorScreen(uiState = uiState, actions = viewModel, onBack = onBack)
 }
@@ -269,6 +275,14 @@ fun SequenceEditorScreen(
         StartDepthSheet(
             sequenceName = uiState.name,
             previews = previews,
+            onArrival = if (LocalArrivalStart.current == null) {
+                null
+            } else {
+                { depth, plan ->
+                    startSheetOpen = false
+                    actions.startWithArrival(depth, plan)
+                }
+            },
             onStart = { depth ->
                 startSheetOpen = false
                 actions.start(depth)

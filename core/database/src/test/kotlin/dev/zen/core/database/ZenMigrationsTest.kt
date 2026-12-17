@@ -19,6 +19,20 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ZenMigrationsTest {
     @Test
+    fun tenToEleven_doesNotInferConsentAndCascadesRetainedArrival() {
+        helper.createDatabase(DB_NAME, 10).use { db ->
+            db.execSQL("INSERT INTO session_log (id, sequence_name, started_at, ended_at, planned_seconds, meditated_seconds, stages_planned, stages_completed, outcome, stages_json) VALUES (3,'Sit',100,200,60,60,1,1,'COMPLETED','[]')")
+        }
+        helper.runMigrationsAndValidate(DB_NAME, 11, true, ZenMigrations.MIGRATION_10_11).use { db ->
+            db.execSQL("PRAGMA foreign_keys=ON")
+            db.query("SELECT * FROM arrival_observations").use { assertThat(it.moveToFirst()).isFalse() }
+            db.execSQL("INSERT INTO arrival_observations VALUES('m',3,'BEFORE',9000,'MARKED','USER_ENTERED',100,NULL,1,80)")
+            db.execSQL("DELETE FROM session_log WHERE id=3")
+            db.query("SELECT * FROM arrival_observations").use { assertThat(it.moveToFirst()).isFalse() }
+        }
+    }
+
+    @Test
     fun nineToTen_preservesUnclassifiedBookmarks() {
         helper.createDatabase(DB_NAME, 9).use { insertNightWithBookmark(it) }
         helper.runMigrationsAndValidate(DB_NAME, 10, true, ZenMigrations.MIGRATION_9_10).use { db ->

@@ -19,6 +19,20 @@ import kotlin.math.abs
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PranicWavePlayerImplTest {
+    @Test fun boundedPacingTruncatesTheFinalPhaseAndCannotResumeAfterExpiry() = runTest {
+        val player = player(this)
+        val cue = PranicWaveCue(PranicWaveTiming(4000, 0, 5000, 0, 0f, 1f), tone = false, haptics = true, limitMs = 60000)
+        player.start(cue, settings, offsetMs = 59000)
+        runCurrent()
+        assertThat(haptics.calls).containsExactly("down:1000")
+        passTime(1000)
+        assertThat(haptics.calls).containsExactly("down:1000", "cancel").inOrder()
+        haptics.calls.clear()
+        player.start(cue, settings, offsetMs = 60000)
+        runCurrent()
+        assertThat(haptics.calls).isEmpty()
+    }
+
     private class FakeSink : WaveSink {
         val chunks: MutableList<ShortArray> = Collections.synchronizedList(mutableListOf())
         val firstWrite = CountDownLatch(1)

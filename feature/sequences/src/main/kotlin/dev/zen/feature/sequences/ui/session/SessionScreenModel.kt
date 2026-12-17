@@ -1,6 +1,7 @@
 package dev.zen.feature.sequences.ui.session
 
 import dev.zen.core.designsystem.component.WaveSculptorMath
+import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.RoundsExpander
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.SessionOutcome
@@ -47,6 +48,7 @@ data class SessionScreenModel(
     val repeatStepName: String? = null,
     /** Parsed Repeat round line (e.g., `"Round 2 of 3"`) when playing an unrolled Repeat block. */
     val repeatRoundLabel: String? = null,
+    val arriving: Boolean = false,
 ) {
     /** Screen taps and Volume Down count breaths only now (plan §4.5). */
     val acceptsCountTaps: Boolean get() = phase == SessionPhase.COUNT && !isPaused
@@ -81,14 +83,14 @@ data class SessionScreenModel(
             val target = (spec as? StageSpec.Count)?.targetCount ?: 0
             val stageProgress =
                 when (phase) {
-                    SessionPhase.PREPARING -> fraction(active, runtime.plan.prepMs)
+                    SessionPhase.PREPARING -> fraction(active, if (runtime.arriving) ArrivalPreludePlan.DURATION else runtime.plan.prepMs)
                     SessionPhase.TIMED -> fraction(active, (spec as StageSpec.Timed).duration.inWholeMilliseconds)
                     SessionPhase.COUNT -> fraction(count.toLong(), target.toLong())
                     SessionPhase.OPEN_BEFORE_HORIZON -> fraction(active, minimumMs)
                     SessionPhase.OPEN_PAST_HORIZON, SessionPhase.FINISHED -> 1f
                 }
             val waveElevation =
-                spec?.waveConfig?.let { wave ->
+                SessionTimeline.activeWave(runtime)?.let { wave ->
                     WaveSculptorMath.elevationAt(wave.toTiming(), active)
                 }
             val rawName = stage?.name.orEmpty()
@@ -97,6 +99,7 @@ data class SessionScreenModel(
 
             return SessionScreenModel(
                 sequenceName = runtime.plan.sequenceName,
+                arriving = runtime.arriving,
                 phase = phase,
                 stageIndex = inStage?.index ?: -1,
                 stageCount = runtime.plan.stages.size,

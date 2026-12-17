@@ -12,11 +12,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -34,13 +36,16 @@ import dev.zen.core.designsystem.component.SegmentedInstrumentBar
 import dev.zen.core.designsystem.component.ZenModalBottomSheet
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.sequences.R
+import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.DepthChange
 import dev.zen.feature.sequences.domain.MeditationSequence
+import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SadhanaScaler
 import dev.zen.feature.sequences.domain.SequenceSummary
 import dev.zen.feature.sequences.domain.formatClock
 import dev.zen.feature.sequences.domain.summary
+import dev.zen.feature.sequences.domain.waveConfig
 import dev.zen.feature.sequences.ui.MutedOutputWarning
 
 /** What a sit of one sequence would play at [depth]; precomputed so the sheet stays pure UI. */
@@ -49,10 +54,12 @@ data class DepthPreview(
     val depth: SadhanaDepth,
     val summary: SequenceSummary,
     val changes: List<DepthChange>,
+    val firstWave: PranicWaveConfig? = null,
 )
 
 fun MeditationSequence.depthPreviews(): List<DepthPreview> = SadhanaDepth.entries.map { depth ->
-    DepthPreview(depth, SadhanaScaler.scale(this, depth).summary(), SadhanaScaler.changes(this, depth))
+    val scaled = SadhanaScaler.scale(this, depth)
+    DepthPreview(depth, scaled.summary(), SadhanaScaler.changes(this, depth), scaled.stages.firstOrNull()?.spec?.waveConfig)
 }
 
 /** The Start sheet with the one-thumb `Short · Daily · Deep` dial (plan 0003 §2.1). */
@@ -64,9 +71,10 @@ fun StartDepthSheet(
     onStart: (SadhanaDepth) -> Unit,
     onDismiss: () -> Unit,
     mutedOutput: AudioOutput? = null,
+    onArrival: ((SadhanaDepth, ArrivalPreludePlan) -> Unit)? = null,
 ) {
     ZenModalBottomSheet(onDismissRequest = onDismiss) {
-        StartDepthContent(sequenceName = sequenceName, previews = previews, onStart = onStart, mutedOutput = mutedOutput)
+        StartDepthContent(sequenceName = sequenceName, previews = previews, onStart = onStart, mutedOutput = mutedOutput, onArrival = onArrival)
     }
 }
 
@@ -78,9 +86,18 @@ fun StartDepthContent(
     onStart: (SadhanaDepth) -> Unit,
     modifier: Modifier = Modifier,
     mutedOutput: AudioOutput? = null,
+    onArrival: ((SadhanaDepth, ArrivalPreludePlan) -> Unit)? = null,
 ) {
     var selected by rememberSaveable { mutableStateOf(SadhanaDepth.DAILY) }
     val preview = previews.firstOrNull { it.depth == selected }
+    var open by remember { mutableStateOf(false) }
+    var arrival by remember(selected) { mutableStateOf<ArrivalPreludePlan?>(null) }
+    if (open) {
+        ArrivalDialog(preview?.firstWave, onDismiss = { open = false }, onPlan = {
+            arrival = it
+            open = false
+        })
+    }
     // Start is pinned under a scrolling body, so a long plan or a large font cannot push it off the screen.
     Column(modifier = modifier.fillMaxWidth().testTag("start_depth_sheet")) {
         Column(
@@ -93,13 +110,21 @@ fun StartDepthContent(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             DepthBody(sequenceName = sequenceName, selected = selected, onSelect = { selected = it }, preview = preview)
+            if (onArrival != null) {
+                OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().testTag("arrive_first")) {
+                    Text(arrival?.let { "Arrival · 60 s at ${it.wave.cycleMs / 1000.0} s per cycle · Change" } ?: "Arrive first")
+                }
+            }
         }
         // Next to Start, so it is seen just before a silent sit would begin.
         if (mutedOutput != null) MutedOutputWarning(mutedOutput, Modifier.padding(horizontal = 24.dp).padding(bottom = 10.dp))
         InstrumentPrimaryButton(
             text = stringResource(R.string.sequences_start),
             icon = Icons.Rounded.PlayArrow,
-            onClick = { onStart(selected) },
+            onClick = {
+                val plan = arrival
+                if (plan != null && onArrival != null) onArrival(selected, plan) else onStart(selected)
+            },
             modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp).fillMaxWidth().testTag("start_sheet_start"),
         )
     }

@@ -79,6 +79,7 @@ import kotlin.math.hypot
 class WristActivity : ComponentActivity() {
     private var ambient by mutableStateOf(false)
     private var baselineJob: Job? = null
+    private var pulseJob: Job? = null
     private var exitedAmbientAtElapsed by mutableStateOf(0L)
     private var wakeGuardActive by mutableStateOf(false)
 
@@ -91,6 +92,7 @@ class WristActivity : ComponentActivity() {
                 object : AmbientLifecycleObserver.AmbientLifecycleCallback {
                     override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) {
                         baselineJob?.cancel()
+                        pulseJob?.cancel()
                         ambient = true
                         wakeGuardActive = false
                     }
@@ -132,9 +134,42 @@ class WristActivity : ComponentActivity() {
                         )
                     }
                 }
-                onPauseOrDispose { baselineJob?.cancel() }
+                onPauseOrDispose {
+                    baselineJob?.cancel()
+                    pulseJob?.cancel()
+                }
             }
             val askHeartRate = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { heartRate = it }
+            var pulseLabel by remember { mutableStateOf("Check pulse · 60 s") }
+            var checkingPulse by remember { mutableStateOf(false) }
+            fun checkPulse() {
+                if (ambient || baselineJob?.isActive == true) return
+                if (pulseJob?.isActive == true) {
+                    pulseJob?.cancel()
+                    return
+                }
+                pulseJob = lifecycleScope.launch {
+                    checkingPulse = true
+                    val view = window.decorView
+                    val previous = view.keepScreenOn
+                    view.keepScreenOn = true
+                    try {
+                        pulseLabel = ArrivalPulse.measure(this@WristActivity)
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        pulseLabel = "Check pulse · 60 s"
+                        throw cancel
+                    } catch (_: Exception) {
+                        pulseLabel = ArrivalPulse.UNKNOWN
+                    } finally {
+                        checkingPulse = false
+                        view.keepScreenOn = previous
+                    }
+                }
+            }
+            val pulsePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                heartRate = it
+                if (it) checkPulse() else pulseLabel = ArrivalPulse.UNKNOWN
+            }
             // Asked once, when arming: the gate itself runs without it, only the way back from the watch face needs it.
             val askNotifications =
                 rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { WristNightService.arm(this, on = true) }
@@ -167,6 +202,15 @@ class WristActivity : ComponentActivity() {
 
             WristScreen(
                 label = status,
+                pulseLabel = if (checkingPulse) "Stop pulse check" else pulseLabel,
+                checkingPulse = checkingPulse,
+                onPulse = {
+                    if (WristNightService.heartRateAllowed(this)) {
+                        checkPulse()
+                    } else {
+                        pulsePermission.launch(WristNightService.heartRatePermission)
+                    }
+                },
                 heartRate = heartRate,
                 armed = armed,
                 ambient = ambient,
@@ -177,7 +221,7 @@ class WristActivity : ComponentActivity() {
                 onBaseline = {
                     if (!WristNightService.backgroundHeartRateAllowed(this)) {
                         requestBackground.launch(WristNightService.backgroundHeartRatePermission)
-                    } else if (baselineJob?.isActive != true && !ambient) {
+                    } else if (baselineJob?.isActive != true && pulseJob?.isActive != true && !ambient) {
                         baselineJob = lifecycleScope.launch {
                             baselineLabel = "Measuring awake baseline"
                             val ok = runCatching { QuietWatch.measureBaseline(this@WristActivity) }.getOrDefault(false)
@@ -236,6 +280,9 @@ fun WristScreen(
     onGlyph: (PhenomenonTag) -> Unit = {},
     preview: (PhenomenonTag) -> Unit = {},
     pendingLabels: List<String> = emptyList(),
+    pulseLabel: String = "",
+    checkingPulse: Boolean = false,
+    onPulse: () -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val context = LocalContext.current
@@ -253,8 +300,8 @@ fun WristScreen(
     var controlsFocused by remember { mutableStateOf(false) }
     val tapEnabled = linkAvailable && !ambient && !wakeGuardActive
 
-    LaunchedEffect(controlsVisible, touchingControls, controlsFocused, awaitingReleaseAfterReveal, ambient, linkAvailable) {
-        if (linkAvailable && !ambient && controlsVisible && !touchingControls && !controlsFocused && !awaitingReleaseAfterReveal) {
+    LaunchedEffect(controlsVisible, touchingControls, controlsFocused, awaitingReleaseAfterReveal, ambient, linkAvailable, checkingPulse, pulseLabel) {
+        if (linkAvailable && !checkingPulse && !ambient && controlsVisible && !touchingControls && !controlsFocused && !awaitingReleaseAfterReveal) {
             delay(WRIST_CONTROLS_IDLE_MS)
             controlsVisible = false
         }
@@ -336,7 +383,7 @@ fun WristScreen(
             modifier =
             Modifier
                 .testTag("wrist_content")
-                .then(if (controlsVisible && (glyphsAvailable || pendingLabels.isNotEmpty())) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .then(if (controlsVisible && (glyphsAvailable || pendingLabels.isNotEmpty() || pulseLabel.isNotEmpty())) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .fillMaxWidth()
                 .onFocusChanged { controlsFocused = it.hasFocus }
                 .pointerInput(Unit) {
@@ -355,6 +402,13 @@ fun WristScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            if (controlsVisible && pulseLabel.isNotEmpty()) {
+                BasicText(
+                    pulseLabel,
+                    Modifier.clickable(enabled = !awaitingReleaseAfterReveal && !wakeGuardActive, onClick = onPulse).padding(10.dp),
+                    style = TextStyle(color = AmberPrimary, fontSize = 14.sp, textAlign = TextAlign.Center),
+                )
+            }
             if (!linkAvailable) {
                 BasicText(
                     text = stringResource(R.string.strict_offline_unavailable),

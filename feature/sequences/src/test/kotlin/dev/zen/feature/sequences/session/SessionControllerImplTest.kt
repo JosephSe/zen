@@ -9,6 +9,7 @@ import dev.zen.core.common.PracticeInputKind
 import dev.zen.core.common.PracticeInputSource
 import dev.zen.core.common.ReceiptStatus
 import dev.zen.core.database.dao.SessionLogDao
+import dev.zen.core.database.entity.ArrivalAggregate
 import dev.zen.core.database.entity.SessionLogEntity
 import dev.zen.core.datastore.ActiveSessionDataStore
 import dev.zen.core.datastore.ActiveSessionSnapshot
@@ -18,6 +19,8 @@ import dev.zen.core.testing.FakeClock
 import dev.zen.core.testing.FakeHapticCuePlayer
 import dev.zen.core.testing.FakePranicWavePlayer
 import dev.zen.core.testing.FakeSettingsRepository
+import dev.zen.feature.sequences.domain.ArrivalObservation
+import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.MeditationSequence
 import dev.zen.feature.sequences.domain.PranicWaveConfig
@@ -91,6 +94,12 @@ class SessionControllerImplTest {
     }
 
     private class FakeLogDao : SessionLogDao {
+        val retained = mutableListOf<ArrivalAggregate>()
+        override suspend fun keepArrival(row: ArrivalAggregate) {
+            retained += row
+        }
+        override suspend fun arrivals(id: Long) = retained.filter { it.sessionId == id }
+
         override suspend fun insertLink(link: dev.zen.core.database.entity.ResonanceLink) = Unit
 
         val logs = mutableListOf<SessionLogEntity>()
@@ -169,6 +178,23 @@ class SessionControllerImplTest {
     )
 
     private val token: String get() = alarms.armed?.token.orEmpty()
+
+    @Test fun stopArrivalStartsPracticeOnceAndLinksConsentedAggregate() = runTest {
+        val controller = controller(sequence(StageSpec.Timed(1.minutes)))
+        val before = ArrivalObservation(8000, "MARKED", 100, clock.currentTimeMillis())
+        val plan = ArrivalPreludePlan(4000, 4000, WaveModality.HAPTIC, before)
+        controller.startWithArrival(SequenceId(1L), SadhanaDepth.DAILY, plan)
+        runCurrent()
+        assertThat(wave.lastCue?.limitMs).isEqualTo(60_000L)
+        assertThat(bellPlayer.played).isEmpty()
+        controller.stopArrival()
+        controller.stopArrival()
+        runCurrent()
+        assertThat(bellPlayer.played).hasSize(1)
+        controller.end()
+        runCurrent()
+        assertThat(logDao.arrivals(1).single().cycleMs).isEqualTo(8000L)
+    }
 
     @Test
     fun start_armsFirstBoundary_persistsSnapshot_startsServiceAndRingsStartBell() = runTest {

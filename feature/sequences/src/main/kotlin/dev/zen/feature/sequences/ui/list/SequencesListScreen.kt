@@ -100,6 +100,7 @@ import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.ui.MutedOutputWarning
+import dev.zen.feature.sequences.ui.start.LocalArrivalStart
 import dev.zen.feature.sequences.ui.start.StartDepthSheet
 
 @Composable
@@ -515,10 +516,17 @@ fun SequencesListScreen(
         }
     }
 
+    val arrivalStart = LocalArrivalStart.current
     depthTarget?.let { target ->
         StartDepthSheet(
             sequenceName = target.name,
             previews = target.depthPreviews,
+            onArrival = arrivalStart?.let { start ->
+                { depth, plan ->
+                    depthTarget = null
+                    start(target.id, depth, plan)
+                }
+            },
             onStart = { depth ->
                 depthTarget = null
                 onStartSequence(target.id, depth)

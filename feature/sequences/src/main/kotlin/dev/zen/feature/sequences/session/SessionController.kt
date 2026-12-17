@@ -3,6 +3,7 @@ package dev.zen.feature.sequences.session
 import dev.zen.core.common.PracticeInput
 import dev.zen.core.common.PracticeReceipt
 import dev.zen.core.common.ReceiptStatus
+import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionRuntime
@@ -38,11 +39,15 @@ interface SessionController {
     /** Starts a sit of [sequenceId] scaled to [depth] (plan 0003 §2.1); the stored sequence is never changed. */
     suspend fun start(sequenceId: SequenceId, depth: SadhanaDepth = SadhanaDepth.DAILY): StartResult
 
+    suspend fun startWithArrival(sequenceId: SequenceId, depth: SadhanaDepth, arrival: ArrivalPreludePlan): StartResult = start(sequenceId, depth)
+
     suspend fun pause()
 
     suspend fun resume()
 
     suspend fun skip()
+
+    suspend fun stopArrival() = Unit
 
     suspend fun end()
 

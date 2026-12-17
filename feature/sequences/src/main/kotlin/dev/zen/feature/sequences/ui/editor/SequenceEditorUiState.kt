@@ -1,6 +1,7 @@
 package dev.zen.feature.sequences.ui.editor
 
 import dev.zen.core.common.AudioOutput
+import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.Bell
 import dev.zen.feature.sequences.domain.MeditationSequence
 import dev.zen.feature.sequences.domain.SadhanaDepth
@@ -101,6 +102,7 @@ data class SequenceEditorUiState(
 data class PendingStart(
     val sequenceId: SequenceId,
     val depth: SadhanaDepth,
+    val arrival: ArrivalPreludePlan? = null,
 )
 
 /** The user-editable part of the buffer: what Undo restores. */

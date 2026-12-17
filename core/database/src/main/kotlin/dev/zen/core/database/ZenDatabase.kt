@@ -5,6 +5,7 @@ import androidx.room.RoomDatabase
 import dev.zen.core.database.dao.LiminalDao
 import dev.zen.core.database.dao.SequenceDao
 import dev.zen.core.database.dao.SessionLogDao
+import dev.zen.core.database.entity.ArrivalAggregate
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalProfileEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
@@ -16,6 +17,7 @@ import dev.zen.core.database.entity.StageEntity
 
 @Database(
     entities = [
+        ArrivalAggregate::class,
         NightAnchorObservation::class,
         ResonanceLink::class,
         SequenceEntity::class,
@@ -25,7 +27,7 @@ import dev.zen.core.database.entity.StageEntity
         LiminalSessionEntity::class,
         LiminalEventEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class ZenDatabase : RoomDatabase() {

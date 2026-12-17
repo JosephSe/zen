@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,11 +36,14 @@ import dev.zen.core.designsystem.component.InstrumentPrimaryButton
 import dev.zen.core.designsystem.component.TelemetryRow
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.sequences.R
+import dev.zen.feature.sequences.domain.ArrivalObservation
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionRecord
 import dev.zen.feature.sequences.ui.FittedReadout
+import dev.zen.feature.sequences.ui.start.ArrivalDialog
+import dev.zen.feature.sequences.ui.start.describe
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -57,6 +61,7 @@ fun SessionSummaryRouteScreen(
     SessionSummaryScreen(
         state = state,
         onChoose = viewModel::choose,
+        onCheckIn = viewModel::checkIn,
         onDone = done,
         onRepeat = { id, depth ->
             viewModel.dismiss()
@@ -72,6 +77,7 @@ fun SessionSummaryScreen(
     onRepeat: (SequenceId, SadhanaDepth) -> Unit,
     modifier: Modifier = Modifier,
     onChoose: (Boolean, String?) -> Unit = { _, _ -> },
+    onCheckIn: ((ArrivalObservation, Boolean) -> Unit)? = null,
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -112,6 +118,19 @@ fun SessionSummaryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 SummaryStats(record)
+                state.before?.let { Text("Before · ${it.describe()}") }
+                state.after?.let { Text("After · ${it.describe()}") }
+                if (state.arrivalError) Text("Could not keep this check-in with the sit.")
+                if (onCheckIn != null) {
+                    var open by remember { mutableStateOf(false) }
+                    TextButton(onClick = { open = true }) { Text("Check rhythm after sitting") }
+                    if (open) {
+                        ArrivalDialog(onDismiss = { open = false }, onAfter = { value, keep ->
+                            onCheckIn(value, keep)
+                            open = false
+                        })
+                    }
+                }
                 state.pitch?.let { pitch ->
                     var note by rememberSaveable(state.note) { mutableStateOf(state.note) }
                     Text("Strike-free $pitch · Night bridge")

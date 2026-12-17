@@ -104,7 +104,7 @@ fun SessionRouteScreen(
             veilEnabled = state.veilEnabled,
             dimAfterSeconds = state.dimAfterSeconds,
             onTogglePause = viewModel::togglePause,
-            onSkip = viewModel::skip,
+            onSkip = if (model.arriving) viewModel::stopArrival else viewModel::skip,
             onEnd = viewModel::end,
             onCountTap = viewModel::countTap,
             onHoldStart = viewModel::onHoldStart,
@@ -144,7 +144,7 @@ fun SessionScreen(
     var wakeCount by remember { mutableIntStateOf(0) }
     var touching by remember { mutableStateOf(false) }
     var controlsFocused by remember { mutableStateOf(false) }
-    val veilAllowed = veilEnabled && !model.isPaused
+    val veilAllowed = veilEnabled && !model.isPaused && !model.arriving
     val delayMs = veilDelayMs(model.phase, dimAfterSeconds)
 
     val currentOnCountTap by rememberUpdatedState(onCountTap)
@@ -339,6 +339,7 @@ fun SessionScreen(
             }
             SessionControls(
                 isPaused = displayModel.isPaused,
+                arriving = displayModel.arriving,
                 holdsEnabled = !awaitingReleaseAfterReveal,
                 showReturnToDarkness = revealedFromVeil && veilAllowed,
                 onTogglePause = {
@@ -439,6 +440,7 @@ private fun SessionHeader(model: SessionScreenModel, mutedOutput: AudioOutput?) 
 
 @Composable
 private fun SessionControls(
+    arriving: Boolean,
     isPaused: Boolean,
     holdsEnabled: Boolean,
     showReturnToDarkness: Boolean,
@@ -477,14 +479,18 @@ private fun SessionControls(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            HoldToConfirmButton(
-                label = stringResource(R.string.session_hold_skip),
-                onConfirm = onSkip,
-                enabled = holdsEnabled,
-                onHoldStart = onHoldStart,
-                onHoldCancel = onHoldCancel,
-                modifier = Modifier.weight(1f).testTag("session_skip"),
-            )
+            if (arriving) {
+                OutlinedButton(onClick = onSkip, modifier = Modifier.weight(1f).testTag("arrival_stop")) { Text("Stop pacing") }
+            } else {
+                HoldToConfirmButton(
+                    label = stringResource(R.string.session_hold_skip),
+                    onConfirm = onSkip,
+                    enabled = holdsEnabled,
+                    onHoldStart = onHoldStart,
+                    onHoldCancel = onHoldCancel,
+                    modifier = Modifier.weight(1f).testTag("session_skip"),
+                )
+            }
             HoldToConfirmButton(
                 label = stringResource(R.string.session_hold_end),
                 onConfirm = onEnd,
@@ -516,6 +522,8 @@ private fun readoutFor(model: SessionScreenModel): Readout {
     val caption =
         when {
             model.isPaused -> stringResource(R.string.session_paused)
+
+            model.arriving -> stringResource(R.string.session_arrival)
 
             model.phase == SessionPhase.PREPARING -> stringResource(R.string.session_preparing)
 
