@@ -29,6 +29,9 @@ data class NightScreenModel(
     val hasAnchor: Boolean = false,
     val glyphs: Boolean = false,
     val captureFailed: Boolean = false,
+    val quiet: Boolean = false,
+    val quietFailed: Boolean = false,
+    val captureOnly: Boolean = false,
 ) {
     val isFinished: Boolean get() = phase == NightPhase.FINISHED
 
@@ -42,6 +45,8 @@ data class NightScreenModel(
                 hasAnchor = runtime.anchor != null,
                 glyphs = runtime.config.glyphs,
                 captureFailed = runtime.captureFailed,
+                quiet = runtime.outputs.quiet,
+                quietFailed = runtime.quietFailed, captureOnly = runtime.config.contract.captureOnly,
                 returnOptions = runtime.anchor != null && runtime.phase in setOf(NightPhase.WBTB_BRIDGE, NightPhase.OBSERVING_RETURN),
                 witness = runtime.config.returnPolicy.witness,
                 mode = runtime.config.mode,
@@ -50,7 +55,7 @@ data class NightScreenModel(
                 conditioningPulsesPlayed = runtime.count(NightEventKind.CONDITIONING_PULSE),
                 conditioningPulseCount = LiminalTimeline.CONDITIONING_OFFSETS_MS.size,
                 bookmarks = runtime.count(NightEventKind.USER_BOOKMARK),
-                nextCueWall = next?.atElapsed?.let(runtime::wallTimeOf),
+                nextCueWall = next?.atElapsed?.takeIf { !runtime.outputs.quiet && it >= runtime.outputs.protectedUntil && it < runtime.outputs.cutoffElapsed }?.let(runtime::wallTimeOf),
                 voiceRecall = runtime.config.voiceRecall,
                 recordingMemo = recordingMemo && !runtime.isFinished,
             )

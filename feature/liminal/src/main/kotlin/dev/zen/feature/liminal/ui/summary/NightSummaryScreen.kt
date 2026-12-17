@@ -195,6 +195,16 @@ fun NightSummaryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Stats(record, clock)
+                    record.contract?.let { contract ->
+                        val rows = record.events.filter { it.windowIndex != null && it.deliveryStatus != null }
+                        val skipped = rows.filter { it.deliveryStatus == "SKIPPED" }
+                        val sheltered = skipped.count { it.suppressionReason in setOf("SHELTER", "RECORDING", "QUIET") }
+                        val emitted = rows.count { it.deliveryStatus == "EMITTED" }
+                        val uncertain = rows.count { it.deliveryStatus in setOf("DELIVERY_UNCERTAIN", "LEGACY_ATTEMPT") }
+                        Text(if (contract.contract.captureOnly) "Capture only · No scheduled output" else "Ghost pulses · ${contract.planned} planned · $emitted emitted · $sheltered sheltered · ${skipped.size - sheltered} unavailable · $uncertain uncertain")
+                        val cutoff = java.time.Instant.ofEpochMilli(contract.cutoffWall).atZone(java.time.ZoneId.of(contract.contract.zone))
+                        Text("Cutoff · ${cutoff.toLocalTime()} · ${contract.contract.zone}")
+                    }
                     record.observation?.let { observation ->
                         Text("Return anchor", style = MaterialTheme.typography.titleMedium)
                         observation.lastInputWall?.let { Text("Last interaction ${clock(it)}") }
@@ -510,7 +520,12 @@ private fun EventList(record: NightRecord, spots: List<SweetSpot>, clock: (Long)
 @Composable
 private fun eventLabel(event: NightLogEvent): String {
     val level = event.levelDb
+    if (event.deliveryStatus == "LEGACY_ATTEMPT") return "Earlier cue attempt · Delivery unknown"
+    if (event.deliveryStatus == "DELIVERY_UNCERTAIN") return "Cue attempted · Delivery uncertain"
+    if (event.deliveryStatus == "SKIPPED") return "Cue skipped · ${event.suppressionReason?.lowercase()}"
     return when (event.kind) {
+        NightEventKind.OUTPUT_REPORT -> "Return sound · Emitted"
+
         NightEventKind.GHOST_CUE_FIRED ->
             if (level != null) {
                 stringResource(R.string.summary_event_chime, (event.windowIndex ?: 0) + 1, (event.pulseIndex ?: 0) + 1, formatDb(level), formatPercent(level))

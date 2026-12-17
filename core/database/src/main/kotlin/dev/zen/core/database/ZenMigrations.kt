@@ -178,7 +178,16 @@ object ZenMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+    val MIGRATION_12_13: Migration = object : Migration(12, 13) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE liminal_sessions ADD COLUMN output_contract_json TEXT")
+            for (column in listOf("delivery_status", "suppression_reason", "cue_uuid")) db.execSQL("ALTER TABLE liminal_events ADD COLUMN $column TEXT")
+            db.execSQL("CREATE UNIQUE INDEX index_liminal_events_cue_uuid ON liminal_events(cue_uuid)")
+            db.execSQL("UPDATE liminal_events SET delivery_status='LEGACY_ATTEMPT' WHERE kind IN ('CONDITIONING_PULSE','GHOST_CUE_FIRED','WBTB_WAKE')")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
 
     const val DEFAULT_PROFILE_NAME = "Next to Pillow (Quiet)"
     const val DEFAULT_TOTEM_SOUND_ID = "totem_theta_shimmer"

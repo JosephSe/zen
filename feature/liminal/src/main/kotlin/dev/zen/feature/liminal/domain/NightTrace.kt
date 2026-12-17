@@ -138,7 +138,8 @@ object NightTraceBuilder {
             night.events.mapNotNull { event ->
                 val kind =
                     when (event.kind) {
-                        NightEventKind.GHOST_CUE_FIRED -> OutputKind.EMITTED
+                        NightEventKind.GHOST_CUE_FIRED -> if (event.deliveryStatus == null || event.deliveryStatus == "EMITTED") OutputKind.EMITTED else null
+                        NightEventKind.OUTPUT_REPORT -> if (event.deliveryStatus == "SKIPPED" && event.windowIndex != null) OutputKind.SKIPPED else null
                         NightEventKind.GHOST_CUE_DEFERRED, NightEventKind.CALIBRATION_SKIPPED -> OutputKind.SKIPPED
                         else -> null
                     } ?: return@mapNotNull null
@@ -146,7 +147,8 @@ object NightTraceBuilder {
             }.distinctBy { it.id }
         val emitted = marks.count { it.kind == OutputKind.EMITTED }
         val skipped = marks.count { it.kind == OutputKind.SKIPPED }
-        val uncertain = (night.cuesFired - emitted).coerceAtLeast(0) + (night.cuesDeferred - skipped).coerceAtLeast(0)
+        val attempts = night.events.count { it.kind == NightEventKind.GHOST_CUE_FIRED && it.deliveryStatus in setOf("DELIVERY_UNCERTAIN", "LEGACY_ATTEMPT") }
+        val uncertain = maxOf(attempts, (night.cuesFired - emitted).coerceAtLeast(0)) + (night.cuesDeferred - skipped).coerceAtLeast(0)
         return Marks(marks, uncertain)
     }
 

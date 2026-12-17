@@ -35,6 +35,7 @@ interface LiminalController {
     suspend fun start(config: LiminalConfig): NightStartResult
 
     suspend fun returnAction(action: ReturnAction) = Unit
+    suspend fun setQuiet(quiet: Boolean) = Unit
 
     /** Blind single tap: acknowledges a ringing WBTB wake, otherwise bookmarks. [feelOnPhone] `false` (a wrist tap) skips the phone's tick. */
     suspend fun tap(feelOnPhone: Boolean = true): NightTapKind

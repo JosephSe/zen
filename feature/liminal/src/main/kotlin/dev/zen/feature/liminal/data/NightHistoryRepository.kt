@@ -4,6 +4,7 @@ import dev.zen.core.database.dao.LiminalDao
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
 import dev.zen.core.datastore.RecallDraftStore
+import dev.zen.feature.liminal.domain.ContractRecord
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightLogEvent
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -135,9 +137,10 @@ internal fun LiminalSessionEntity.toRecord(
     recallStatus = RecallStatus.parse(recallStatus),
     carried = bridgeDescriptorJson != null,
     familiar = bridgeFamiliar,
+    contract = outputContractJson?.let { runCatching { Json.decodeFromString(ContractRecord.serializer(), it) }.getOrNull() },
     events =
     events.mapNotNull { event ->
         val kind = NightEventKind.entries.firstOrNull { it.name == event.kind } ?: return@mapNotNull null
-        NightLogEvent(kind, event.atWall, event.levelDb, event.windowIndex, event.pulseIndex, event.audioMemoPath?.takeIf(memoExists), event.eventUuid, event.phenomenonTag, event.originalTag, event.inputSource, event.captureUncertaintyMs, event.editedAtWall, event.eventDetail)
+        NightLogEvent(kind, event.atWall, event.levelDb, event.windowIndex, event.pulseIndex, event.audioMemoPath?.takeIf(memoExists), event.eventUuid, event.phenomenonTag, event.originalTag, event.inputSource, event.captureUncertaintyMs, event.editedAtWall, event.eventDetail, event.deliveryStatus, event.suppressionReason, event.cueUuid)
     },
 )

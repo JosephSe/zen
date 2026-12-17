@@ -619,7 +619,7 @@ private fun TonightSanctumFace(
         if (liminal != null) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = stringResource(R.string.sanctum_tonight_contract_sound),
+                    text = if (uiState.captureOnly) "Capture only · No scheduled sounds" else "Quick arm · Passive · ${if (uiState.nightConditioning) "4 conditioning sounds" else "No conditioning"} · ${uiState.nightPulses * 3} Ghost pulses max · %02d:%02d cutoff".format(uiState.cutoffMinute / 60, uiState.cutoffMinute % 60),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                 )

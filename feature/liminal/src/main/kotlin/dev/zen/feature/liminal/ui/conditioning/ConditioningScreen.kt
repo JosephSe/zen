@@ -27,6 +27,7 @@ import dev.zen.core.designsystem.component.TimerRing
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.ui.night.NightScreenModel
+import dev.zen.feature.liminal.ui.night.QuietAction
 
 /**
  * 3-minute bedtime totem conditioning (plan 0002 §4.3.1): the listener lies still, eyes shut, while
@@ -40,6 +41,7 @@ fun ConditioningContent(
     onHoldStart: () -> Unit,
     onHoldCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    onQuiet: (Boolean) -> Unit = {},
 ) {
     val dim = ZenTheme.colors.veilContent
     Column(
@@ -98,6 +100,7 @@ fun ConditioningContent(
                 color = dim,
                 textAlign = TextAlign.Center,
             )
+            QuietAction(model, onQuiet)
             HoldToConfirmButton(
                 label = stringResource(R.string.night_hold_end),
                 onConfirm = onEnd,

@@ -194,25 +194,26 @@ class NightSetupViewModelTest {
     }
 
     @Test
-    fun watchChoices_areOffByDefault_rememberedAndReachTheNight() = runTest(mainDispatcherRule.testDispatcher) {
+    fun legacyWristChoiceDefaultsToCaptureOnly() = runTest(mainDispatcherRule.testDispatcher) {
         val vm = viewModel()
         assertThat(vm.uiState.value.choices.wristGate).isFalse()
         assertThat(vm.uiState.value.choices.wristCue).isEqualTo(WristCueMode.OFF)
 
         vm.onWristGateChanged(true)
-        vm.onWristCueSelected(WristCueMode.WRIST_ONLY)
+        settings.update { it.copy(liminalWristCue = "WRIST_ONLY") }
         runCurrent()
 
         assertThat(settings.current.liminalWristGate).isTrue()
         assertThat(settings.current.liminalWristCue).isEqualTo("WRIST_ONLY")
-        vm.start {}
+        val restored = viewModel()
+        restored.start {}
         runCurrent()
         val config = controller.started.single()
         assertThat(config.wristGate).isTrue()
-        assertThat(config.wristCue).isEqualTo(WristCueMode.WRIST_ONLY)
+        assertThat(config.contract.captureOnly).isTrue()
 
         // Remembered for the next night.
-        assertThat(viewModel().uiState.value.choices.wristCue).isEqualTo(WristCueMode.WRIST_ONLY)
+        assertThat(viewModel().uiState.value.choices.captureOnly).isTrue()
     }
 
     @Test

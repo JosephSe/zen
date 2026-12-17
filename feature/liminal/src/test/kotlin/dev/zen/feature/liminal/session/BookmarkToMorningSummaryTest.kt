@@ -119,12 +119,13 @@ class BookmarkToMorningSummaryTest {
                 appScope = backgroundScope,
             )
         val profile = profiles.get(1L)
-        controller.start(LiminalConfig(profile = profile, runBedtimeConditioning = false, placementMode = PlacementMode.NIGHTSTAND))
+        controller.start(LiminalConfig(profile = profile, ladderPulsesPerWindow = 3, runBedtimeConditioning = false, placementMode = PlacementMode.NIGHTSTAND))
 
         // Gate end + first Ghost Chime pulse share one alarm.
         val (token, seq, at) = alarms.armed ?: error("no alarm")
         clock.advanceByMillis(at - clock.elapsedRealtime())
         controller.onAlarm(token, seq)
+        testScheduler.runCurrent()
         val chimeAt = clock.currentTimeMillis()
 
         clock.advanceByMillis(30_000L)

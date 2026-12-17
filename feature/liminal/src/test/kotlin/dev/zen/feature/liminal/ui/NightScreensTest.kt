@@ -461,7 +461,7 @@ class NightScreensTest {
     }
 
     @Test
-    fun setup_watchSection_togglesTheWristGate_andPicksTheChimeDelivery() {
+    fun setup_watchGateDoesNotEnableUnsupportedWristDelivery() {
         val events = mutableListOf<String>()
         composeTestRule.setContent {
             ZenTheme {
@@ -480,20 +480,19 @@ class NightScreensTest {
                     onConditioningChanged = {},
                     onStart = {},
                     onWristGateChanged = { events += "gate:$it" },
-                    onWristCueSelected = { events += "cue:$it" },
                 )
             }
         }
         composeTestRule.onNodeWithTag("setup_watch_status").performScrollTo().assertTextContains("falls back to the phone", substring = true)
-        composeTestRule.onNodeWithTag("setup_wrist_cue_with_chime").performScrollTo().assertIsSelected()
+        composeTestRule.onNodeWithTag("setup_wrist_cue_with_chime").assertDoesNotExist()
         composeTestRule.onNodeWithTag("setup_watch_tip").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("setup_wrist_gate").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("setup_wrist_cue_wrist_only").performScrollTo().performClick()
-        assertThat(events).containsExactly("gate:true", "cue:WRIST_ONLY").inOrder()
+        composeTestRule.onNodeWithTag("setup_wrist_cue_wrist_only").assertDoesNotExist()
+        assertThat(events).containsExactly("gate:true")
     }
 
     @Test
-    fun setup_aWristChime_warnsThatBlockedAlarmsLoseTheTap() {
+    fun setup_legacyWristChoiceStillOffersCaptureOnly() {
         var choices by mutableStateOf(NightChoices(profileId = 1L, wristGate = true))
         composeTestRule.setContent {
             ZenTheme {
@@ -504,7 +503,7 @@ class NightScreensTest {
 
         choices = choices.copy(wristCue = WristCueMode.WRIST_ONLY)
 
-        composeTestRule.onNodeWithTag("setup_wrist_alarm_note").performScrollTo().assertTextContains("Do Not Disturb", substring = true)
+        composeTestRule.onNodeWithTag("contract_capture").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -786,7 +785,7 @@ class NightScreensTest {
     }
 
     @Test
-    fun setup_escalationLadderShowsCueLevelPlus15AndPlus30Db_andTotemsExposeRadioSemantics() {
+    fun setup_defaultsToOneBoundedPulse_andTotemsExposeRadioSemantics() {
         val customProfile = AcousticProfile(id = 1L, name = "Pillow", whisperFloorDb = -36f, cueBoostDb = 4f)
         composeTestRule.setContent {
             ZenTheme {
@@ -806,10 +805,8 @@ class NightScreensTest {
                 )
             }
         }
-        // cueLevelDb = -32 dB; ladder pulses are -32 dB, -30.5 dB, -29 dB.
-        composeTestRule.onNodeWithText("−32 dB").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("−30.5 dB").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("−29 dB").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("contract_pulses_1").performScrollTo().assertIsSelected()
+        composeTestRule.onNodeWithText("3 windows · Up to 3 Ghost pulses · 9 s total").performScrollTo().assertIsDisplayed()
 
         composeTestRule.onNodeWithText("Theta shimmer")
             .performScrollTo()

@@ -17,12 +17,14 @@ import dev.zen.feature.liminal.domain.NightBridgeSelection
 import dev.zen.feature.liminal.domain.NightEvent
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightOutcome
+import dev.zen.feature.liminal.domain.NightOutputs
 import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.NightRuntime
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.PlannedCue
 import dev.zen.feature.liminal.domain.ReturnAnchor
 import dev.zen.feature.liminal.domain.ReturnAnchorPolicy
+import dev.zen.feature.liminal.domain.SilenceContract
 import dev.zen.feature.liminal.domain.WristCueMode
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -80,6 +82,7 @@ object NightRuntimeCodec {
         val bridge: NightBridgeSelection? = null,
         val returnPolicy: ReturnAnchorPolicy = ReturnAnchorPolicy(),
         val glyphs: Boolean = false,
+        val contract: SilenceContract = SilenceContract(),
     )
 
     @Serializable
@@ -156,6 +159,7 @@ object NightRuntimeCodec {
         val claimedOutputSeq: Int? = null,
         val anchor: ReturnAnchor? = null,
         val captureFailed: Boolean = false,
+        val outputs: NightOutputs = NightOutputs(),
     )
 
     private fun NightRuntime.toDto() = RuntimeDto(
@@ -182,6 +186,7 @@ object NightRuntimeCodec {
                 bridge = bridge,
                 returnPolicy = returnPolicy,
                 glyphs = glyphs,
+                contract = contract,
             )
         },
         startedElapsed = startedElapsed,
@@ -204,6 +209,7 @@ object NightRuntimeCodec {
         claimedOutputSeq = claimedOutputSeq,
         anchor = anchor,
         captureFailed = captureFailed,
+        outputs = outputs,
     )
 
     private fun ReceiptLedger.toDtoList(): List<SourceReceiptDto> = bySource.entries.map { (source, state) ->
@@ -278,6 +284,7 @@ object NightRuntimeCodec {
                 bridge = bridge,
                 returnPolicy = returnPolicy,
                 glyphs = glyphs,
+                contract = contract,
             )
         },
         startedElapsed = startedElapsed,
@@ -300,5 +307,6 @@ object NightRuntimeCodec {
         claimedOutputSeq = claimedOutputSeq,
         anchor = anchor,
         captureFailed = captureFailed,
+        outputs = outputs,
     )
 }

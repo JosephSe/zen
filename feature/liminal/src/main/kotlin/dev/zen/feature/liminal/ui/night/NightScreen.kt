@@ -86,6 +86,7 @@ fun NightRouteScreen(
         model = state.model,
         onTap = viewModel::tap,
         onGlyph = viewModel::glyph,
+        onQuiet = viewModel::setQuiet,
         onReturn = viewModel::returnAction,
         onEnd = viewModel::end,
         onOpenSummary = onOpenSummary,
@@ -116,6 +117,7 @@ fun NightScreen(
     onMemoStop: () -> Unit = {},
     onReturn: (ReturnAction) -> Unit = {},
     onGlyph: (PhenomenonTag) -> Unit = {},
+    onQuiet: (Boolean) -> Unit = {},
 ) {
     ZenTheme(themeMode = ThemeMode.NIGHT_AMBER) {
         KeepScreenOnEffect(model != null && !model.isFinished)
@@ -125,9 +127,9 @@ fun NightScreen(
         Box(modifier = modifier.fillMaxSize().background(Color.Black).testTag("night_screen")) {
             when {
                 model == null -> Unit
-                model.phase == NightPhase.CONDITIONING -> ConditioningContent(model, onEnd, onHoldStart, onHoldCancel)
+                model.phase == NightPhase.CONDITIONING && !model.quiet -> ConditioningContent(model, onEnd, onHoldStart, onHoldCancel, onQuiet = onQuiet)
                 model.isFinished -> NightComplete(onOpenSummary)
-                else -> NightContent(model, onTap, onEnd, onHoldStart, onHoldCancel, onMemoStart, onMemoStop, onReturn, onGlyph)
+                else -> NightContent(model, onTap, onEnd, onHoldStart, onHoldCancel, onMemoStart, onMemoStop, onReturn, onGlyph, onQuiet)
             }
         }
     }
@@ -144,8 +146,9 @@ private fun NightContent(
     onMemoStop: () -> Unit,
     onReturn: (ReturnAction) -> Unit,
     onGlyph: (PhenomenonTag) -> Unit,
+    onQuiet: (Boolean) -> Unit,
 ) {
-    val waking = model.phase == NightPhase.WBTB_WAKE
+    val waking = model.phase == NightPhase.WBTB_WAKE && !model.quiet
     val tapLabel = stringResource(if (waking) R.string.night_tap_wake else R.string.night_tap_bookmark)
     val showControlsLabel = stringResource(R.string.night_show_controls)
     val memoLabel = stringResource(if (model.recordingMemo) R.string.night_memo_stop else R.string.night_memo_start)
@@ -251,6 +254,14 @@ private fun NightContent(
                                 }
                                 customActions =
                                     buildList {
+                                        if (!model.quiet && !model.captureOnly) {
+                                            add(
+                                                CustomAccessibilityAction("Quiet until morning") {
+                                                    onQuiet(true)
+                                                    true
+                                                },
+                                            )
+                                        }
                                         if (canLabel) {
                                             PhenomenonTag.entries.forEach { tag ->
                                                 add(
@@ -327,6 +338,7 @@ private fun NightContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (!blindState.awaitingReleaseAfterReveal) QuietAction(model, onQuiet)
                     if (model.captureFailed) Text("A bookmark could not be saved.")
                     if (canLabel && !blindState.awaitingReleaseAfterReveal) {
                         PhenomenonTag.entries.chunked(2).forEach { pair ->
@@ -496,5 +508,35 @@ internal fun ReturnWitness(fullScreen: Boolean = false, done: (Boolean) -> Unit)
         contentAlignment = Alignment.Center,
     ) {
         if (!touching) Text("Rest a finger for 2 seconds, then let go comfortably", color = NightSafePrimaryText)
+    }
+}
+
+@Composable internal fun QuietAction(model: NightScreenModel, change: (Boolean) -> Unit) {
+    if (model.captureOnly) {
+        Text("Capture only")
+        return
+    }
+    var confirm by remember(model.quiet) { mutableStateOf(false) }
+    if (model.quietFailed) {
+        Text("Quiet is active but could not be saved. It may not survive a restart.")
+    } else if (model.quiet) {
+        Text("Quiet until morning · Capture is on")
+    }
+    OutlinedButton(onClick = {
+        if (!model.quiet) {
+            change(true)
+        } else if (confirm) {
+            change(false)
+        } else {
+            confirm = true
+        }
+    }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("night_quiet")) {
+        Text(
+            when {
+                !model.quiet -> "Quiet until morning"
+                confirm -> "Confirm resume"
+                else -> "Resume experimental cues"
+            },
+        )
     }
 }

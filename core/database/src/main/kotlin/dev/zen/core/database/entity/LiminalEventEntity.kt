@@ -17,7 +17,7 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index(value = ["session_id"]), Index(value = ["event_uuid"], unique = true)],
+    indices = [Index(value = ["session_id"]), Index(value = ["event_uuid"], unique = true), Index(value = ["cue_uuid"], unique = true)],
 )
 data class LiminalEventEntity(
     @PrimaryKey(autoGenerate = true)
@@ -52,4 +52,7 @@ data class LiminalEventEntity(
     val phenomenonTag: String? = null,
     @ColumnInfo(name = "event_uuid")
     val eventUuid: String? = null,
+    @ColumnInfo(name = "delivery_status") val deliveryStatus: String? = null,
+    @ColumnInfo(name = "suppression_reason") val suppressionReason: String? = null,
+    @ColumnInfo(name = "cue_uuid") val cueUuid: String? = null,
 )

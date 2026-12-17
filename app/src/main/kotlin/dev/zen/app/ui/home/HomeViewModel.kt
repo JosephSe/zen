@@ -41,6 +41,7 @@ import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.domain.SilenceContract
 import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.session.LiminalController
 import dev.zen.feature.liminal.session.NightStartResult
@@ -108,6 +109,10 @@ data class HubLiminalUi(
 )
 
 data class HomeUiState(
+    val captureOnly: Boolean = false,
+    val nightPulses: Int = 1,
+    val nightConditioning: Boolean = true,
+    val cutoffMinute: Int = 480,
     val activePractice: ActivePracticeType = ActivePracticeType.NONE,
     val activeSanctum: ActiveSanctumUi? = null,
     val selectedFace: SanctumFace = SanctumFace.SIT,
@@ -580,6 +585,7 @@ class HomeViewModel internal constructor(
                 nightSafeLatched = core.settings.nightSafeLatched,
                 primarySequence = core.primarySequence,
                 liminalSummary = liminalUi,
+                captureOnly = core.settings.captureOnly || core.settings.liminalWristCue != "OFF", nightPulses = core.settings.nightPulses, nightConditioning = core.settings.nightConditioning, cutoffMinute = core.settings.cutoffMinute,
                 sitExceptions = sitExceptions,
                 tonightExceptions = tonightExceptions,
                 watchReachable = aux.watch,
@@ -649,13 +655,6 @@ class HomeViewModel internal constructor(
                         LiminalConfig.DEFAULT_SILENCE_GATE
                     }
                 val wristAllowed = wristLink?.transportAvailable == true
-                val wristCue =
-                    if (wristAllowed) {
-                        runCatching { WristCueMode.valueOf(latestSettings.liminalWristCue) }
-                            .getOrDefault(WristCueMode.OFF)
-                    } else {
-                        WristCueMode.OFF
-                    }
                 val config =
                     LiminalConfig(
                         mode = LiminalMode.PASSIVE_TLR,
@@ -665,7 +664,9 @@ class HomeViewModel internal constructor(
                         voiceRecall = latestSettings.liminalVoiceRecall,
                         glyphs = latestSettings.silentGlyphs,
                         wristGate = wristAllowed && latestSettings.liminalWristGate,
-                        wristCue = wristCue,
+                        ladderPulsesPerWindow = latestSettings.nightPulses.coerceIn(1, 3),
+                        runBedtimeConditioning = latestSettings.nightConditioning,
+                        contract = SilenceContract(latestSettings.captureOnly || latestSettings.liminalWristCue != "OFF", latestSettings.cutoffMinute),
                     )
                 when (controller.start(config)) {
                     NightStartResult.STARTED -> {

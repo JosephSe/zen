@@ -57,4 +57,5 @@ data class LiminalSessionEntity(
     @ColumnInfo(name = "bridge_descriptor_json") val bridgeDescriptorJson: String? = null,
     @ColumnInfo(name = "bridge_source_session_id") val bridgeSourceSessionId: Long? = null,
     @ColumnInfo(name = "bridge_familiar") val bridgeFamiliar: Boolean? = null,
+    @ColumnInfo(name = "output_contract_json") val outputContractJson: String? = null,
 )

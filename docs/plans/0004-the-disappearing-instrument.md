@@ -1060,9 +1060,11 @@ Implementation details and pending physical checks are in [F1 engineering notes]
 
 ### F6 — Ship Silence Covenant
 
-- [ ] Explicit all-output contract including wake/conditioning; versioned budget/shelter/receipt reducer.
+- [x] Explicit all-output contract including wake/conditioning; versioned budget/shelter/receipt reducer.
 - [ ] Strict-silent fail-closed delivery and Quiet-until-morning; v13 migration.
-- [ ] Factual attempted/emitted/uncertain/skipped trace and claim-before-effect recovery.
+- [x] Factual attempted/emitted/uncertain/skipped trace and claim-before-effect recovery.
+
+The [phone implementation](0004-deviations.md#f6--silence-covenant) includes Quiet until morning and Room v13. Both wrist choices remain unavailable pending transport approval and hardware trials.
 
 **Gate:** state-space tests for nine-pulse ceiling, total duration, cutoff, repeated shelter, recording, source changes, DND, mute, receipt loss, watch charging, and death on each send/ack boundary. Physical shared-room test: disconnect/watch power-off at each pulse; strict-silent never produces phone sound or substitutes a phone buzz. Silence survives phone/watch restart; no deferred cue burst. If wrist release is still blocked, ship phone sound budgets/capture shelter and Capture-only; keep wrist options unavailable.
 

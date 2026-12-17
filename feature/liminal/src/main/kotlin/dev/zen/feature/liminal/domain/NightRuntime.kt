@@ -38,6 +38,7 @@ enum class NightEventKind {
     GHOST_CUE_FIRED,
     GHOST_CUE_DEFERRED,
     CALIBRATION_SKIPPED,
+    OUTPUT_REPORT,
     USER_BOOKMARK,
 }
 
@@ -127,6 +128,8 @@ data class NightRuntime(
     val claimedOutputSeq: Int? = null,
     val anchor: ReturnAnchor? = null,
     val captureFailed: Boolean = false,
+    val quietFailed: Boolean = false,
+    val outputs: NightOutputs = NightOutputs(),
 ) {
     val isFinished: Boolean get() = phase == NightPhase.FINISHED
 

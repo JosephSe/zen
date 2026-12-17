@@ -181,3 +181,11 @@ U4.1–U4.3 are implemented on this branch. The plan checkboxes stay open until 
 - Listening uses a 60-minute cumulative budget. Optional listening while paused shares that budget and has its own 5-minute cumulative cap. A live elapsed-time anchor charges downtime conservatively across restarts. Reacquisition requires two quiet seconds. Failed persistence produces no acknowledgement.
 - Automated tests exercise pair timing, noisy and missing samples, third impacts, output masks, stale commands, failed writes, adjacent Count stages, wait cancellation, recovery, one-time bell delivery, budget exhaustion, accessible fallback and schema migration.
 - The physical gate remains open. For each case and surface, record at least 98 accepted of 100 deliberate pairs with zero extra beads, zero accepted commands during two hours of ordinary movement and output fixtures, perceptible feedback in the owner’s actual posture, and power and interference results. These are acceptance samples only. If gentle movement or feedback fails, use the existing controls.
+
+## F6 — Silence Covenant
+
+- In Tonight → Review tonight, choose Capture-only or phone sound. Both wrist modes remain unavailable under the stock offline transport policy. This implements the phone fallback in the F6 gate. Wrist commands, receipts and restart testing remain open.
+- Phone sound defaults to one fixed-level pulse per window. Up to three pulses per window across three windows allow at most nine pulses and 27 seconds of scheduled cue sound. Review conditioning, wake and return separately. The cutoff uses both the chosen local time and an elapsed-time limit.
+- A bookmark or memo starts a 12-minute quiet period. Further captures extend it. Quiet until morning stops output and keeps capture available. If saving fails, the screen warns that quiet may be lost on restart.
+- Room v13 records claims before playback. The morning trace distinguishes playback starts from uncertain claims and skipped cues after recall. A playback start cannot establish whether anyone heard it.
+- Automated checks cover budgets, clock changes, shelter, recording, route changes, mute, interruption policy, failed writes, migration and interrupted playback claims. Follow the [field guide](0004-field-guide.html#F6) for device checks. Physical shared-room, restart and overnight trials remain open.

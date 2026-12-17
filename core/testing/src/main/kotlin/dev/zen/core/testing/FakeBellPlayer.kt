@@ -32,6 +32,7 @@ class FakeBellPlayer : BellPlayer {
     override fun launch(cue: BellCue, settings: BellPlaybackSettings): Job {
         jobs.forEach { it.cancel() }
         played += cue to settings
+        settings.onNightEmission?.invoke()
         val job = CompletableDeferred<Unit>()
         jobs += job
         _isPlaying.value = true

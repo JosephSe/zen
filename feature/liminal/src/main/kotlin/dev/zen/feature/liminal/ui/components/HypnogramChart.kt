@@ -273,7 +273,7 @@ fun HypnogramChart(
                             }
                         }
 
-                        NightEventKind.CALIBRATION_SKIPPED, NightEventKind.GHOST_CUE_DEFERRED ->
+                        NightEventKind.OUTPUT_REPORT, NightEventKind.CALIBRATION_SKIPPED, NightEventKind.GHOST_CUE_DEFERRED ->
                             drawCircle(cueColor.copy(alpha = 0.65f), 2.5.dp.toPx(), Offset(px, baseY - 6.dp.toPx()))
 
                         NightEventKind.USER_BOOKMARK -> {

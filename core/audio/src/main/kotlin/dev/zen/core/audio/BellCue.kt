@@ -23,6 +23,8 @@ data class BellPlaybackSettings(
     val attenuationDb: Float = 0f,
     /** Software raised-cosine fade-in per strike; `0` keeps the synthesized attack. */
     val fadeInMs: Long = 0L,
+    val nightDeadlineElapsed: Long? = null,
+    val onNightEmission: (() -> Unit)? = null,
 )
 
 /**

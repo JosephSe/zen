@@ -91,7 +91,7 @@ class LiminalTimelineTest {
         assertThat(windowStarts).containsExactly(ms(4.hours + 45.minutes), ms(5.hours + 25.minutes), ms(6.hours + 5.minutes)).inOrder()
         val firstWindow = ghost.filter { it.windowIndex == 0 }
         assertThat(firstWindow.map { it.atElapsed - firstWindow.first().atElapsed }).containsExactly(0L, 90_000L, 180_000L).inOrder()
-        assertThat(firstWindow.map { it.levelDb }).containsExactly(-34f, -32.5f, -31f).inOrder()
+        assertThat(firstWindow.map { it.levelDb }).containsExactly(-34f, -34f, -34f).inOrder()
         assertThat(ghost).hasSize(9)
         assertThat(night.endsAtElapsed).isEqualTo(ghost.last().atElapsed + ms(30.minutes))
     }
@@ -197,7 +197,7 @@ class LiminalTimelineTest {
 
         assertThat(night.pendingCues.none { it.kind == CueKind.GHOST }).isTrue()
         assertThat(wake.map { it.atElapsed - night.sleepStartElapsed }).containsExactly(ms(5.hours), ms(5.hours) + 22_500L, ms(5.hours) + 45_000L).inOrder()
-        assertThat(wake.map { it.levelDb }).containsExactly(-26f, -23f, -20f).inOrder()
+        assertThat(wake.map { it.levelDb }).containsExactly(-26f, -26f, -26f).inOrder()
         assertThat(night.endsAtElapsed).isNull()
 
         val (waking, rung) = runUntil(night, wake.first().atElapsed)

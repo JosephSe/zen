@@ -48,6 +48,10 @@ data class ZenSettings(
     val liminalWristGate: Boolean = false,
     /** Ghost Chime delivery with a watch: `OFF`, `WITH_CHIME` or `WRIST_ONLY` (plan 0003 §5.2). */
     val liminalWristCue: String = "OFF",
+    val captureOnly: Boolean = false,
+    val nightPulses: Int = 1,
+    val cutoffMinute: Int = 480,
+    val nightConditioning: Boolean = true,
 ) {
     val nightWindowSchedule: NightWindowSchedule
         get() = NightWindowSchedule(nightWindowStartMinutes, nightWindowEndMinutes)

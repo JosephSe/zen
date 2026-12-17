@@ -64,11 +64,11 @@ object LiminalTimeline {
     const val CONDITIONING_BOOST_DB = 4f
 
     val LADDER_SPACING_MS = 90.seconds.inWholeMilliseconds
-    val LADDER_STEPS_DB = listOf(0f, 1.5f, 3f)
+    val LADDER_STEPS_DB = listOf(0f, 0f, 0f)
 
-    /** Wake bowl: up to three attempts over 45 s, each louder; unanswered → passive fallback. */
+    /** Wake bowl: up to three attempts over 45 s, at a fixed level; unanswered → passive fallback. */
     val WAKE_ATTEMPT_OFFSETS_MS = listOf(0L, 22_500L, 45_000L)
-    val WAKE_BOOST_DB = listOf(10f, 13f, 16f)
+    val WAKE_BOOST_DB = listOf(10f, 10f, 10f)
     val WAKE_TIMEOUT_MS = 60.seconds.inWholeMilliseconds
     const val NOD_BOOST_DB = 4f
 
@@ -91,6 +91,15 @@ object LiminalTimeline {
     private const val MAX_DB = 0f
 
     fun start(config: LiminalConfig, nowElapsed: Long, nowWall: Long): NightRuntime {
+        val cutoff = config.contract.cutoff(nowWall)
+        val outputs = NightOutputs(cutoff, nowElapsed + (cutoff - nowWall))
+        if (config.contract.captureOnly) {
+            val silent = config.copy(mode = LiminalMode.PASSIVE_TLR, runBedtimeConditioning = false, wristGate = false, bridge = null, returnPolicy = ReturnAnchorPolicy())
+            return NightRuntime(
+                silent, nowElapsed, nowWall, nowElapsed, NightPhase.SILENCE_GATE, emptyList(),
+                listOf(NightBoundary(NightBoundaryKind.NIGHT_END, outputs.cutoffElapsed)), endsAtElapsed = outputs.cutoffElapsed, outputs = outputs,
+            )
+        }
         val floor = config.profile.whisperFloorDb
         val conditioning =
             if (config.runBedtimeConditioning) {
@@ -109,7 +118,7 @@ object LiminalTimeline {
         when (config.mode) {
             LiminalMode.PASSIVE_TLR -> {
                 val gateEnd = sleepStart + config.silenceGate.inWholeMilliseconds
-                val count = config.cueWindowCount.coerceAtLeast(1)
+                val count = config.cueWindowCount.coerceIn(1, 3)
                 val slot = config.remWindowSpan.inWholeMilliseconds / count
                 laterCues = ghostWindows(config, (0 until count).map { gateEnd + it * slot })
                 endsAt = laterCues.maxOf { it.atElapsed } + AFTERGLOW_MS
@@ -133,6 +142,7 @@ object LiminalTimeline {
                 config = config,
                 startedElapsed = nowElapsed,
                 startedWall = nowWall,
+                outputs = outputs,
                 sleepStartElapsed = sleepStart,
                 phase = if (config.runBedtimeConditioning) NightPhase.CONDITIONING else NightPhase.SILENCE_GATE,
                 pendingCues = (conditioning + laterCues).sortedBy { it.atElapsed },
@@ -223,9 +233,17 @@ object LiminalTimeline {
                 night = night.copy(pendingCues = night.pendingCues.drop(1))
                 // The window opened (or was missed): the evidence gathered for it is spent.
                 if (cue.kind == CueKind.GHOST && cue.pulseIndex == 0) night = night.copy(stillnessSampling = false)
-                if (candidate != null) missed++
+                candidate?.let { prior ->
+                    missed++
+                    night = night.copy(outputs = night.outputs.record(prior, Suppression.STALE, night.startedElapsed))
+                }
                 candidate = null
-                if (nowElapsed - cue.atElapsed <= LATE_TOLERANCE_MS) candidate = cue else missed++
+                if (nowElapsed - cue.atElapsed <= LATE_TOLERANCE_MS) {
+                    candidate = cue
+                } else {
+                    missed++
+                    night = night.copy(outputs = night.outputs.record(cue, NightOutputPolicy.reason(night, cue, nowElapsed, night.wallTimeOf(nowElapsed)) ?: Suppression.STALE, night.startedElapsed))
+                }
             }
         }
         if (!changed) return NightTransition(runtime, null)
@@ -250,6 +268,7 @@ object LiminalTimeline {
      * the wrist) is ignored.
      */
     fun tap(runtime: NightRuntime, nowElapsed: Long): NightTapResult = when {
+        !runtime.isFinished && runtime.outputs.quiet -> bookmark(runtime, nowElapsed)
         runtime.isFinished || runtime.phase == NightPhase.CONDITIONING -> NightTapResult(runtime, NightTapKind.IGNORED)
         runtime.phase == NightPhase.WBTB_WAKE -> NightTapResult(acknowledgeWake(runtime, nowElapsed), NightTapKind.WAKE_ACKNOWLEDGED)
         else -> bookmark(runtime, nowElapsed)
@@ -330,7 +349,7 @@ object LiminalTimeline {
 
     /** Adds the WBTB Ghost Chime windows at `anchor + wbtbReboundOffsets` and the night's end. */
     private fun scheduleRebound(night: NightRuntime, anchor: Long): NightRuntime {
-        val windows = ghostWindows(night.config, night.config.wbtbReboundOffsets.map { anchor + it.inWholeMilliseconds })
+        val windows = ghostWindows(night.config, night.config.wbtbReboundOffsets.take(3).map { anchor + it.inWholeMilliseconds })
         val cues = (night.pendingCues + windows).sortedBy { it.atElapsed }
         val endsAt = (cues.maxOfOrNull { it.atElapsed } ?: anchor) + AFTERGLOW_MS
         return withStillnessSample(
@@ -386,6 +405,7 @@ object LiminalTimeline {
         val night =
             runtime.copy(
                 pendingCues = kept,
+                outputs = withheld.fold(runtime.outputs.shelter(nowElapsed)) { state, cue -> state.record(cue, Suppression.SHELTER, runtime.startedElapsed) },
                 events = runtime.events + NightEvent(NightEventKind.USER_BOOKMARK, nowElapsed),
                 pulsesCancelled = runtime.pulsesCancelled + withheld.size,
                 transitionSeq = runtime.transitionSeq + 1,

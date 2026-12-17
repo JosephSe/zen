@@ -20,7 +20,7 @@ enum class WristCueMode {
     /** Sound plus a feather-light wrist tap. */
     WITH_CHIME,
 
-    /** Wrist tap only: no sound in the bedroom. Falls back to sound when the watch is not reachable. */
+    /** Wrist tap only: no sound in the bedroom. Unavailable until transport and physical checks pass. */
     WRIST_ONLY,
 }
 
@@ -50,8 +50,8 @@ data class LiminalConfig(
     val silenceGate: Duration = DEFAULT_SILENCE_GATE,
     val remWindowSpan: Duration = 2.hours,
     val cueWindowCount: Int = 3,
-    /** `1..3` pulses, 90 s apart at `+0.0, +1.5, +3.0` dB. */
-    val ladderPulsesPerWindow: Int = 3,
+    /** `1..3` pulses, 90 s apart at the calibrated level. */
+    val ladderPulsesPerWindow: Int = 1,
     val wbtbWakeAt: Duration = 5.hours,
     val wbtbBridgeDuration: Duration = 8.minutes,
     val wbtbReboundOffsets: List<Duration> = listOf(20.minutes, 35.minutes, 50.minutes),
@@ -67,6 +67,7 @@ data class LiminalConfig(
     val bridge: NightBridgeSelection? = null,
     val returnPolicy: ReturnAnchorPolicy = ReturnAnchorPolicy(),
     val glyphs: Boolean = false,
+    val contract: SilenceContract = SilenceContract(),
 ) {
     /** A gate samples ahead of each window: the mattress accelerometer or the watch. */
     val sensesStillness: Boolean get() = placementMode == PlacementMode.MATTRESS_PILLOW || wristGate

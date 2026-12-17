@@ -36,6 +36,9 @@ data class NightLogEvent(
     val captureUncertaintyMs: Long? = null,
     val editedAtWall: Long? = null,
     val eventDetail: String? = null,
+    val deliveryStatus: String? = null,
+    val suppressionReason: String? = null,
+    val cueUuid: String? = null,
 )
 
 /** A finished night as read back from `liminal_sessions` + `liminal_events`. */
@@ -62,6 +65,7 @@ data class NightRecord(
     val carried: Boolean = false,
     val familiar: Boolean? = null,
     val observation: NightAnchorObservation? = null,
+    val contract: ContractRecord? = null,
 ) {
     /**
      * Lights-out: three minutes after the start when conditioning ran (any pulse played or it
@@ -96,7 +100,7 @@ object SweetSpots {
      * bookmarks after the same cue yield one spot, credited to the first of them.
      */
     fun find(events: List<NightLogEvent>): List<SweetSpot> {
-        val cues = events.filter { it.kind == NightEventKind.GHOST_CUE_FIRED && it.levelDb != null }.sortedBy { it.atWall }
+        val cues = events.filter { it.kind == NightEventKind.GHOST_CUE_FIRED && it.levelDb != null && (it.deliveryStatus == null || it.deliveryStatus == "EMITTED") }.sortedBy { it.atWall }
         val spots = mutableListOf<SweetSpot>()
         events
             .filter { it.kind == NightEventKind.USER_BOOKMARK }

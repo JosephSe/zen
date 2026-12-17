@@ -18,6 +18,20 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ZenMigrationsTest {
+    @Test fun twelveToThirteenNeverInfersLegacyDelivery() {
+        helper.createDatabase(DB_NAME, 12).use { db ->
+            insertNightWithBookmark(db)
+            db.execSQL("UPDATE liminal_events SET kind='GHOST_CUE_FIRED'")
+        }
+        helper.runMigrationsAndValidate(DB_NAME, 13, true, ZenMigrations.MIGRATION_12_13).use { db ->
+            db.query("SELECT delivery_status,cue_uuid FROM liminal_events").use {
+                assertThat(it.moveToFirst()).isTrue()
+                assertThat(it.getString(0)).isEqualTo("LEGACY_ATTEMPT")
+                assertThat(it.isNull(1)).isTrue()
+            }
+        }
+    }
+
     @Test fun elevenToTwelveGroundIsOptIn() {
         helper.createDatabase(DB_NAME, 11).close()
         helper.runMigrationsAndValidate(DB_NAME, 12, true, ZenMigrations.MIGRATION_11_12).use { db ->

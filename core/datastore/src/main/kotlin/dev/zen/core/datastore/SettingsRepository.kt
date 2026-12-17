@@ -103,6 +103,10 @@ constructor(
             prefs[KEY_LIMINAL_SILENCE_GATE_MINUTES] = updated.liminalSilenceGateMinutes
             prefs[KEY_LIMINAL_WRIST_GATE] = updated.liminalWristGate
             prefs[KEY_LIMINAL_WRIST_CUE] = updated.liminalWristCue
+            prefs[KEY_NIGHT_CONDITIONING] = updated.nightConditioning
+            prefs[KEY_CUTOFF_MINUTE] = updated.cutoffMinute
+            prefs[KEY_NIGHT_PULSES] = updated.nightPulses
+            prefs[KEY_CAPTURE_ONLY] = updated.captureOnly
         }
     }
 
@@ -210,6 +214,10 @@ constructor(
             liminalSilenceGateMinutes = sanitizedGate(this[KEY_LIMINAL_SILENCE_GATE_MINUTES] ?: defaults.liminalSilenceGateMinutes),
             liminalWristGate = this[KEY_LIMINAL_WRIST_GATE] ?: defaults.liminalWristGate,
             liminalWristCue = this[KEY_LIMINAL_WRIST_CUE]?.takeIf { it.isNotBlank() } ?: defaults.liminalWristCue,
+            nightConditioning = this[KEY_NIGHT_CONDITIONING] ?: defaults.nightConditioning,
+            cutoffMinute = this[KEY_CUTOFF_MINUTE] ?: defaults.cutoffMinute,
+            nightPulses = this[KEY_NIGHT_PULSES] ?: defaults.nightPulses,
+            captureOnly = this[KEY_CAPTURE_ONLY] ?: defaults.captureOnly,
         )
     }
 
@@ -258,5 +266,9 @@ constructor(
         val KEY_LIMINAL_SILENCE_GATE_MINUTES = intPreferencesKey("liminal_silence_gate_minutes")
         val KEY_LIMINAL_WRIST_GATE = booleanPreferencesKey("liminal_wrist_gate")
         val KEY_LIMINAL_WRIST_CUE = stringPreferencesKey("liminal_wrist_cue")
+        val KEY_NIGHT_CONDITIONING = booleanPreferencesKey("night_conditioning")
+        val KEY_CUTOFF_MINUTE = intPreferencesKey("cutoff_minute")
+        val KEY_NIGHT_PULSES = intPreferencesKey("night_pulses")
+        val KEY_CAPTURE_ONLY = booleanPreferencesKey("capture_only")
     }
 }

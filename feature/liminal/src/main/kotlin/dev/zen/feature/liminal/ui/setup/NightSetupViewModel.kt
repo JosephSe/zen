@@ -27,6 +27,7 @@ import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightBridgeSelection
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.ReturnAnchorPolicy
+import dev.zen.feature.liminal.domain.SilenceContract
 import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.session.LiminalController
 import dev.zen.feature.liminal.session.NightStartResult
@@ -63,6 +64,9 @@ data class NightChoices(
     val wristCue: WristCueMode = WristCueMode.OFF,
     val returnPolicy: ReturnAnchorPolicy = ReturnAnchorPolicy(),
     val glyphs: Boolean = false,
+    val captureOnly: Boolean = false,
+    val pulses: Int = 1,
+    val cutoffMinute: Int = 480,
 )
 
 /** Wall-clock preview of tonight's plan if started now. */
@@ -255,7 +259,9 @@ class NightSetupViewModel private constructor(
                     }.getOrDefault(ReturnAnchorPolicy()),
                     silenceGateMinutes = saved.liminalSilenceGateMinutes,
                     wristGate = saved.liminalWristGate,
-                    wristCue = WristCueMode.entries.firstOrNull { it.name == saved.liminalWristCue } ?: WristCueMode.OFF,
+                    captureOnly = saved.captureOnly || saved.liminalWristCue != "OFF",
+                    pulses = saved.nightPulses.coerceIn(1, 3), cutoffMinute = saved.cutoffMinute.coerceIn(0, 1439),
+                    conditioning = saved.nightConditioning,
                 )
             choices.value =
                 if (last == null) {
@@ -269,6 +275,8 @@ class NightSetupViewModel private constructor(
                 }
         }
     }
+
+    fun contract(capture: Boolean, pulses: Int, cutoff: Int) = edit { it.copy(captureOnly = capture, pulses = pulses.coerceIn(1, 3), cutoffMinute = cutoff.coerceIn(0, 1439)) }
 
     fun onModeSelected(mode: LiminalMode) = edit { it.copy(mode = mode) }
 
@@ -343,11 +351,6 @@ class NightSetupViewModel private constructor(
         viewModelScope.launch { settings.update { it.copy(liminalWristGate = enabled) } }
     }
 
-    fun onWristCueSelected(mode: WristCueMode) {
-        edit { it.copy(wristCue = mode) }
-        viewModelScope.launch { settings.update { it.copy(liminalWristCue = mode.name) } }
-    }
-
     fun onMicDenied() {
         onVoiceRecallChanged(false)
         flags.value = flags.value.copy(micDenied = true)
@@ -381,7 +384,9 @@ class NightSetupViewModel private constructor(
         stopAudition()
         flags.value = Flags(starting = true)
         viewModelScope.launch {
-            val result = controller.start(config(state.choices, profile, mic.granted()).copy(bridge = bridge))
+            val choice = state.choices
+            val result = controller.start(config(choice, profile, mic.granted()).copy(bridge = bridge.takeUnless { choice.captureOnly }))
+            if (result == NightStartResult.STARTED) settings.update { it.copy(captureOnly = choice.captureOnly, nightPulses = choice.pulses, cutoffMinute = choice.cutoffMinute, nightConditioning = choice.conditioning, liminalWristCue = "OFF") }
             val ownNightRunning = controller.night.value?.runtime?.isFinished == false
             flags.value = Flags(busy = result == NightStartResult.BUSY && !ownNightRunning, rejected = result == NightStartResult.NEEDS_CALIBRATION)
             if (result == NightStartResult.STARTED || ownNightRunning) onStarted()
@@ -432,7 +437,9 @@ class NightSetupViewModel private constructor(
             glyphs = choices.glyphs,
             silenceGate = choices.silenceGateMinutes.takeIf { it > 0 }?.minutes ?: LiminalConfig.DEFAULT_SILENCE_GATE,
             wristGate = choices.wristGate,
-            wristCue = choices.wristCue,
+            wristCue = WristCueMode.OFF,
+            ladderPulsesPerWindow = choices.pulses,
+            contract = SilenceContract(choices.captureOnly, choices.cutoffMinute),
         )
     }
 }

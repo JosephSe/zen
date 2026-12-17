@@ -35,12 +35,17 @@ import dev.zen.feature.liminal.data.BridgeStore
 import dev.zen.feature.liminal.data.VoiceMemoRecorder
 import dev.zen.feature.liminal.data.VoiceMemoStore
 import dev.zen.feature.liminal.domain.AcousticProfile
+import dev.zen.feature.liminal.domain.ContractRecord
 import dev.zen.feature.liminal.domain.CueKind
+import dev.zen.feature.liminal.domain.Delivery
 import dev.zen.feature.liminal.domain.GateDecision
 import dev.zen.feature.liminal.domain.LiminalConfig
+import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightOutcome
+import dev.zen.feature.liminal.domain.NightOutputPolicy
+import dev.zen.feature.liminal.domain.NightOutputs
 import dev.zen.feature.liminal.domain.NightPhase
 import dev.zen.feature.liminal.domain.NightRuntime
 import dev.zen.feature.liminal.domain.NightTapKind
@@ -49,6 +54,8 @@ import dev.zen.feature.liminal.domain.PlannedCue
 import dev.zen.feature.liminal.domain.RecallStatus
 import dev.zen.feature.liminal.domain.ReturnAction
 import dev.zen.feature.liminal.domain.ReturnAnchorReducer
+import dev.zen.feature.liminal.domain.SilenceContract
+import dev.zen.feature.liminal.domain.Suppression
 import dev.zen.feature.liminal.domain.WristCueMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -60,6 +67,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
@@ -87,6 +95,7 @@ constructor(
     private val recallDrafts: RecallDraftStore = RecallDraftStore.None,
     private val bridges: BridgeStore? = null,
     private val sampler: ReturnSampler? = null,
+    private val routeCheck: NightRouteCheck? = null,
 ) : LiminalController,
     WristCueDeclineHandler {
     constructor(
@@ -149,7 +158,29 @@ constructor(
         }
     }
 
+    override suspend fun setQuiet(quiet: Boolean) {
+        val saved = mutex.withLock {
+            val active = _night.value ?: return
+            val rt = active.runtime
+            if (rt.isFinished || rt.outputs.quiet == quiet || rt.config.contract.captureOnly) return
+            val now = clock.elapsedRealtime()
+            if (quiet) stopCue()
+            val state = rt.outputs.copy(quiet = quiet, quietThrough = if (quiet) rt.outputs.quietThrough else now)
+            val next = rt.copy(
+                outputs = state,
+                transitionSeq = rt.transitionSeq + 1,
+                stillnessSampling = false,
+                anchor = rt.anchor?.copy(blockStart = null),
+            )
+            val persisted = commit(active.token, next)
+            if (!persisted && quiet) retainSilence(active, next.copy(quietFailed = true))
+            persisted
+        }
+        if (saved && quiet) sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, clock.elapsedRealtime()) { it.pausedCue() }
+    }
+
     private fun reserve(runtime: NightRuntime): NightRuntime {
+        if (runtime.outputs.quiet || runtime.outputs.recording || clock.elapsedRealtime() >= runtime.outputs.cutoffElapsed) return runtime
         val state = runtime.anchor ?: return runtime
         if (runtime.phase != NightPhase.OBSERVING_RETURN || _recordingMemo.value || sampler?.possible(runtime) != true) return runtime
         return runtime.copy(anchor = ReturnAnchorReducer.reserve(state, clock.elapsedRealtime()))
@@ -157,10 +188,10 @@ constructor(
 
     private fun syncObservation(token: String, runtime: NightRuntime, previous: ActiveNight?) {
         val state = runtime.anchor
-        if (!runtime.isFinished && previous?.token == token && previous.runtime.anchor == state) return
+        if (!runtime.isFinished && previous?.token == token && previous.runtime.anchor == state && previous.runtime.outputs.quiet == runtime.outputs.quiet) return
         observationJob?.cancel()
         observationJob = null
-        if (runtime.isFinished || state?.blockStart == null || sampler == null) return
+        if (runtime.isFinished || runtime.outputs.quiet || runtime.outputs.recording || state?.blockStart == null || sampler == null) return
         observationJob = appScope.launch {
             val evidence = try {
                 sampler.collect(token, runtime)
@@ -192,6 +223,11 @@ constructor(
         val started =
             mutex.withLock {
                 if (_night.value?.runtime?.isFinished == false) return@withLock false
+                if (!config.contract.captureOnly && (config.bridge == null || config.mode == LiminalMode.WBTB_CANWILD) &&
+                    routeCheck?.reason(config, false) == Suppression.CALIBRATION
+                ) {
+                    return NightStartResult.NEEDS_CALIBRATION
+                }
                 if (config.profile.totemSoundId.startsWith(ResonanceCatalog.PREFIX) ||
                     (config.bridge != null && bridges?.canArm(config) != true)
                 ) {
@@ -206,7 +242,7 @@ constructor(
                 true
             }
         if (!started) return NightStartResult.BUSY
-        config.bridge?.let {
+        config.bridge?.takeUnless { config.contract.captureOnly }?.let {
             consumeDraft(config)
             haptics.armedReady()
         }
@@ -240,6 +276,10 @@ constructor(
     private fun suppressAfterFailure(active: ActiveNight, result: NightTapResult) {
         if (result.kind != NightTapKind.BOOKMARKED) return
         val quiet = result.runtime.copy(events = active.runtime.events, captureFailed = true)
+        retainSilence(active, quiet)
+    }
+
+    private fun retainSilence(active: ActiveNight, quiet: NightRuntime) {
         _night.value = active.copy(runtime = quiet)
         syncSampling(quiet)
         syncObservation(active.token, quiet, active)
@@ -299,7 +339,7 @@ constructor(
                 val repeated = last != null && last.inputSource == input.source.name && last.originalTag == tag?.name &&
                     nowElapsed - last.atElapsed in 0L until 800L
                 val result = when {
-                    runtime.phase == NightPhase.WBTB_WAKE || runtime.phase == NightPhase.CONDITIONING || runtime.isFinished ->
+                    (!runtime.outputs.quiet && (runtime.phase == NightPhase.WBTB_WAKE || runtime.phase == NightPhase.CONDITIONING)) || runtime.isFinished ->
                         LiminalTimeline.tap(runtime, nowElapsed)
 
                     episode != null -> {
@@ -390,13 +430,13 @@ constructor(
             mutex.withLock {
                 val active = _night.value ?: return@withLock null
                 val runtime = active.runtime
-                val allowed = runtime.config.voiceRecall && !runtime.isFinished && runtime.phase !in NO_MEMO_PHASES
+                val allowed = runtime.config.voiceRecall && !runtime.isFinished && (runtime.outputs.quiet || runtime.phase !in NO_MEMO_PHASES)
                 if (!allowed) return@withLock null
                 val result = LiminalTimeline.tap(runtime, now)
                 if (result.kind != NightTapKind.BOOKMARKED) return@withLock null
                 stopCue()
                 val event = result.runtime.events.last().copy(eventUuid = UUID.randomUUID().toString(), inputSource = "PHONE_VOICE")
-                if (!commit(active.token, result.runtime.copy(events = runtime.events + event), suspendObservation = true)) {
+                if (!commit(active.token, result.runtime.copy(events = runtime.events + event, outputs = result.runtime.outputs.copy(recording = true)), suspendObservation = true)) {
                     suppressAfterFailure(active, result)
                     return@withLock null
                 }
@@ -411,7 +451,7 @@ constructor(
         muteForMemo()
         val file = memos.fileFor(bookmarked.name)
         if (file == null || !recorder.start(file)) {
-            unmute()
+            finishShelter(bookmarked.token)
             if (_night.value?.runtime?.anchor != null) returnAction(ReturnAction.INPUT)
             // The bookmark stands. Stay silent during observation.
             if (_night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.beadTick() }
@@ -441,7 +481,7 @@ constructor(
         memoCeiling = null
         _recordingMemo.value = false
         val length = recorder.stop()
-        unmute()
+        finishShelter(pending.token)
         if (_night.value?.runtime?.anchor != null) returnAction(ReturnAction.INPUT)
         if (length == null) {
             memos.delete(pending.name)
@@ -467,11 +507,20 @@ constructor(
         }
     }
 
+    private suspend fun finishShelter(token: String) {
+        mutex.withLock {
+            val rt = _night.value?.takeIf { it.token == token }?.runtime
+            if (rt != null && !rt.isFinished) commit(token, rt.copy(outputs = rt.outputs.shelter(clock.elapsedRealtime()).copy(recording = false)))
+            unmute()
+        }
+    }
+
     override suspend fun end() {
         stopCue()
         stopVoiceMemo()
         sensoryArbiter.stopAll()
         mutex.withLock {
+            stopCue()
             val active = _night.value ?: return@withLock
             if (active.runtime.isFinished) return@withLock
             commit(active.token, LiminalTimeline.end(active.runtime, clock.elapsedRealtime()))
@@ -480,59 +529,74 @@ constructor(
 
     override suspend fun onAlarm(token: String, sequenceNumber: Int) {
         if (_night.value == null) restoreIfNeeded()
-        var cue: PlannedCue? = null
-        var profile: AcousticProfile? = null
-        var wristCue = WristCueMode.OFF
-        val handled =
-            mutex.withLock {
-                val active = _night.value ?: return@withLock false
-                if (active.token != token || active.runtime.transitionSeq != sequenceNumber || active.runtime.isFinished) {
-                    return@withLock false
+        val handled = mutex.withLock {
+            val active = _night.value ?: return
+            if (active.token != token || active.runtime.transitionSeq != sequenceNumber || active.runtime.isFinished) return
+            var transition = LiminalTimeline.advanceDue(active.runtime, clock.elapsedRealtime())
+            val cue = transition.cue ?: return@withLock commit(token, transition.runtime)
+            val rt = transition.runtime
+            val config = rt.config
+            val carried = config.bridge != null && cue.kind in setOf(CueKind.GHOST, CueKind.CONDITIONING)
+            val profile = if (carried) requireNotNull(config.bridge).profile() else config.profile
+            suspend fun refusal(): Suppression? {
+                val pre = NightOutputPolicy.reason(rt, cue, clock.elapsedRealtime(), clock.currentTimeMillis())
+                if (pre in setOf(Suppression.ENDED, Suppression.QUIET, Suppression.SHELTER, Suppression.RECORDING, Suppression.CUTOFF)) return pre
+                val reason = routeCheck?.reason(config, carried)
+                return NightOutputPolicy.reason(
+                    rt,
+                    cue,
+                    clock.elapsedRealtime(),
+                    clock.currentTimeMillis(),
+                    matched = reason != Suppression.CALIBRATION && (!carried || bridges?.matches(config) == true),
+                    unavailable = reason ?: if (bellPlayer.isOutputStreamMuted(profile.audioOutput)) Suppression.MUTED else null,
+                )
+            }
+            var reason = refusal()
+            if (reason == null && LiminalTimeline.isGated(rt, cue)) {
+                val decision = gates.forNight(config).evaluateBeforeCue()
+                if (decision is GateDecision.Defer) {
+                    transition = LiminalTimeline.defer(transition, decision.by)
+                    return@withLock commit(token, transition.runtime)
                 }
-                var transition = LiminalTimeline.advanceDue(active.runtime, clock.elapsedRealtime())
-                val due = transition.cue
-                if (due != null && LiminalTimeline.isGated(transition.runtime, due)) {
-                    // First pulse of a window: ask the stillness gate (it stops its sensor first).
-                    val decision = gates.forNight(transition.runtime.config).evaluateBeforeCue()
-                    if (decision is GateDecision.Defer) transition = LiminalTimeline.defer(transition, decision.by)
-                }
-                val config = transition.runtime.config
-                val carried = config.bridge != null && (transition.cue?.kind == CueKind.GHOST || transition.cue?.kind == CueKind.CONDITIONING)
-                if (carried && bridges?.matches(config) != true) {
-                    // Replace the tentative fired event before committing the receipt. Never replay on regain.
-                    val rt = transition.runtime
-                    val skipped = rt.events.last().copy(kind = NightEventKind.CALIBRATION_SKIPPED, levelDb = null)
-                    transition = transition.copy(
-                        runtime = rt.copy(events = rt.events.dropLast(1) + skipped, cuesMissed = rt.cuesMissed + 1),
-                        cue = null,
+                reason = refusal()
+            }
+            val next = rt.outputs.record(cue, reason, rt.startedElapsed)
+            if (reason != null || next == rt.outputs) {
+                val events = if (cue.kind == CueKind.NOD) rt.events else rt.events.dropLast(1)
+                return@withLock commit(token, rt.copy(events = events, outputs = next, cuesMissed = rt.cuesMissed + 1))
+            }
+            val claimed = rt.copy(outputs = next, claimedOutputSeq = rt.transitionSeq)
+            if (!commit(token, claimed)) return@withLock false
+            val id = next.receipts.last().id
+            val late = refusal()
+            if (late != null) {
+                val stopped = next.copy(receipts = next.receipts.map { if (it.id == id) it.copy(status = Delivery.SKIPPED, reason = late) else it })
+                return@withLock commit(token, claimed.copy(outputs = stopped))
+            }
+            val now = clock.elapsedRealtime()
+            val deadline = minOf(
+                now + if (cue.kind == CueKind.GHOST) NightOutputPolicy.GHOST_MS else 25000L,
+                next.cutoffElapsed,
+                now + (next.cutoffWall - clock.currentTimeMillis()),
+            )
+            synchronized(cueLock) {
+                if (!micOpen && deadline > now) {
+                    cueJob = bellPlayer.launch(
+                        BellCue(soundId = soundFor(cue.kind, profile)),
+                        BellPlaybackSettings(
+                            volumePct = 100f,
+                            output = profile.audioOutput,
+                            attenuationDb = cue.levelDb,
+                            nightDeadlineElapsed = deadline,
+                            onNightEmission = { resolveOutput(token, id, Delivery.EMITTED) },
+                        ),
                     )
                 }
-                cue = transition.cue
-                profile = if (carried && cue != null) config.bridge?.profile() else config.profile
-                wristCue = transition.runtime.config.wristCue
-                val runtimeToPersist =
-                    if (transition.cue != null) {
-                        transition.runtime.copy(claimedOutputSeq = transition.runtime.transitionSeq)
-                    } else {
-                        transition.runtime
-                    }
-                // Commit even when nothing was due (an early delivery): this re-arms the alarm.
-                commit(token, runtimeToPersist)
             }
+            true
+        }
         if (!handled) return
         startService()
-        val due = cue
-        val playback = profile
-        // A wake alarm must not ring into an open voice-memo mic; save the memo first.
-        if (due?.kind == CueKind.WAKE) stopVoiceMemo()
-        if (due != null && playback != null) {
-            mutex.withLock {
-                val current = _night.value
-                if (current?.token == token && current.runtime.transitionSeq == current.runtime.claimedOutputSeq) {
-                    deliver(due, playback, wristCue)
-                }
-            }
-        }
         // A night that ends by itself closes the microphone too.
         if (_night.value?.runtime?.isFinished == true) stopVoiceMemo()
     }
@@ -587,7 +651,8 @@ constructor(
                 } else {
                     runtime
                 }
-                commit(snapshot.token, recovered)
+                val outputs = recovered.outputs.recover()
+                commit(snapshot.token, recovered.copy(outputs = if (outputs.recording) outputs.shelter(clock.elapsedRealtime()).copy(recording = false) else outputs))
             }
         if (restored) startService()
     }
@@ -598,7 +663,7 @@ constructor(
 
     /** Publishes [runtime] and makes it durable: next alarm + snapshot, or idempotent log + cleanup when finished. */
     private suspend fun commit(token: String, proposed: NightRuntime, suspendObservation: Boolean = false): Boolean {
-        val runtime = if (suspendObservation) proposed else reserve(proposed)
+        val runtime = (if (suspendObservation) proposed else reserve(proposed)).copy(quietFailed = false)
         val previous = _night.value
         _night.value = ActiveNight(token, runtime)
         syncSampling(runtime)
@@ -640,6 +705,16 @@ constructor(
     }
 
     private suspend fun log(token: String, runtime: NightRuntime, endedWall: Long): Boolean {
+        val state = runtime.outputs.recover()
+        val receipts = state.receipts.toMutableList()
+        val c = runtime.config
+        val wake = c.mode == LiminalMode.WBTB_CANWILD
+        val windows = if (wake) c.wbtbReboundOffsets.size.coerceAtMost(3) else c.cueWindowCount.coerceIn(1, 3)
+        val contract = ContractRecord(
+            c.contract, state.cutoffWall, c.runBedtimeConditioning, wake, wake && (!c.returnPolicy.observe || c.returnPolicy.nod),
+            if (c.contract.captureOnly) 0 else windows * c.ladderPulsesPerWindow.coerceIn(1, 3), state.claimedPulses, state.claimedAudioMs, state.quiet,
+        )
+
         val config = runtime.config
         return runCatching {
             val id =
@@ -648,22 +723,29 @@ constructor(
                         mode = config.mode.name,
                         placementMode = config.placementMode.name,
                         profileName = config.profile.name,
+                        outputContractJson = Json.encodeToString(ContractRecord.serializer(), contract),
                         totemSoundId = config.bridge?.descriptor?.soundId ?: config.profile.totemSoundId,
                         bridgeDescriptorJson = config.bridge?.descriptor?.encode(),
                         bridgeSourceSessionId = config.bridge?.let { liminalDao.link(it.linkId)?.sourceSessionId },
                         startedAt = runtime.startedWall,
                         endedAt = endedWall,
                         conditioningCompleted = runtime.conditioningCompleted,
-                        cuesFired = runtime.count(NightEventKind.GHOST_CUE_FIRED),
+                        cuesFired = receipts.count { it.kind == "GHOST" && it.status == Delivery.EMITTED },
                         cuesDeferred = runtime.count(NightEventKind.GHOST_CUE_DEFERRED),
                         bookmarksCount = runtime.count(NightEventKind.USER_BOOKMARK),
                         outcome = (runtime.outcome ?: NightOutcome.COMPLETED).name,
                         practiceToken = token,
                     ),
                     runtime.events.mapIndexed { index, event ->
+                        val isCue = event.kind in setOf(NightEventKind.GHOST_CUE_FIRED, NightEventKind.WBTB_WAKE, NightEventKind.CONDITIONING_PULSE)
+                        val receipt = if (isCue) receipts.firstOrNull { it.at == event.atElapsed && it.pulse == event.pulseIndex && it.window == event.windowIndex } else null
+                        if (receipt != null) receipts.remove(receipt)
                         LiminalEventEntity(
                             sessionId = 0L,
                             kind = event.kind.name,
+                            cueUuid = receipt?.let { UUID.nameUUIDFromBytes("$token:${it.id}".toByteArray()).toString() },
+                            deliveryStatus = receipt?.status?.name ?: if (isCue) "LEGACY_ATTEMPT" else null,
+                            suppressionReason = receipt?.reason?.name,
                             atWall = runtime.wallTimeOf(event.atElapsed),
                             levelDb = event.levelDb,
                             windowIndex = event.windowIndex,
@@ -672,6 +754,12 @@ constructor(
                             eventUuid = event.eventUuid ?: UUID.nameUUIDFromBytes("$token:${event.kind}:${event.atElapsed}:$index".toByteArray()).toString(),
                             phenomenonTag = event.phenomenonTag, originalTag = event.originalTag,
                             inputSource = event.inputSource, captureUncertaintyMs = event.captureUncertaintyMs,
+                        )
+                    } + receipts.map { item ->
+                        val id = UUID.nameUUIDFromBytes("$token:${item.id}".toByteArray()).toString()
+                        LiminalEventEntity(
+                            sessionId = 0, kind = NightEventKind.OUTPUT_REPORT.name, atWall = runtime.wallTimeOf(item.at), windowIndex = item.window,
+                            pulseIndex = item.pulse, eventUuid = id, cueUuid = id, deliveryStatus = item.status.name, suppressionReason = item.reason?.name, eventDetail = item.kind,
                         )
                     },
                     runtime.anchor?.let { anchor ->
@@ -711,7 +799,7 @@ constructor(
     /** The movement sensor runs exactly while the runtime says so (L4); idempotent both ways. */
     private fun syncSampling(runtime: NightRuntime) {
         val gate = gates.forNight(runtime.config)
-        if (runtime.stillnessSampling && !runtime.isFinished) gate.beginSampling() else gate.stopSampling()
+        if (runtime.stillnessSampling && !runtime.isFinished && !runtime.outputs.quiet && !runtime.outputs.recording && clock.elapsedRealtime() >= runtime.outputs.protectedUntil && clock.elapsedRealtime() < runtime.outputs.cutoffElapsed) gate.beginSampling() else gate.stopSampling()
     }
 
     /** Outside the mutex; a cold background start may be refused and the next alarm attaches it. */
@@ -723,55 +811,18 @@ constructor(
         }
     }
 
-    /**
-     * Ghost Chimes may go to the wrist as a micro-vibration (plan 0003 §5.2); every other cue rings.
-     * The Bluetooth send runs on the app scope, never awaited here: `onAlarm` runs inside `goAsync`.
-     * A wrist-only chime that no watch accepted rings after all, unless the night has ended.
-     */
-    private fun deliver(cue: PlannedCue, profile: AcousticProfile, mode: WristCueMode) {
-        // Someone speaking a memo is awake: no Ghost Chime, on either side.
-        if (isMuted(cue)) return
-        if (cue.kind != CueKind.GHOST || mode == WristCueMode.OFF) {
-            ring(cue, profile)
-            return
-        }
-        if (mode == WristCueMode.WITH_CHIME) ring(cue, profile)
-        // The chime that rang already is the fallback; only a wrist-only cue can be left with nothing.
-        if (mode == WristCueMode.WRIST_ONLY && !profile.totemSoundId.startsWith(ResonanceCatalog.PREFIX)) synchronized(cueLock) { onTheWrist = OnTheWrist(cue, profile) }
+    // Stock transport has no qualified delivery receipts. A late legacy decline never starts audio.
+    override fun onGhostTapDeclined(pulseIndex: Int) = Unit
+
+    private fun resolveOutput(token: String, id: String, status: Delivery) {
         appScope.launch {
-            val tapped = wrist.send(WristProtocol.GHOST_TAP, WristProtocol.encodePulse(cue.pulseIndex ?: 0))
-            if (!tapped) ringAfterAll(cue.pulseIndex ?: 0)
-        }
-    }
-
-    /** The wrist-only chime last sent to the watch, kept until it is answered for. */
-    private class OnTheWrist(
-        val cue: PlannedCue,
-        val profile: AcousticProfile,
-    )
-
-    private var onTheWrist: OnTheWrist? = null
-
-    /** The watch sits on its charger and could not buzz: the bedside chime rings after all. */
-    override fun onGhostTapDeclined(pulseIndex: Int) = ringAfterAll(pulseIndex)
-
-    private fun ringAfterAll(pulseIndex: Int) {
-        val pending =
-            synchronized(cueLock) {
-                onTheWrist?.takeIf { (it.cue.pulseIndex ?: 0) == pulseIndex }?.also { onTheWrist = null }
-            } ?: return
-        if (_night.value?.runtime?.isFinished == false) ring(pending.cue, pending.profile)
-    }
-
-    /** Fire-and-forget at an absolute dB level (volume 100 %, gain `10^(dB/20)`); never awaited. */
-    private fun ring(cue: PlannedCue, profile: AcousticProfile) {
-        synchronized(cueLock) {
-            if (isMuted(cue)) return
-            cueJob =
-                bellPlayer.launch(
-                    BellCue(soundId = soundFor(cue.kind, profile)),
-                    BellPlaybackSettings(volumePct = 100f, output = profile.audioOutput, attenuationDb = cue.levelDb),
-                )
+            mutex.withLock {
+                val active = _night.value ?: return@withLock
+                if (active.token != token || active.runtime.isFinished) return@withLock
+                val rt = active.runtime
+                val outputs = rt.outputs.resolve(id, status)
+                if (outputs != rt.outputs) commit(token, rt.copy(outputs = outputs))
+            }
         }
     }
 
@@ -779,11 +830,8 @@ constructor(
         synchronized(cueLock) {
             cueJob?.cancel()
             cueJob = null
-            onTheWrist = null
         }
     }
-
-    private fun isMuted(cue: PlannedCue): Boolean = synchronized(cueLock) { micOpen && cue.kind == CueKind.GHOST }
 
     /** Silences whatever is ringing and holds back Ghost Chimes until [unmute]. */
     private fun muteForMemo() {

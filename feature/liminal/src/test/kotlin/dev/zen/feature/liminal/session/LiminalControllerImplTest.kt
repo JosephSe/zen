@@ -48,6 +48,8 @@ import dev.zen.feature.liminal.domain.NightstandPassthroughGate
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.ReturnAction
 import dev.zen.feature.liminal.domain.ReturnAnchorPolicy
+import dev.zen.feature.liminal.domain.SilenceContract
+import dev.zen.feature.liminal.domain.Suppression
 import dev.zen.feature.liminal.domain.WristCueMode
 import dev.zen.feature.liminal.testing.AccelTraces
 import dev.zen.feature.liminal.testing.FakeAccelerometerSource
@@ -204,7 +206,7 @@ class LiminalControllerImplTest {
     private fun config(
         mode: LiminalMode = LiminalMode.PASSIVE_TLR,
         placement: PlacementMode = PlacementMode.NIGHTSTAND,
-    ) = LiminalConfig(mode = mode, profile = profile, placementMode = placement)
+    ) = LiminalConfig(mode = mode, profile = profile, placementMode = placement, ladderPulsesPerWindow = 3)
 
     private val token: String get() = alarms.armed?.token.orEmpty()
 
@@ -217,6 +219,21 @@ class LiminalControllerImplTest {
     }
 
     private fun played(): List<Pair<BellCue, BellPlaybackSettings>> = bellPlayer.played
+
+    @Test fun quietKeepsCaptureDuringWakeAndNeverConfirmsAFailedWrite() = runTest {
+        val owner = controller()
+        owner.start(config(LiminalMode.WBTB_CANWILD).copy(runBedtimeConditioning = false))
+        snapshots.failSaves = true
+        owner.setQuiet(true)
+        assertThat(owner.night.value!!.runtime.quietFailed).isTrue()
+        assertThat(haptics.calls).isEmpty()
+        snapshots.failSaves = false
+        owner.deliverNext()
+        assertThat(played()).isEmpty()
+        assertThat(owner.tap()).isEqualTo(NightTapKind.BOOKMARKED)
+        assertThat(owner.night.value!!.runtime.outputs.quiet).isTrue()
+        assertThat(owner.night.value!!.runtime.quietFailed).isFalse()
+    }
 
     @Test
     fun observation_reservesBeforeSamplingLocksThenRejectsOldAlarmAndStopsAfterTwoBlocks() = runTest {
@@ -337,7 +354,7 @@ class LiminalControllerImplTest {
         routes.setRoute(AudioRouteInfo("bt", "Bluetooth", true))
         restored.deliverNext()
         assertThat(played()).hasSize(1)
-        assertThat(restored.night.value!!.runtime.events.last().kind).isEqualTo(NightEventKind.CALIBRATION_SKIPPED)
+        assertThat(restored.night.value!!.runtime.outputs.receipts.last().reason).isEqualTo(Suppression.CALIBRATION)
         routes.setRoute(AudioRouteInfo.PHONE_SPEAKER)
         repeat(4) { restored.deliverNext() }
         assertThat(played()).hasSize(4)
@@ -381,7 +398,7 @@ class LiminalControllerImplTest {
 
         repeat(4) { controller.deliverNext() }
         assertThat(played().map { it.first.soundId }.distinct()).containsExactly(BellCatalog.TOTEM_CRYSTAL_DROP)
-        assertThat(played().map { it.second }.distinct())
+        assertThat(played().map { it.second.copy(nightDeadlineElapsed = null, onNightEmission = null) }.distinct())
             .containsExactly(BellPlaybackSettings(volumePct = 100f, output = AudioOutput.MEDIA, attenuationDb = -32f))
 
         controller.deliverNext()
@@ -392,7 +409,7 @@ class LiminalControllerImplTest {
 
         val ghost = played().drop(4)
         assertThat(ghost).hasSize(9)
-        assertThat(ghost.take(3).map { it.second.attenuationDb }).containsExactly(-34f, -32.5f, -31f).inOrder()
+        assertThat(ghost.take(3).map { it.second.attenuationDb }).containsExactly(-34f, -34f, -34f).inOrder()
         assertThat(controller.night.value?.runtime?.isFinished).isTrue()
         assertThat(snapshots.state.value).isNull()
         assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.NONE)
@@ -768,99 +785,55 @@ class LiminalControllerImplTest {
         assertThat(wristLink.sent).isEmpty()
     }
 
-    @Test
-    fun wristOnly_tapsTheWristInsteadOfRinging_withTheLadderPulse() = runTest {
+    @Test fun wristOnlyDoesNotSendOrSubstituteAfterDeclineOrDisconnect() = runTest {
+        val controller = controller()
         wristLink.reachable = true
-        val controller = controller()
-        controller.start(config().copy(runBedtimeConditioning = false, wristCue = WristCueMode.WRIST_ONLY))
-
-        repeat(2) { controller.deliverNext() } // pulses 0 and 1 of the first window
-
-        assertThat(played()).isEmpty()
-        assertThat(wristLink.sent).containsExactly(WristProtocol.GHOST_TAP to "0", WristProtocol.GHOST_TAP to "1").inOrder()
-        assertThat(controller.night.value?.runtime?.count(NightEventKind.GHOST_CUE_FIRED)).isEqualTo(2)
-    }
-
-    @Test
-    fun wristOnly_withNoWatch_ringsTheBedsideChimeAfterAll() = runTest {
-        val controller = controller()
-        controller.start(config().copy(runBedtimeConditioning = false, wristCue = WristCueMode.WRIST_ONLY))
-
-        controller.deliverNext()
-
-        assertThat(played().single().second.attenuationDb).isEqualTo(ghostLevelDb)
-    }
-
-    // A watch on its charger cannot be felt: it says so, and the bedside chime rings instead.
-
-    @Test
-    fun wristOnly_aTapTheWatchDeclined_ringsTheBedsideChimeAfterAll() = runTest {
-        wristLink.reachable = true
-        val controller = controller()
         controller.start(config().copy(runBedtimeConditioning = false, wristCue = WristCueMode.WRIST_ONLY))
         controller.deliverNext()
-        assertThat(played()).isEmpty()
-
-        controller.onGhostTapDeclined(pulseIndex = 0)
-
-        assertThat(played().single().second.attenuationDb).isEqualTo(ghostLevelDb)
-    }
-
-    @Test
-    fun wristOnly_aDeclineRingsOnce_andOnlyForTheTapItAnswers() = runTest {
-        wristLink.reachable = true
-        val controller = controller()
-        controller.start(config().copy(runBedtimeConditioning = false, wristCue = WristCueMode.WRIST_ONLY))
-        controller.deliverNext() // pulse 0 goes to the wrist
-
-        controller.onGhostTapDeclined(pulseIndex = 1)
-        assertThat(played()).isEmpty()
-
-        controller.onGhostTapDeclined(pulseIndex = 0)
-        controller.onGhostTapDeclined(pulseIndex = 0)
-        assertThat(played()).hasSize(1)
-    }
-
-    @Test
-    fun wristOnly_aDeclineAfterTheNightEnded_staysSilent() = runTest {
-        wristLink.reachable = true
-        val controller = controller()
-        controller.start(config().copy(runBedtimeConditioning = false, wristCue = WristCueMode.WRIST_ONLY))
+        controller.onGhostTapDeclined(0)
+        controller.onGhostTapDeclined(0)
+        wristLink.reachable = false
         controller.deliverNext()
+        assertThat(played()).isEmpty()
+        assertThat(haptics.calls).isEmpty()
+        assertThat(wristLink.sent).isEmpty()
+        assertThat(controller.night.value!!.runtime.outputs.receipts.map { it.reason }).containsExactly(Suppression.UNAVAILABLE, Suppression.UNAVAILABLE)
         controller.end()
-
-        controller.onGhostTapDeclined(pulseIndex = 0)
-
+        controller.onGhostTapDeclined(1)
         assertThat(played()).isEmpty()
     }
 
-    @Test
-    fun withChime_aDeclinedTap_doesNotRingASecondTime() = runTest {
-        wristLink.reachable = true
-        val controller = controller()
-        controller.start(config().copy(runBedtimeConditioning = false, wristCue = WristCueMode.WITH_CHIME))
-        controller.deliverNext()
-        assertThat(played()).hasSize(1)
-
-        controller.onGhostTapDeclined(pulseIndex = 0)
-
-        assertThat(played()).hasSize(1)
-    }
-
-    @Test
-    fun withChime_ringsAndTaps_butConditioningAndTheWakeBowlStayAudible() = runTest {
-        wristLink.reachable = true
+    @Test fun unsupportedCombinedRouteFailsClosedIncludingWakeAndConditioning() = runTest {
         val controller = controller()
         controller.start(config(LiminalMode.WBTB_CANWILD).copy(wristCue = WristCueMode.WITH_CHIME))
-        repeat(6) { controller.deliverNext() } // conditioning, lights-out, wake bowl
-        assertThat(played().map { it.first.soundId }.last()).isEqualTo(BellCatalog.BOWL_SOFT)
+        repeat(6) { controller.deliverNext() }
+        assertThat(played()).isEmpty()
         assertThat(wristLink.sent).isEmpty()
-        controller.tap()
-        controller.deliverNext() // nod
-        controller.deliverNext() // first rebound Ghost Chime
+    }
 
-        assertThat(played().last().first.soundId).isEqualTo(BellCatalog.TOTEM_CRYSTAL_DROP)
-        assertThat(wristLink.sent).containsExactly(WristProtocol.GHOST_TAP to "0")
+    @Test fun quietSurvivesRestoreAndResumingDoesNotReplaySkippedCues() = runTest {
+        val controller = controller()
+        controller.start(config().copy(runBedtimeConditioning = false))
+        controller.setQuiet(true)
+        val restored = controller()
+        coordinator.release(ActivePracticeType.LIMINAL)
+        restored.restoreIfNeeded()
+        assertThat(restored.night.value!!.runtime.outputs.quiet).isTrue()
+        restored.deliverNext()
+        assertThat(played()).isEmpty()
+        restored.setQuiet(false)
+        restored.deliverNext()
+        assertThat(played()).hasSize(1)
+        assertThat(restored.night.value!!.runtime.outputs.claimedPulses).isEqualTo(1)
+    }
+
+    @Test fun captureOnlySuppressesConditioningWakeAndWindowsButAllowsBookmarks() = runTest {
+        val controller = controller()
+        controller.start(config(LiminalMode.WBTB_CANWILD).copy(contract = SilenceContract(captureOnly = true)))
+        assertThat(controller.night.value!!.runtime.pendingCues).isEmpty()
+        assertThat(controller.tap()).isEqualTo(NightTapKind.BOOKMARKED)
+        controller.deliverNext()
+        assertThat(played()).isEmpty()
     }
 
     // K3: dark-screen voice recall.
@@ -1013,31 +986,36 @@ class LiminalControllerImplTest {
     }
 
     @Test
-    fun aGhostChimeDueDuringAMemo_isNeitherRungNorTapped_andTheNextOneIsAgain() = runTest {
+    fun aMemoSheltersTheWholeWindowAndTheNextWindowRemainsAvailable() = runTest {
         wristLink.reachable = true
         val controller = controller()
-        controller.start(voiceConfig().copy(wristCue = WristCueMode.WITH_CHIME))
+        controller.start(voiceConfig())
         controller.startVoiceMemo()
 
         // The memo bookmarked before the first window, so every window is still to come.
-        while (controller.night.value?.runtime?.count(NightEventKind.GHOST_CUE_FIRED) == 0) check(controller.deliverNext())
+        check(controller.deliverNext())
+        assertThat(controller.night.value!!.runtime.outputs.receipts.last().reason).isEqualTo(Suppression.RECORDING)
 
         assertThat(played()).isEmpty()
         assertThat(wristLink.sent.map { it.first }).doesNotContain(WristProtocol.GHOST_TAP)
 
         controller.stopVoiceMemo()
+        repeat(2) { check(controller.deliverNext()) }
+        assertThat(played()).isEmpty()
         check(controller.deliverNext())
-        assertThat(played()).isNotEmpty()
+        assertThat(played()).hasSize(1)
     }
 
     @Test
-    fun aWakeAlarm_whileRecordingAMemo_stopsAndKeepsTheMemo() = runTest {
+    fun aWakeAlarm_whileRecordingAMemo_staysSilentAndKeepsTheMemo() = runTest {
         val controller = controller()
         controller.start(config(mode = LiminalMode.WBTB_CANWILD).copy(runBedtimeConditioning = false, voiceRecall = true))
         assertThat(controller.startVoiceMemo()).isTrue()
 
-        // Next alarm enters WBTB_WAKE.
         check(controller.deliverNext())
+        assertThat(played()).isEmpty()
+        assertThat(controller.recordingMemo.value).isTrue()
+        controller.stopVoiceMemo()
 
         assertThat(controller.night.value?.runtime?.phase).isEqualTo(NightPhase.WBTB_WAKE)
         assertThat(controller.recordingMemo.value).isFalse()

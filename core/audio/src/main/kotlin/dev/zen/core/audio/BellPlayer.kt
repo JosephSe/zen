@@ -115,7 +115,7 @@ constructor(
         if (cue.earsSealed) haptics.jyotiSwell()
         if (backend.isInCall()) {
             // In-call guard: never ring over a call; a gentle vibration stands in for the bell.
-            if (!cue.earsSealed) haptics.bellPulse()
+            if (!cue.earsSealed && settings.nightDeadlineElapsed == null) haptics.bellPulse()
             return
         }
 
@@ -135,18 +135,21 @@ constructor(
                     val strike = Strike(voice)
                     strikesRinging += strike
                     strike.setLevel(if (settings.fadeInMs > 0) 0f else gain)
+                    val deadline = settings.nightDeadlineElapsed
+                    if (deadline != null && android.os.SystemClock.elapsedRealtime() >= deadline) return@repeat
                     voice.start {
                         strike.done.complete(Unit)
                         voice.release()
                     }
+                    settings.onNightEmission?.invoke()
                     if (settings.fadeInMs > 0) launch { fade(strike, to = gain, durationMs = settings.fadeInMs) }
                 }
             }
-            withTimeoutOrNull(MAX_DECAY_MS) { strikesRinging.forEach { it.done.await() } }
+            withTimeoutOrNull(settings.nightDeadlineElapsed?.let { minOf(MAX_DECAY_MS, it - android.os.SystemClock.elapsedRealtime()) } ?: MAX_DECAY_MS) { strikesRinging.forEach { it.done.await() } }
         } finally {
             withContext(NonCancellable) {
                 val ringing = strikesRinging.filterNot { it.done.isCompleted }
-                if (ringing.isNotEmpty()) {
+                if (ringing.isNotEmpty() && settings.nightDeadlineElapsed == null) {
                     // From wherever each strike has got to: one stopped mid-fade-in must not jump up to full gain first.
                     coroutineScope { ringing.forEach { strike -> launch { fade(strike, to = 0f, durationMs = STOP_FADE_MS) } } }
                 }

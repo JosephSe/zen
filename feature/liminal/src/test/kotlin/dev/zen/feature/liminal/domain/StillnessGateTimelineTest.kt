@@ -21,7 +21,7 @@ class StillnessGateTimelineTest {
         placement: PlacementMode = PlacementMode.MATTRESS_PILLOW,
         mode: LiminalMode = LiminalMode.PASSIVE_TLR,
     ) = LiminalTimeline.start(
-        LiminalConfig(mode = mode, profile = profile, runBedtimeConditioning = false, placementMode = placement),
+        LiminalConfig(mode = mode, profile = profile, ladderPulsesPerWindow = 3, runBedtimeConditioning = false, placementMode = placement),
         t0,
         wall0,
     )

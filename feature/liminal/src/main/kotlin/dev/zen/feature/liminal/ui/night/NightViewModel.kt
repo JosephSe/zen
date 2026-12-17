@@ -87,6 +87,10 @@ constructor(
     }
 
     /** Blind tap anywhere: bookmarks, or acknowledges a ringing WBTB wake. The night ignores it while conditioning. */
+    fun setQuiet(value: Boolean) {
+        appScope.launch { controller.setQuiet(value) }
+    }
+
     fun tap() {
         viewModelScope.launch { controller.tap() }
     }
