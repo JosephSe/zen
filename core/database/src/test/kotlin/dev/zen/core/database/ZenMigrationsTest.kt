@@ -18,6 +18,14 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ZenMigrationsTest {
+    @Test fun elevenToTwelveGroundIsOptIn() {
+        helper.createDatabase(DB_NAME, 11).close()
+        helper.runMigrationsAndValidate(DB_NAME, 12, true, ZenMigrations.MIGRATION_11_12).use { db ->
+            db.query("SELECT input_policy_json FROM stages WHERE input_policy_json IS NOT NULL").use { assertThat(it.count).isEqualTo(0) }
+            db.query("SELECT * FROM ground_key_profiles").use { assertThat(it.count).isEqualTo(0) }
+        }
+    }
+
     @Test
     fun tenToEleven_doesNotInferConsentAndCascadesRetainedArrival() {
         helper.createDatabase(DB_NAME, 10).use { db ->

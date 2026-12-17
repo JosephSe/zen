@@ -251,6 +251,7 @@ fun SessionScreen(
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             SessionHeader(displayModel, mutedOutput)
+            displayModel.groundStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             val apertureSpec =
                 when {
                     displayModel.isRepeatStage ->

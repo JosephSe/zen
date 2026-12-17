@@ -65,4 +65,5 @@ data class StageEntity(
     /** v6: the bell that marks each change inside a Repeat block. */
     @Embedded(prefix = "step_bell_")
     val stepBell: BellColumns? = null,
+    @ColumnInfo(name = "input_policy_json") val inputPolicyJson: String? = null,
 )

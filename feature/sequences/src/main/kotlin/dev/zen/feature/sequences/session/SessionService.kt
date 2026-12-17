@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import dagger.hilt.android.AndroidEntryPoint
 import dev.zen.core.audio.BellPlayer
+import dev.zen.core.common.ActivePracticeCoordinator
 import dev.zen.core.common.Clock
 import dev.zen.core.common.PracticeServiceLifecycle
 import dev.zen.core.datastore.SettingsRepository
@@ -29,6 +30,8 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class SessionService : Service() {
     @Inject lateinit var controller: SessionController
+
+    @Inject lateinit var coordinator: ActivePracticeCoordinator
 
     @Inject lateinit var bellPlayer: BellPlayer
 
@@ -60,6 +63,7 @@ class SessionService : Service() {
                 identity = { it.token },
             )
         lifecycle.observe(wallClockEvents.shifts)
+        scope.launch { monitorGround(this@SessionService, controller, bellPlayer, coordinator) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

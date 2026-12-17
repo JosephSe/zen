@@ -100,7 +100,9 @@ import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.StageKind
 import dev.zen.feature.sequences.ui.MutedOutputWarning
+import dev.zen.feature.sequences.ui.start.GroundSetup
 import dev.zen.feature.sequences.ui.start.LocalArrivalStart
+import dev.zen.feature.sequences.ui.start.LocalGroundAccess
 import dev.zen.feature.sequences.ui.start.StartDepthSheet
 
 @Composable
@@ -198,6 +200,9 @@ fun SequencesListScreen(
     var renameTarget by remember { mutableStateOf<SequenceCardUi?>(null) }
     var depthTarget by remember { mutableStateOf<SequenceCardUi?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    var hands by remember { mutableStateOf(false) }
+    var setup by remember { mutableStateOf(false) }
+    val ground = LocalGroundAccess.current
 
     val activeCard =
         remember(uiState.cards, selectedSequenceId) {
@@ -205,6 +210,7 @@ fun SequencesListScreen(
         }
 
     val deleted = uiState.recentlyDeleted
+    if (setup && ground != null && activeCard?.practice != null) GroundSetup(activeCard.practice, selectedDepth, ground) { setup = false }
     val untitled = stringResource(R.string.sequences_untitled)
     DeletedRecordSnackbar(
         key = deleted?.id,
@@ -414,6 +420,15 @@ fun SequencesListScreen(
                             selectedDepth = selectedDepth,
                             onSelectDepth = { selectedDepth = it },
                         )
+                    }
+
+                    if (ground != null && activeCard.practice != null && !uiState.sitRunning) {
+                        item(key = "hands_occupied") {
+                            Column {
+                                androidx.compose.material3.TextButton(onClick = { hands = !hands }) { Text("Hands occupied") }
+                                if (hands) androidx.compose.material3.OutlinedButton(onClick = { setup = true }) { Text("Ground Key") }
+                            }
+                        }
                     }
 
                     // Ascending Arc Stages Header

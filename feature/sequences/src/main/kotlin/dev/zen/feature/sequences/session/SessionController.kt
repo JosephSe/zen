@@ -4,6 +4,7 @@ import dev.zen.core.common.PracticeInput
 import dev.zen.core.common.PracticeReceipt
 import dev.zen.core.common.ReceiptStatus
 import dev.zen.feature.sequences.domain.ArrivalPreludePlan
+import dev.zen.feature.sequences.domain.GroundArm
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionRuntime
@@ -18,6 +19,7 @@ data class ActiveSession(
 
 enum class StartResult {
     STARTED,
+    GROUND_UNAVAILABLE,
     NOT_FOUND,
 
     /** Another sit or a Liminal night is already active. */
@@ -33,6 +35,9 @@ enum class StartResult {
  * the application scope and are never awaited.
  */
 interface SessionController {
+    suspend fun startGround(id: SequenceId, depth: SadhanaDepth, arm: GroundArm): StartResult = StartResult.GROUND_UNAVAILABLE
+    suspend fun groundEvent(token: String, transition: Int, at: Long, event: GroundEvent) = Unit
+
     /** `null` when idle; a finished session stays until [dismissFinished] or the next [start]. */
     val session: StateFlow<ActiveSession?>
 
@@ -71,3 +76,5 @@ interface SessionController {
 
     fun dismissFinished()
 }
+
+enum class GroundEvent { PAIR, SUSPEND, EXPIRE }

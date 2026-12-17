@@ -121,6 +121,7 @@ data class SessionRuntime(
     val resonance: ResonanceDescriptor? = null,
     val arrival: ArrivalPreludePlan? = null,
     val arrivalConsumed: Boolean = false,
+    val ground: GroundSession? = null,
 ) {
     val isPaused: Boolean get() = pausedAtElapsed != null
     val arriving: Boolean get() = cursor == RuntimeCursor.Preparing && arrival != null && !arrivalConsumed
@@ -174,6 +175,37 @@ data class EndResult(
  * takes `nowElapsed` (`SystemClock.elapsedRealtime()`).
  */
 object SessionTimeline {
+    fun resumeWithBoundary(rt: SessionRuntime, now: Long): Transition {
+        val g = rt.ground
+        val resumed = resume(rt, now)
+        if (g?.waiting != true) return Transition(resumed, null)
+        return advanceDueTransitions(resumed.copy(ground = g.copy(waiting = false, pendingBoundaryHold = null)), now)
+    }
+
+    fun groundPair(rt: SessionRuntime, now: Long): Transition {
+        val ignored = Transition(rt, null)
+        val g = rt.ground ?: return ignored
+        if (g.suspended || g.listeningSince == null || g.remaining(now) <= 0 || g.lastAccepted?.let { now - it < 1200 } == true) return ignored
+        if (nextBoundary(rt)?.atElapsed?.let { it <= now + 50 } == true) return ignored
+        val result = when {
+            rt.isPaused && g.arm.resumeListening -> resumeWithBoundary(rt, now)
+
+            rt.authority() == InputAuthority.MANUAL_GROUND -> {
+                val tap = recordTap(rt, now)
+                if (tap.feedback == null) return ignored
+                Transition(tap.runtime, tap.bell, tap.feedback)
+            }
+
+            rt.authority() == InputAuthority.REPEAT_WAIT -> {
+                val hold = if (g.pendingBoundaryHold == null) rt.repeatIdentity() else null
+                Transition(rt.copy(ground = g.copy(pendingBoundaryHold = hold)), null)
+            }
+
+            else -> return ignored
+        }
+        return result.copy(runtime = result.runtime.copy(ground = result.runtime.ground?.copy(lastAccepted = now)))
+    }
+
     /** A tap within this of a wave cycle's end is the breath that cycle counts (plan 0003 §1.2). */
     const val WAVE_TAP_WINDOW_MS = 1_500L
 
@@ -262,7 +294,13 @@ object SessionTimeline {
                     BoundaryKind.STAGE_END -> {
                         val index = (current.cursor as RuntimeCursor.InStage).index
                         val activeMs = boundary.atElapsed - current.cursorStartedElapsed - current.cursorPausedMs
-                        current.leaveStage(index, activeMs, skipped = false, atElapsed = boundary.atElapsed, paused = false)
+                        val ground = current.ground
+                        if (ground?.pendingBoundaryHold != null && current.repeatIdentity() == ground.pendingBoundaryHold && current.authority() == InputAuthority.REPEAT_WAIT) {
+                            stepBell = null
+                            current.copy(pausedAtElapsed = boundary.atElapsed, ground = ground.copy(waiting = true)).bump()
+                        } else {
+                            current.leaveStage(index, activeMs, skipped = false, atElapsed = boundary.atElapsed, paused = false)
+                        }
                     }
 
                     BoundaryKind.HORIZON -> {
@@ -287,8 +325,10 @@ object SessionTimeline {
         val cursor = rt.cursor as? RuntimeCursor.InStage ?: return ignored
         val spec = rt.plan.stages[cursor.index].spec as? StageSpec.Count ?: return ignored
         if (rt.isPaused) return ignored
-        val lastTap = cursor.lastCountTapElapsed
-        if (lastTap != null && nowElapsed - lastTap < spec.minIntervalMs) return ignored
+        val lastTap = cursor.lastCountTapElapsed ?: rt.ground?.lastBeadAt
+        if (rt.authority() == InputAuthority.WAVE_AUTO) return ignored
+        val guard = if (rt.authority() == InputAuthority.MANUAL_GROUND) maxOf(1200L, spec.minIntervalMs) else spec.minIntervalMs
+        if (lastTap != null && nowElapsed - lastTap < guard) return ignored
         val activeMs = activeElapsedInCursor(rt, nowElapsed)
         // The breath the wave has just counted, tapped a moment late: already a bead.
         val lastCycleActiveMs = lastWaveCycleEndActiveMs(cursor, spec)
@@ -296,7 +336,9 @@ object SessionTimeline {
             return ignored
         }
 
-        return rt.countBead(cursor, spec, nowElapsed, activeMs, fromWave = false)
+        val tap = rt.countBead(cursor, spec, nowElapsed, activeMs, fromWave = false)
+        val ground = tap.runtime.ground ?: return tap
+        return tap.copy(runtime = tap.runtime.copy(ground = ground.copy(lastBeadAt = nowElapsed)))
     }
 
     fun pause(rt: SessionRuntime, nowElapsed: Long): SessionRuntime = if (rt.isPaused || rt.isFinished) rt else rt.copy(pausedAtElapsed = nowElapsed)

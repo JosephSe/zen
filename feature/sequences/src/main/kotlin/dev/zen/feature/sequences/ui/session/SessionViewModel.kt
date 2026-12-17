@@ -9,8 +9,10 @@ import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.Clock
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.ZenSettings
+import dev.zen.feature.sequences.domain.InputAuthority
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.domain.authority
 import dev.zen.feature.sequences.session.ActiveSession
 import dev.zen.feature.sequences.session.SessionController
 import dev.zen.feature.sequences.session.SessionKeyRouter
@@ -136,7 +138,7 @@ constructor(
     private fun countStageRunning(active: ActiveSession?): Boolean {
         val runtime = active?.runtime ?: return false
         val cursor = runtime.cursor as? RuntimeCursor.InStage ?: return false
-        return !runtime.isPaused && runtime.plan.stages[cursor.index].spec is StageSpec.Count
+        return runtime.authority() != InputAuthority.WAVE_AUTO && !runtime.isPaused && runtime.plan.stages[cursor.index].spec is StageSpec.Count
     }
 
     private companion object {

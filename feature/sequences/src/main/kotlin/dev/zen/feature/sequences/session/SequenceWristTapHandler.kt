@@ -9,9 +9,11 @@ import dev.zen.core.wrist.WristPracticeReceipt
 import dev.zen.core.wrist.WristProtocol
 import dev.zen.core.wrist.WristTapHandler
 import dev.zen.core.wrist.WristTapResult
+import dev.zen.feature.sequences.domain.InputAuthority
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.TapFeedback
+import dev.zen.feature.sequences.domain.authority
 import javax.inject.Inject
 
 /**
@@ -41,7 +43,7 @@ constructor(
         if (active.runtime.isFinished) return null
         val inStage = active.runtime.cursor as? RuntimeCursor.InStage
         val stageId = inStage?.let { "${it.index}:${active.runtime.plan.stages.getOrNull(it.index)?.id?.value ?: 0L}" }
-        val isCount = inStage != null && !active.runtime.isPaused && active.runtime.plan.stages[inStage.index].spec is StageSpec.Count
+        val isCount = active.runtime.authority() != InputAuthority.WAVE_AUTO && inStage != null && !active.runtime.isPaused && active.runtime.plan.stages[inStage.index].spec is StageSpec.Count
         return WristHandshakeAck(
             protocolVersion = WristProtocol.PROTOCOL_VERSION,
             accepted = true,

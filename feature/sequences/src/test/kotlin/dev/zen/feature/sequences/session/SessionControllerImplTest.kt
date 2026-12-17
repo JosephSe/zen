@@ -22,6 +22,9 @@ import dev.zen.core.testing.FakeSettingsRepository
 import dev.zen.feature.sequences.domain.ArrivalObservation
 import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.GroundArm
+import dev.zen.feature.sequences.domain.GroundMode
+import dev.zen.feature.sequences.domain.GroundProfile
 import dev.zen.feature.sequences.domain.MeditationSequence
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.RoundStep
@@ -35,6 +38,7 @@ import dev.zen.feature.sequences.domain.StageId
 import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.TapFeedback
 import dev.zen.feature.sequences.domain.WaveModality
+import dev.zen.feature.sequences.domain.groundHash
 import dev.zen.feature.sequences.domain.playedStages
 import dev.zen.feature.sequences.testing.FakeSequenceRepository
 import kotlinx.coroutines.CoroutineScope
@@ -178,6 +182,33 @@ class SessionControllerImplTest {
     )
 
     private val token: String get() = alarms.armed?.token.orEmpty()
+
+    @Test fun groundRejectsStaleAndFailedCommandsThenAcknowledgesOneDurableBead() = runTest {
+        val seq = sequence(StageSpec.Count(3, minIntervalMs = 0)).copy(startBell = null)
+        val controller = controller(seq)
+        val arm = GroundArm(GroundMode.COUNT, GroundProfile(0.015, 0.033, 10, 0.005), false, seq.stages.toString().groundHash(), "local")
+        assertThat(controller.startGround(seq.id, SadhanaDepth.DAILY, arm.copy(planHash = "stale"))).isEqualTo(StartResult.GROUND_UNAVAILABLE)
+        assertThat(controller.startGround(seq.id, SadhanaDepth.DAILY, arm)).isEqualTo(StartResult.STARTED)
+        val active = requireNotNull(controller.session.value)
+        clock.advanceByMillis(1000000L)
+        val now = clock.elapsedRealtime()
+        val transition = active.runtime.transitionSeq
+        controller.groundEvent("stale", transition, now, GroundEvent.PAIR)
+        controller.groundEvent(active.token, transition, now - 500, GroundEvent.PAIR)
+        snapshots.failSaves = true
+        controller.groundEvent(active.token, transition, now, GroundEvent.PAIR)
+        assertThat(controller.session.value?.runtime?.totalBreathsCounted).isEqualTo(0)
+        assertThat(haptics.calls).isEmpty()
+        snapshots.failSaves = false
+        controller.groundEvent(active.token, transition, now, GroundEvent.PAIR)
+        assertThat(haptics.calls).containsExactly("bead")
+        val snapshot = SessionRuntimeCodec.decode(requireNotNull(snapshots.state.value).payloadJson)
+        assertThat(snapshot?.ground?.lastAccepted).isEqualTo(now)
+        assertThat(snapshot?.totalBreathsCounted).isEqualTo(1)
+        assertThat(controller.recordCountTap(false)).isNull()
+        controller.groundEvent(active.token, transition, now, GroundEvent.SUSPEND)
+        assertThat(controller.session.value?.runtime?.ground?.listeningSince).isNull()
+    }
 
     @Test fun stopArrivalStartsPracticeOnceAndLinksConsentedAggregate() = runTest {
         val controller = controller(sequence(StageSpec.Timed(1.minutes)))

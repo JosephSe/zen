@@ -2,12 +2,15 @@ package dev.zen.feature.sequences.ui.session
 
 import dev.zen.core.designsystem.component.WaveSculptorMath
 import dev.zen.feature.sequences.domain.ArrivalPreludePlan
+import dev.zen.feature.sequences.domain.InputAuthority
 import dev.zen.feature.sequences.domain.RoundsExpander
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionRuntime
 import dev.zen.feature.sequences.domain.SessionTimeline
 import dev.zen.feature.sequences.domain.StageSpec
+import dev.zen.feature.sequences.domain.authority
+import dev.zen.feature.sequences.domain.groundStatus
 import dev.zen.feature.sequences.domain.toTiming
 import dev.zen.feature.sequences.domain.waveConfig
 import dev.zen.feature.sequences.session.SessionPhase
@@ -49,9 +52,11 @@ data class SessionScreenModel(
     /** Parsed Repeat round line (e.g., `"Round 2 of 3"`) when playing an unrolled Repeat block. */
     val repeatRoundLabel: String? = null,
     val arriving: Boolean = false,
+    val groundStatus: String? = null,
+    val waveOnly: Boolean = false,
 ) {
     /** Screen taps and Volume Down count breaths only now (plan §4.5). */
-    val acceptsCountTaps: Boolean get() = phase == SessionPhase.COUNT && !isPaused
+    val acceptsCountTaps: Boolean get() = phase == SessionPhase.COUNT && !isPaused && !waveOnly
 
     val isFinished: Boolean get() = phase == SessionPhase.FINISHED
 
@@ -100,6 +105,8 @@ data class SessionScreenModel(
             return SessionScreenModel(
                 sequenceName = runtime.plan.sequenceName,
                 arriving = runtime.arriving,
+                groundStatus = runtime.groundStatus(),
+                waveOnly = runtime.authority() == InputAuthority.WAVE_AUTO,
                 phase = phase,
                 stageIndex = inStage?.index ?: -1,
                 stageCount = runtime.plan.stages.size,

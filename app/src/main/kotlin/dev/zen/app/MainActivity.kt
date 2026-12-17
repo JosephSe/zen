@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -32,9 +33,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
 import dev.zen.app.navigation.ZenNavHost
+import dev.zen.core.audio.GroundInterference
 import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.common.ActivePracticeType
 import dev.zen.core.common.LightPolicy
+import dev.zen.core.database.dao.SequenceDao
 import dev.zen.core.designsystem.FeatureEntry
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.liminal.navigation.CalibrationRoute
@@ -45,6 +48,7 @@ import dev.zen.feature.liminal.navigation.navigateToInsights
 import dev.zen.feature.liminal.navigation.navigateToNight
 import dev.zen.feature.liminal.session.EXTRA_OPEN_NIGHT
 import dev.zen.feature.sequences.domain.ArrivalPreludePlan
+import dev.zen.feature.sequences.domain.GroundArm
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
@@ -55,8 +59,10 @@ import dev.zen.feature.sequences.session.EXTRA_OPEN_SESSION
 import dev.zen.feature.sequences.session.SessionController
 import dev.zen.feature.sequences.session.SessionKeyRouter
 import dev.zen.feature.sequences.session.StartResult
+import dev.zen.feature.sequences.ui.start.GroundAccess
 import dev.zen.feature.sequences.ui.start.LocalArrivalStart
 import dev.zen.feature.sequences.ui.start.LocalArrivalTick
+import dev.zen.feature.sequences.ui.start.LocalGroundAccess
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -89,10 +95,14 @@ class MainActivity : ComponentActivity() {
     /** Sequence waiting on the notification-permission answer; the sit starts either way. */
     private var pendingStart: Pair<SequenceId, SadhanaDepth>? = null
     private var pendingArrival: ArrivalPreludePlan? = null
+    private var pendingGround: GroundArm? = null
+
+    @Inject lateinit var groundDao: SequenceDao
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
-            pendingStart?.let { (id, depth) -> startSession(id, depth, pendingArrival) }
+            pendingStart?.let { (id, depth) -> startSession(id, depth, pendingArrival, pendingGround) }
+            pendingGround = null
             pendingArrival = null
             pendingStart = null
         }
@@ -101,6 +111,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A rotation while the notification prompt is up recreates the activity; the answer comes to the new one.
         pendingStart = PendingStartState.restore(savedInstanceState)
+        pendingGround = savedInstanceState?.getString("ground")?.let(GroundArm::decode)
         pendingArrival = savedInstanceState?.getString("arrival")?.let(ArrivalPreludePlan::decode)
         enableEdgeToEdge()
         val isFreshLaunch = savedInstanceState == null && intent?.action != Intent.ACTION_VIEW_PERMISSION_USAGE
@@ -205,6 +216,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 CompositionLocalProvider(
+                    LocalGroundAccess provides if (activePractice == ActivePracticeType.NONE && applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) GroundAccess(groundDao, arrivalHaptics) { id, depth, arm -> requestStart(id, depth, null, arm) } else null,
                     LocalArrivalStart provides { id, depth, plan -> requestStart(id, depth, plan) },
                     LocalArrivalTick provides arrivalHaptics::beadTick,
                 ) {
@@ -246,27 +258,37 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         PendingStartState.save(outState, pendingStart)
+        pendingGround?.let { outState.putString("ground", it.encode()) }
         pendingArrival?.let { outState.putString("arrival", it.encode()) }
     }
 
     /** Asks for POST_NOTIFICATIONS once (the session's pause/end controls live there), then starts. */
     private fun requestSessionStart(id: SequenceId, depth: SadhanaDepth) = requestStart(id, depth, null)
 
-    private fun requestStart(id: SequenceId, depth: SadhanaDepth, arrival: ArrivalPreludePlan?) {
+    private fun requestStart(id: SequenceId, depth: SadhanaDepth, arrival: ArrivalPreludePlan?, ground: GroundArm? = null) {
         val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (granted) {
-            startSession(id, depth, arrival)
+            startSession(id, depth, arrival, ground)
         } else {
+            pendingGround = ground
             pendingArrival = arrival
             pendingStart = id to depth
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
-    private fun startSession(id: SequenceId, depth: SadhanaDepth, arrival: ArrivalPreludePlan?) {
+    private fun startSession(id: SequenceId, depth: SadhanaDepth, arrival: ArrivalPreludePlan?, ground: GroundArm? = null) {
         lifecycleScope.launch {
-            val result = if (arrival == null) sessionController.start(id, depth) else sessionController.startWithArrival(id, depth, arrival)
+            val result = if (ground != null) {
+                sessionController.startGround(id, depth, ground)
+            } else if (arrival == null) {
+                sessionController.start(id, depth)
+            } else {
+                sessionController.startWithArrival(id, depth, arrival)
+            }
             when (result) {
+                StartResult.GROUND_UNAVAILABLE -> Toast.makeText(this@MainActivity, "Ground Key unavailable. Check the practice and try again.", Toast.LENGTH_LONG).show()
+
                 StartResult.STARTED -> openSessionRequests.trySend(Unit)
 
                 StartResult.BUSY -> {
@@ -292,6 +314,16 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Volume Down counts a breath only while a Count stage is on screen (plan §4.5); otherwise it changes volume. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        GroundInterference.mark(android.os.SystemClock.elapsedRealtime())
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        GroundInterference.mark(android.os.SystemClock.elapsedRealtime())
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = sessionKeyRouter.dispatch(keyCode, KeyEvent.ACTION_DOWN, event.repeatCount) || super.onKeyDown(keyCode, event)
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = sessionKeyRouter.dispatch(keyCode, KeyEvent.ACTION_UP, event.repeatCount) || super.onKeyUp(keyCode, event)

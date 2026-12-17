@@ -1,6 +1,7 @@
 package dev.zen.feature.sequences.ui.start
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -14,9 +15,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.zen.core.database.ZenDatabase
 import dev.zen.core.designsystem.theme.ZenTheme
+import dev.zen.core.testing.FakeHapticCuePlayer
+import dev.zen.feature.sequences.data.SequenceTemplates
 import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.DepthChange
 import dev.zen.feature.sequences.domain.SadhanaDepth
@@ -35,6 +41,25 @@ import kotlin.time.Duration.Companion.minutes
 class StartDepthSheetTest {
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    @Test fun groundSetupAlwaysOffersFallbackWithoutStarting() {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), ZenDatabase::class.java).build()
+        val visible = mutableStateOf(true)
+        val access = GroundAccess(db.sequenceDao(), FakeHapticCuePlayer()) { _, _, _ -> error("Fallback must not arm") }
+        val practice = SequenceTemplates.kriyaSadhana()
+        try {
+            composeTestRule.setContent {
+                ZenTheme {
+                    if (visible.value) GroundSetup(practice, SadhanaDepth.DAILY, access) { visible.value = false }
+                }
+            }
+            composeTestRule.onNodeWithText("Pause at the next boundary").performScrollTo().performClick()
+            composeTestRule.onNodeWithText("Use taps/Volume Down instead").assertIsDisplayed().performClick()
+            composeTestRule.runOnIdle { assertThat(visible.value).isFalse() }
+        } finally {
+            db.close()
+        }
+    }
 
     @Test fun numericArrivalIsOptionalAndPrivateByDefault() {
         var chosen: ArrivalPreludePlan? = null

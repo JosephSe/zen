@@ -9,6 +9,7 @@ import dev.zen.core.common.ReceiptStatus
 import dev.zen.core.common.SourceReceiptState
 import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.GroundSession
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.SadhanaDepth
@@ -159,6 +160,7 @@ object SessionRuntimeCodec {
         val resonance: ResonanceDescriptor? = null,
         val arrival: ArrivalPreludePlan? = null,
         val arrivalConsumed: Boolean = false,
+        val ground: GroundSession? = null,
     )
 
     @Serializable
@@ -289,6 +291,7 @@ object SessionRuntimeCodec {
             resonance = resonance,
             arrival = arrival,
             arrivalConsumed = arrivalConsumed,
+            ground = ground,
         )
     }
 
@@ -391,6 +394,7 @@ object SessionRuntimeCodec {
             resonance = resonance,
             arrival = arrival,
             arrivalConsumed = arrivalConsumed,
+            ground = ground,
         )
     }
 

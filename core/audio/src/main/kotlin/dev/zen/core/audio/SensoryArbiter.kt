@@ -70,6 +70,7 @@ constructor(
                 true
             }
         if (!granted) return false
+        GroundInterference.mark(now, durationMs)
         effect(haptics)
         return true
     }
@@ -90,4 +91,14 @@ constructor(
         /** Plan 0004 §3.8: drop stale UI acknowledgements after 500 ms instead of queuing. */
         const val STALE_ACK_MS = 500L
     }
+}
+
+/** Output and direct input invalidate pending impacts as well as the ringing tail. */
+object GroundInterference {
+    @Volatile private var until = Long.MIN_VALUE
+
+    @Synchronized fun mark(now: Long, duration: Long = 0) {
+        until = maxOf(until, now + duration + 300)
+    }
+    fun masked(now: Long) = now <= until || ZenVibration.activeAt(now - 300)
 }

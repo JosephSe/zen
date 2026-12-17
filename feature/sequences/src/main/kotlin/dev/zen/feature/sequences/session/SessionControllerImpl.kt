@@ -2,6 +2,7 @@ package dev.zen.feature.sequences.session
 
 import android.util.Log
 import dev.zen.core.audio.BellPlayer
+import dev.zen.core.audio.GroundInterference
 import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.audio.PranicWavePlayer
 import dev.zen.core.audio.SensoryArbiter
@@ -28,8 +29,11 @@ import dev.zen.feature.sequences.data.SequenceRepository
 import dev.zen.feature.sequences.data.toCue
 import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.GroundArm
+import dev.zen.feature.sequences.domain.GroundSession
 import dev.zen.feature.sequences.domain.RuntimeCursor
 import dev.zen.feature.sequences.domain.SadhanaDepth
+import dev.zen.feature.sequences.domain.SadhanaScaler
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
 import dev.zen.feature.sequences.domain.SessionOutcome
@@ -122,10 +126,13 @@ constructor(
 
     override suspend fun startWithArrival(sequenceId: SequenceId, depth: SadhanaDepth, arrival: ArrivalPreludePlan) = begin(sequenceId, depth, arrival)
 
-    private suspend fun begin(sequenceId: SequenceId, depth: SadhanaDepth, arrival: ArrivalPreludePlan?): StartResult {
+    override suspend fun startGround(id: SequenceId, depth: SadhanaDepth, arm: GroundArm) = begin(id, depth, null, arm)
+
+    private suspend fun begin(sequenceId: SequenceId, depth: SadhanaDepth, arrival: ArrivalPreludePlan?, arm: GroundArm? = null): StartResult {
         val sequence = repository.getSequence(sequenceId) ?: return StartResult.NOT_FOUND
         // Saved before the editor capped it: unrolled, it would bloat every snapshot of the sit.
         if (sequence.playedStages > SequenceRules.PLAYED_STAGES_MAX) return StartResult.TOO_LONG
+        val ground = arm?.let { GroundSession.create(SadhanaScaler.scale(sequence, depth), it) ?: return StartResult.GROUND_UNAVAILABLE }
         // A Start can beat the restore initializer in a fresh process: restore first, so a saved
         // sit is resumed (or logged as interrupted) rather than overwritten.
         if (_session.value == null) restoreIfNeeded()
@@ -141,7 +148,7 @@ constructor(
                     } else {
                         transition.runtime
                     }
-                if (!commit(UUID.randomUUID().toString(), persistedRuntime)) {
+                if (!commit(UUID.randomUUID().toString(), persistedRuntime.copy(ground = ground))) {
                     coordinator.release(ActivePracticeType.SEQUENCE)
                     return@withLock false
                 }
@@ -169,11 +176,48 @@ constructor(
 
     override suspend fun resume() {
         val now = clock.elapsedRealtime()
-        val changed = mutate { active -> SessionTimeline.resume(active.runtime, now) }
+        var bell: Bell? = null
+        val changed = mutate { active ->
+            val step = SessionTimeline.resumeWithBoundary(active.runtime, now)
+            bell = step.bell
+            if (bell == null) step.runtime else step.runtime.copy(claimedOutputSeq = step.runtime.transitionSeq)
+        }
         if (changed) {
             sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = now) { it.holdRamp() }
         }
-        syncWave()
+        syncWave(beside = bell)
+        if (changed) ring(bell)
+    }
+
+    override suspend fun groundEvent(token: String, transition: Int, at: Long, event: GroundEvent) {
+        var bell: Bell? = null
+        var feedback: TapFeedback? = null
+        var requested = false
+        val persisted = mutate { active ->
+            val rt = active.runtime
+            val g = rt.ground ?: return@mutate rt
+            if (token != active.token || transition != rt.transitionSeq || g.listeningSince == null) return@mutate rt
+            if (event == GroundEvent.SUSPEND) return@mutate rt.copy(ground = g.copy(suspended = true))
+            if (event == GroundEvent.EXPIRE) return@mutate rt.copy(ground = g.checkpoint(rt, clock.elapsedRealtime()))
+            val now = clock.elapsedRealtime()
+            if (now - at !in 0..200L || at < g.listeningSince || GroundInterference.masked(now) || bellPlayer.isPlaying.value) return@mutate rt
+            val step = SessionTimeline.groundPair(rt, now)
+            if (step.runtime == rt) return@mutate rt
+            feedback = step.feedback
+            bell = step.bell
+            requested = step.runtime.ground?.pendingBoundaryHold != null && !rt.isPaused
+            if (bell == null) step.runtime else step.runtime.copy(claimedOutputSeq = step.runtime.transitionSeq)
+        }
+        if (!persisted || event != GroundEvent.PAIR) return
+        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = at) {
+            when (feedback) {
+                TapFeedback.Milestone -> it.milestoneTick()
+                TapFeedback.Bead, TapFeedback.StageComplete -> it.beadTick()
+                null -> if (requested) it.pausedCue() else it.armedReady()
+            }
+        }
+        syncWave(beside = bell)
+        ring(bell)
     }
 
     override suspend fun stopArrival() {
@@ -463,7 +507,8 @@ constructor(
     }
 
     /** Publishes [runtime] and makes it durable: next alarm + snapshot, or idempotent log + cleanup when finished. */
-    private suspend fun commit(token: String, runtime: SessionRuntime): Boolean {
+    private suspend fun commit(token: String, next: SessionRuntime): Boolean {
+        val runtime = next.ground?.let { next.copy(ground = it.checkpoint(next, clock.elapsedRealtime())) } ?: next
         val previous = _session.value
         _session.value = ActiveSession(token, runtime)
         if (runtime.isFinished) {
@@ -481,7 +526,7 @@ constructor(
                     .onFailure { Log.w(TAG, "Could not clear active session snapshot after Room commit", it) }
             }
             coordinator.release(ActivePracticeType.SEQUENCE)
-            return true
+            return saved || runtime.ground == null
         }
         val boundary = SessionTimeline.nextBoundary(runtime)
         val nowWall = clock.currentTimeMillis()
@@ -570,6 +615,7 @@ constructor(
     private fun ring(bell: Bell?) {
         if (bell == null) return
         val startedAt = clock.elapsedRealtime()
+        GroundInterference.mark(startedAt, 300)
         bellJob =
             appScope.launch {
                 val playback = settingsRepository.settings.first().toBellPlayback()

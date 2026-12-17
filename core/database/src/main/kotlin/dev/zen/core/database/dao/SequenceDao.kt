@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import dev.zen.core.database.entity.GroundKeyProfile
 import dev.zen.core.database.entity.SequenceEntity
 import dev.zen.core.database.entity.SequenceWithStages
 import dev.zen.core.database.entity.StageEntity
@@ -11,6 +12,21 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SequenceDao {
+    @Upsert suspend fun saveGroundProfile(profile: GroundKeyProfile)
+
+    @Query("SELECT * FROM ground_key_profiles WHERE id = :id")
+    suspend fun groundProfile(id: String): GroundKeyProfile?
+
+    @Query("UPDATE stages SET input_policy_json = :intent WHERE id = :stageId AND sequence_id = :sequenceId")
+    suspend fun setInputIntent(sequenceId: Long, stageId: Long, intent: String?)
+
+    /** Intent only, never an instruction to arm a future sit. */
+    @Transaction
+    suspend fun rememberGround(profile: GroundKeyProfile, sequenceId: Long, intents: Map<Long, String?>) {
+        saveGroundProfile(profile)
+        intents.forEach { (stage, intent) -> setInputIntent(sequenceId, stage, intent) }
+    }
+
     @Transaction
     @Query("SELECT * FROM sequences ORDER BY sort_order ASC, id ASC")
     fun observeSequencesWithStages(): Flow<List<SequenceWithStages>>

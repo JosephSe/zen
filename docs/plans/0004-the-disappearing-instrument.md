@@ -1052,9 +1052,9 @@ Implementation details and pending physical checks are in [F1 engineering notes]
 
 ### F5 — Ship Ground Key only if physical coupling earns it
 
-- [ ] Calibration/rejection prototype before editor integration; keep initially developer-only.
-- [ ] Stage-specific authority, safe-boundary holds, vibration/audio masking, persisted budget and v12 migration.
-- [ ] Accessible fallback and actual-posture rehearsal.
+- [x] Calibration/rejection prototype before editor integration; keep initially developer-only.
+- [x] Stage-specific authority, safe-boundary holds, vibration/audio masking, persisted budget and v12 migration.
+- [x] Accessible fallback and actual-posture rehearsal.
 
 **Gate:** 100 deliberate pairs per supported case/surface, ≥98 accepted, zero extra beads; two hours of non-command movement/sound/vibration fixtures with zero false accepted input. Record that this is an acceptance sample, not a population false-positive guarantee. Repeat boundary pause/resume emits each boundary once. Feedback must also be perceptible in the owner's actual mudra without looking; if sensing works but confirmation does not, the configuration fails. No harder movement to make tests pass. Power and full-duplex interference gates must pass; otherwise do not ship Ground Key.
 

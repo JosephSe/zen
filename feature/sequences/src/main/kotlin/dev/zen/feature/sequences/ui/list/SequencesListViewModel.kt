@@ -63,6 +63,7 @@ data class SequenceCardUi(
     val waveSample: PranicWaveConfig? = null,
     val stagesByDepth: Map<SadhanaDepth, List<StagePreviewUi>> = emptyMap(),
     val totalBreathsByDepth: Map<SadhanaDepth, Int> = emptyMap(),
+    val practice: MeditationSequence? = null,
 )
 
 data class SequencesListUiState(
@@ -294,6 +295,7 @@ internal fun MeditationSequence.toCard(): SequenceCardUi {
             )
         },
         depthPreviews = depthPreviews(),
+        practice = this,
         harmonicProgression = harmonicProgression,
         hasWaveStage = firstWave != null,
         hasAutoCountCapableStage = autoCountStages.isNotEmpty(),
