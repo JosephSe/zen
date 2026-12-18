@@ -223,4 +223,6 @@ Checked items are in the running app. Domain-only work stays unchecked. See [000
 - [x] Slice 2 Sit stave, bookend fold, today-only fit, crossing rehearsal, cadence sparkline, afterglow, shield, and whisper. Afterglow stays off until a physical listen.
 - [x] Slice 3 dream arranger on first-light and the night summary. Instrument seals and restores a `.zencapsule` only after the staged file verifies. Harmonic lock remains a Studio switch without a physical listen.
 - [x] Slice 4 Tonight rig opens the bed-turn check and Acoustic Horizon. The late-REM slot is armed from the stave. No mattress or room listen has been run.
+- [x] Archive rollback leaves an open database untouched until replacement starts, and a rejected restore does not keep imported recordings.
+- [x] Tonight's maximum counts scheduled sounds, including conditioning, from the same timeline the night arms.
 - [ ] Physical Pixel, Watch, mattress, and listening checks.

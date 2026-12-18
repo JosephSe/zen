@@ -28,8 +28,28 @@ The night trace is a downward evidence list. The horizontal canvas is gone. Land
 
 An isolated Android 15 emulator (`zen0006tmp`, google_apis arm64, Pixel 7 skin) rendered Sit with the bookended stave and a pinned Begin, and Tonight with one stave, Quiet / One / Standard, and a pinned hold. At 200% type on a short window the hold stayed on screen beside the charging warning. No physical Pixel, Watch, mattress, OLED, or listening check was run.
 
+## Compliance after the final remediation
+
+| Section | Status |
+|---|---|
+| Spatial architecture: Sanctum, stave, Studio, Journal, Instrument | Implemented and verified in unit tests and an earlier isolated Android 15 render. Physical 320 dp / 200% pass on a device is still open. |
+| H Post-Bell Afterglow | Implemented, physical T60 listen pending. Default stays off. |
+| K Face-down shield | Implemented and verified with a 5 Hz timestamp test. Release is the sample that clears −5.5 m/s². Screen-off unregisters the listener. No device inversion check. |
+| L Cadence receipt | Implemented and verified in unit tests. A missing sequence clears the transfer instead of leaving a dead offer. |
+| M Brass capsule | Implemented and verified. A failure before replacement does not touch the open database. A failed restore removes imported recordings when the phone had none. A v13 archive migrates through Room. |
+| A Rehearse the crossing | Implemented and verified. No hardware listen. |
+| B Fit whole rounds | Implemented and verified, including depth change and process restore. |
+| C Mala whisper | Implemented, hardware identification trial pending. |
+| D Bed-turn check | Implemented in software. Mattress trial pending. It does not change the arm gate. |
+| E Late-REM single chime | Implemented and verified in schedule tests. Doze, reboot, and cutoff on hardware pending. |
+| F Dream arranger | Implemented. Delete can be undone. Identical timestamps stay distinct. |
+| G Acoustic Horizon | Implemented. Floor Finder stores the band RMS when the microphone is already granted. Advice is a typed state. Room trial pending. |
+| J Harmonic lock | Implemented in the synth path. Physical handoff listen pending. The switch stays available; afterglow stays off. |
+| Tonight sound budget | Implemented. The headline counts the cues the armed timeline schedules, including four conditioning sounds. |
+| Journal evidence | One downward stave. Deferred and skipped stay distinct. Selection uses object identity. |
+| 0007 Hypnagogic Drop Catcher | Intentionally deferred by the original plan. |
+
 ## Still open
 
-- Pixel, Watch, mattress, OLED, and T60 listening.
-- Doze, reboot, and route-disconnect trials on hardware.
+- Pixel overnight recovery, Wear OS on a watch, mattress coupling, OLED black and LTPO, T60 listening, harmonic handoff listening, Acoustic Horizon in a real room, Doze, reboot, route disconnect, and muted-stream behavior.
 - `tools/releasecheck/check_release.py` must stay green: no `INTERNET`, `allowBackup=false`.
