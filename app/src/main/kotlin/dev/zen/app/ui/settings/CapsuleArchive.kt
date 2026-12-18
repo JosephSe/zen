@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.coroutineContext
 
 internal fun archiveSchema(manifest: String): Int? = Regex(""""schema"\s*:\s*(\d+)""").find(manifest)?.groupValues?.get(1)?.toIntOrNull()
@@ -27,6 +28,7 @@ internal fun archiveFileName(raw: String): String? {
 /** Points where a test can interrupt a restore after the live copy exists. */
 class ArchiveFaults(
     var beforeDatabaseReplace: () -> Unit = {},
+    var beforeLiveBytes: () -> Unit = {},
     var beforeMemoReplace: () -> Unit = {},
     var beforeCommit: () -> Unit = {},
 )
@@ -44,90 +46,95 @@ class CapsuleArchive(
 ) {
     var requiresRelaunch: Boolean = false
         private set
+
     suspend fun export(passphrase: CharArray, destination: Uri) = withContext(io) {
-        try {
-            val current = consistentVersion()
-            val stage = File(context.cacheDir, "capsule-seal-" + System.nanoTime()).apply { mkdirs() }
+        exclusive {
             try {
-                val db = File(stage, "zen.db")
-                copyFile(context.getDatabasePath("zen.db"), db)
-                val files = mutableListOf("zen.db" to db)
-                File(context.filesDir, "liminal_memos").listFiles().orEmpty().filter { it.isFile }.forEach { memo ->
-                    archiveFileName(memo.name)?.let { name ->
-                        val copy = File(stage, name)
-                        copyFile(memo, copy)
-                        files += "memos/$name" to copy
+                val current = consistentVersion()
+                val stage = File(context.cacheDir, "capsule-seal-" + System.nanoTime()).apply { mkdirs() }
+                try {
+                    val db = File(stage, "zen.db")
+                    copyFile(context.getDatabasePath("zen.db"), db)
+                    val files = mutableListOf("zen.db" to db)
+                    File(context.filesDir, "liminal_memos").listFiles().orEmpty().filter { it.isFile }.forEach { memo ->
+                        archiveFileName(memo.name)?.let { name ->
+                            val copy = File(stage, name)
+                            copyFile(memo, copy)
+                            files += "memos/$name" to copy
+                        }
                     }
+                    val manifest = File(stage, "manifest.json")
+                    manifest.writeText("""{"schema":$current}""")
+                    files += "manifest.json" to manifest
+                    val out = context.contentResolver.openOutputStream(destination) ?: error("Could not write the archive")
+                    out.use { ZenCapsule.sealFiles(passphrase, files, it) }
+                } finally {
+                    stage.deleteRecursively()
                 }
-                val manifest = File(stage, "manifest.json")
-                manifest.writeText("""{"schema":$current}""")
-                files += "manifest.json" to manifest
-                val out = context.contentResolver.openOutputStream(destination) ?: error("Could not write the archive")
-                out.use { ZenCapsule.sealFiles(passphrase, files, it) }
             } finally {
-                stage.deleteRecursively()
+                passphrase.fill('\u0000')
             }
-        } finally {
-            passphrase.fill('\u0000')
         }
     }
 
     suspend fun restore(passphrase: CharArray, source: Uri) = withContext(io) {
-        val stage = File(context.cacheDir, "capsule-" + System.nanoTime()).apply { mkdirs() }
-        try {
-            coroutineContext.ensureActive()
-            val input = context.contentResolver.openInputStream(source) ?: error("Could not read the archive")
-            val plain = File(stage, "plain.bin")
-            input.use { stream ->
-                plain.outputStream().use { ZenCapsule.decryptTo(passphrase, stream, it) }
-            }
-            val unpacked = File(stage, "unpacked").apply { mkdirs() }
-            ZenCapsule.unpackTo(plain) { name ->
-                val dest = when {
-                    name == "zen.db" || name == "manifest.json" -> File(unpacked, name)
-
-                    name.startsWith("memos/") -> {
-                        val safe = archiveFileName(name) ?: error("Unsafe recording name")
-                        File(unpacked, "memos").apply { mkdirs() }
-                        File(File(unpacked, "memos"), safe)
-                    }
-
-                    else -> error("Unexpected archive entry")
+        exclusive {
+            val stage = File(context.cacheDir, "capsule-" + System.nanoTime()).apply { mkdirs() }
+            try {
+                coroutineContext.ensureActive()
+                val input = context.contentResolver.openInputStream(source) ?: error("Could not read the archive")
+                val plain = File(stage, "plain.bin")
+                input.use { stream ->
+                    plain.outputStream().use { ZenCapsule.decryptTo(passphrase, stream, it) }
                 }
-                dest.parentFile?.mkdirs()
-                dest.outputStream()
+                val unpacked = File(stage, "unpacked").apply { mkdirs() }
+                ZenCapsule.unpackTo(plain) { name ->
+                    val dest = when {
+                        name == "zen.db" || name == "manifest.json" -> File(unpacked, name)
+
+                        name.startsWith("memos/") -> {
+                            val safe = archiveFileName(name) ?: error("Unsafe recording name")
+                            File(unpacked, "memos").apply { mkdirs() }
+                            File(File(unpacked, "memos"), safe)
+                        }
+
+                        else -> error("Unexpected archive entry")
+                    }
+                    dest.parentFile?.mkdirs()
+                    dest.outputStream()
+                }
+                plain.delete()
+                val manifest = File(unpacked, "manifest.json").takeIf { it.isFile }?.readText() ?: error("Missing manifest")
+                val schema = archiveSchema(manifest) ?: error("Missing manifest")
+                val current = database.openHelper.readableDatabase.version
+                require(schema in 1..current) { "Unsupported archive" }
+                val stagedDb = File(unpacked, "zen.db").takeIf { it.isFile } ?: error("Missing database")
+                val stagedMemos = File(unpacked, "memos")
+                val migrated = migrateAndVerify(stagedDb, stagedMemos, current)
+                requireSpace(migrated, stagedMemos)
+                backupLive()
+                CapsuleRestoreJournal.mark(context, CapsuleRestoreJournal.BACKED_UP)
+                faults.beforeDatabaseReplace()
+                coroutineContext.ensureActive()
+                replaceDatabase(migrated)
+                CapsuleRestoreJournal.mark(context, CapsuleRestoreJournal.DATABASE_REPLACED)
+                faults.beforeMemoReplace()
+                coroutineContext.ensureActive()
+                replaceMemos(stagedMemos)
+                CapsuleRestoreJournal.mark(context, CapsuleRestoreJournal.MEMOS_REPLACED)
+                faults.beforeCommit()
+                verifyLive()
+                CapsuleRestoreJournal.clear(context)
+            } catch (thrown: Throwable) {
+                CapsuleRestoreJournal.rollbackIfNeeded(context)
+                throw thrown
+            } finally {
+                stage.deleteRecursively()
+                passphrase.fill('\u0000')
+                context.getDatabasePath("zen-restore-probe.db").delete()
+                File(context.getDatabasePath("zen-restore-probe.db").path + "-wal").delete()
+                File(context.getDatabasePath("zen-restore-probe.db").path + "-shm").delete()
             }
-            plain.delete()
-            val manifest = File(unpacked, "manifest.json").takeIf { it.isFile }?.readText() ?: error("Missing manifest")
-            val schema = archiveSchema(manifest) ?: error("Missing manifest")
-            val current = database.openHelper.readableDatabase.version
-            require(schema in 1..current) { "Unsupported archive" }
-            val stagedDb = File(unpacked, "zen.db").takeIf { it.isFile } ?: error("Missing database")
-            val stagedMemos = File(unpacked, "memos")
-            val migrated = migrateAndVerify(stagedDb, stagedMemos, current)
-            requireSpace(migrated, stagedMemos)
-            backupLive()
-            CapsuleRestoreJournal.mark(context, "backed-up")
-            faults.beforeDatabaseReplace()
-            coroutineContext.ensureActive()
-            replaceDatabase(migrated)
-            CapsuleRestoreJournal.mark(context, "database-replaced")
-            faults.beforeMemoReplace()
-            coroutineContext.ensureActive()
-            replaceMemos(stagedMemos)
-            CapsuleRestoreJournal.mark(context, "memos-replaced")
-            faults.beforeCommit()
-            verifyLive()
-            CapsuleRestoreJournal.clear(context)
-        } catch (thrown: Throwable) {
-            CapsuleRestoreJournal.rollbackIfNeeded(context)
-            throw thrown
-        } finally {
-            stage.deleteRecursively()
-            passphrase.fill('\u0000')
-            context.getDatabasePath("zen-restore-probe.db").delete()
-            File(context.getDatabasePath("zen-restore-probe.db").path + "-wal").delete()
-            File(context.getDatabasePath("zen-restore-probe.db").path + "-shm").delete()
         }
     }
 
@@ -222,12 +229,20 @@ class CapsuleArchive(
         if (wal.exists()) copyFile(wal, CapsuleRestoreJournal.backupWal(context))
         if (shm.exists()) copyFile(shm, CapsuleRestoreJournal.backupShm(context))
         val memos = File(context.filesDir, "liminal_memos")
-        if (memos.exists()) memos.copyRecursively(CapsuleRestoreJournal.backupMemos(context), overwrite = true)
+        if (memos.exists()) {
+            CapsuleRestoreJournal.noteMemosAbsent(context, false)
+            memos.copyRecursively(CapsuleRestoreJournal.backupMemos(context), overwrite = true)
+        } else {
+            CapsuleRestoreJournal.backupMemos(context).deleteRecursively()
+            CapsuleRestoreJournal.noteMemosAbsent(context, true)
+        }
     }
 
     private fun replaceDatabase(migrated: File) {
         database.close()
         requiresRelaunch = true
+        CapsuleRestoreJournal.mark(context, CapsuleRestoreJournal.REPLACING_DATABASE)
+        faults.beforeLiveBytes()
         val live = context.getDatabasePath("zen.db")
         File(live.path + "-wal").delete()
         File(live.path + "-shm").delete()
@@ -238,6 +253,7 @@ class CapsuleArchive(
     }
 
     private fun replaceMemos(staged: File) {
+        CapsuleRestoreJournal.mark(context, CapsuleRestoreJournal.REPLACING_MEMOS)
         val live = File(context.filesDir, "liminal_memos")
         val holding = File(context.filesDir, "liminal_memos.replacing")
         if (live.exists()) {
@@ -278,5 +294,18 @@ class CapsuleArchive(
                 output.fd.sync()
             }
         }
+    }
+
+    private inline fun <T> exclusive(block: () -> T): T {
+        check(busy.compareAndSet(false, true)) { "An archive is already running" }
+        try {
+            return block()
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    private companion object {
+        val busy = AtomicBoolean(false)
     }
 }

@@ -35,6 +35,46 @@ class CapsuleRestoreTest {
     }
 
     @Test
+    fun noMemoDirectory() = runTest {
+        val db = open()
+        exportThenEdit(db)
+        db.close()
+        context.deleteDatabase("zen.db")
+        memo.parentFile!!.deleteRecursively()
+        val fresh = open()
+        fresh.openHelper.writableDatabase
+        val capsule = CapsuleArchive(context, fresh, faults = ArchiveFaults(beforeCommit = { error("stop") }))
+        val result = runCatching { capsule.restore("correct horse".toCharArray(), archive) }
+        assertThat(result.exceptionOrNull()?.message).isEqualTo("stop")
+        assertThat(memo.exists()).isFalse()
+    }
+
+    @Test
+    fun writeAfterFailure() = runTest {
+        val db = open()
+        val id = exportThenEdit(db)
+        val capsule = CapsuleArchive(context, db, faults = ArchiveFaults(beforeDatabaseReplace = { error("stop") }))
+        val result = runCatching { capsule.restore("correct horse".toCharArray(), archive) }
+        assertThat(result.exceptionOrNull()?.message).isEqualTo("stop")
+        db.liminalDao().updateJournal(id, "new writing", "")
+        db.close()
+        assertReopenedNight(id, "new writing", byteArrayOf(1))
+    }
+
+    @Test
+    fun journalPhaseSurvivesTheSyncAndAMarkedReplaceRollsBackOnNextOpen() = runTest {
+        CapsuleRestoreJournal.mark(context, CapsuleRestoreJournal.BACKED_UP)
+        assertThat(CapsuleRestoreJournal.phase(context)).isEqualTo(CapsuleRestoreJournal.BACKED_UP)
+        val database = open()
+        val night = exportThenEdit(database)
+        val capsule = CapsuleArchive(context, database, faults = ArchiveFaults(beforeLiveBytes = { error("die") }))
+        val failed = runCatching { capsule.restore("correct horse".toCharArray(), archive) }
+        assertThat(failed.exceptionOrNull()?.message).isEqualTo("die")
+        assertThat(capsule.requiresRelaunch).isTrue()
+        assertReopenedNight(night, "changed", byteArrayOf(1))
+    }
+
+    @Test
     fun wrongPassphraseLeavesLiveDatabaseOpenAndUnchanged() = runTest {
         val database = open()
         try {
