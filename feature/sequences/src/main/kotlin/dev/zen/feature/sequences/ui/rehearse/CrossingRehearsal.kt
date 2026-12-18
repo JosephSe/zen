@@ -50,10 +50,10 @@ fun CrossingRehearsal(
     onStopListen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val practice = remember(from, to, bellId) { CrossingPractice(from, to, bellId) }
-    var phase by remember(from, to) { mutableStateOf(if (practice.finished) "reveal" else "brief") }
-    var explanation by remember(from, to) { mutableStateOf(practice.explanation) }
     var epoch by remember { mutableIntStateOf(0) }
+    val practice = remember(from, to, bellId, epoch) { CrossingPractice(from, to, bellId) }
+    var phase by remember(from, to, epoch) { mutableStateOf(if (practice.finished) "reveal" else "brief") }
+    var explanation by remember(from, to, epoch) { mutableStateOf(practice.explanation) }
     DisposableEffect(Unit) {
         onDispose { onStopListen() }
     }

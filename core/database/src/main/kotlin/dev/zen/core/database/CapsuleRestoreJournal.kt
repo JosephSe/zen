@@ -16,6 +16,10 @@ object CapsuleRestoreJournal {
 
     fun backupDatabase(context: Context): File = File(root(context), "zen.db")
 
+    fun backupWal(context: Context): File = File(root(context), "zen.db-wal")
+
+    fun backupShm(context: Context): File = File(root(context), "zen.db-shm")
+
     fun backupMemos(context: Context): File = File(root(context), "memos")
 
     fun mark(context: Context, step: String) {
@@ -36,8 +40,8 @@ object CapsuleRestoreJournal {
         if (backup.exists()) {
             live.parentFile?.mkdirs()
             backup.copyTo(live, overwrite = true)
-            File(live.path + "-wal").delete()
-            File(live.path + "-shm").delete()
+            restoreSidecar(backupWal(context), File(live.path + "-wal"))
+            restoreSidecar(backupShm(context), File(live.path + "-shm"))
         }
         val saved = backupMemos(context)
         if (saved.exists()) {
@@ -50,5 +54,9 @@ object CapsuleRestoreJournal {
 
     fun clear(context: Context) {
         root(context).deleteRecursively()
+    }
+
+    private fun restoreSidecar(backup: File, live: File) {
+        if (backup.exists()) backup.copyTo(live, overwrite = true) else live.delete()
     }
 }

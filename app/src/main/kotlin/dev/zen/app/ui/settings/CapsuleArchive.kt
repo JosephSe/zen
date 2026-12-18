@@ -211,9 +211,16 @@ class CapsuleArchive(
     }
 
     private fun backupLive() {
+        // Committed rows can still sit in the WAL. Fold them in, then keep the WAL pair so a
+        // rollback restores the same snapshot the open connection can already see.
+        consistentVersion()
         CapsuleRestoreJournal.clear(context)
         val live = context.getDatabasePath("zen.db")
         if (live.exists()) copyFile(live, CapsuleRestoreJournal.backupDatabase(context))
+        val wal = File(live.path + "-wal")
+        val shm = File(live.path + "-shm")
+        if (wal.exists()) copyFile(wal, CapsuleRestoreJournal.backupWal(context))
+        if (shm.exists()) copyFile(shm, CapsuleRestoreJournal.backupShm(context))
         val memos = File(context.filesDir, "liminal_memos")
         if (memos.exists()) memos.copyRecursively(CapsuleRestoreJournal.backupMemos(context), overwrite = true)
     }

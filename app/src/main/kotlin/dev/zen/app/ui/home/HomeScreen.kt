@@ -262,6 +262,12 @@ fun SanctumScreen(
         )
     }
     val sequence = uiState.practices.find { it.id.value == selectedId } ?: uiState.primarySequence?.sequence
+    val fitKey = "${sequence?.id?.value ?: 0L}:${depth.name}"
+    var fittedRounds by rememberSaveable(fitKey) { mutableStateOf<Int?>(null) }
+    var fittedSaved by rememberSaveable(fitKey) { mutableStateOf(0) }
+    var fittedUsed by rememberSaveable(fitKey) { mutableStateOf(0L) }
+    var fittedSpare by rememberSaveable(fitKey) { mutableStateOf(0L) }
+    var fittedStage by rememberSaveable(fitKey) { mutableStateOf(0L) }
     val budget = nightBudget(level, uiState.captureOnly, uiState.nightPulses, uiState.nightConditioning, uiState.nightWindows)
     val exceptions = when {
         !night -> uiState.sitExceptions
@@ -366,6 +372,16 @@ fun SanctumScreen(
                                 uiState.activePractice != ActivePracticeType.NONE,
                                 onListenCrossing,
                                 onStopCrossing,
+                                fittedRounds,
+                                { fittedRounds = it },
+                                fittedSaved,
+                                { fittedSaved = it },
+                                fittedUsed,
+                                { fittedUsed = it },
+                                fittedSpare,
+                                { fittedSpare = it },
+                                fittedStage,
+                                { fittedStage = it },
                             )
                         }
                         if (protected && uiState.activePractice == ActivePracticeType.NONE) {
@@ -381,7 +397,17 @@ fun SanctumScreen(
                     } else if (night) {
                         StartPill(stringResource(R.string.sanctum_review_tonight), onOpenNightSetup, Modifier.testTag("sanctum_review_tonight"))
                     } else if (!night && sequence != null) {
-                        SitGround(sequence, uiState.canStartSit, { onStartSequence(sequence.id, depth) }, { onOpenSequenceEditor(sequence.id) })
+                        SitGround(
+                            sequence,
+                            uiState.canStartSit,
+                            fittedRounds,
+                            fittedSaved,
+                            fittedUsed,
+                            fittedSpare,
+                            fittedStage,
+                            { onStartSequence(sequence.id, depth) },
+                            { onOpenSequenceEditor(sequence.id) },
+                        )
                     } else if (!night) {
                         StartPill(stringResource(R.string.sanctum_choose_practice), onOpenStudio, Modifier.testTag("sanctum_choose_practice"))
                     }
@@ -482,12 +508,18 @@ private fun SitBody(
     practiceRunning: Boolean,
     listen: (String) -> Unit,
     stopListen: () -> Unit,
+    fitted: Int?,
+    onFitted: (Int?) -> Unit,
+    savedRounds: Int,
+    onSaved: (Int) -> Unit,
+    usedMs: Long,
+    onUsed: (Long) -> Unit,
+    spareMs: Long,
+    onSpare: (Long) -> Unit,
+    fittedStage: Long,
+    onStage: (Long) -> Unit,
 ) {
     var drawer by rememberSaveable(sequence.id.value) { mutableStateOf<String?>(null) }
-    var fitted by rememberSaveable(sequence.id.value, depth.name) { mutableStateOf<Int?>(null) }
-    var savedRounds by rememberSaveable(sequence.id.value, depth.name) { mutableStateOf(0) }
-    var usedMs by rememberSaveable(sequence.id.value, depth.name) { mutableStateOf(0L) }
-    var spareMs by rememberSaveable(sequence.id.value, depth.name) { mutableStateOf(0L) }
     var budgetMin by rememberSaveable(sequence.id.value) { mutableStateOf(12) }
     val note = stringResource(R.string.sanctum_repeat_unchanged)
     val score = remember(sequence, depth, note, fitted, savedRounds, usedMs, spareMs) {
@@ -531,12 +563,13 @@ private fun SitBody(
             )
             if (preview != null) {
                 TextButton({
-                    fitted = preview.rounds
-                    savedRounds = preview.saved
-                    usedMs = preview.usedMs
-                    spareMs = preview.spareMs
+                    onFitted(preview.rounds)
+                    onSaved(preview.saved)
+                    onUsed(preview.usedMs)
+                    onSpare(preview.spareMs)
                     val stage = sequence.stages.firstOrNull { it.spec is StageSpec.Rounds }
                     if (stage != null) {
+                        onStage(stage.id.value)
                         RunPlan.arm(
                             dev.zen.feature.sequences.domain.ApprovedFit(
                                 sequence.id.value,
@@ -552,7 +585,7 @@ private fun SitBody(
                 }, Modifier.testTag("fit_approve")) { Text("Use for this sit") }
             }
             TextButton({
-                fitted = null
+                onFitted(null)
                 RunPlan.clear()
                 drawer = null
             }) { Text("Leave the saved rounds") }
@@ -590,14 +623,32 @@ private fun SitBody(
 private fun SitGround(
     sequence: MeditationSequence,
     enabled: Boolean,
+    fittedRounds: Int?,
+    fittedSaved: Int,
+    fittedUsed: Long,
+    fittedSpare: Long,
+    fittedStage: Long,
     begin: () -> Unit,
     edit: () -> Unit,
 ) {
     StartPill(
         stringResource(R.string.sanctum_begin),
         {
-            val approved = RunPlan.peek(sequence.id.value)
-            if (approved == null) RunPlan.clear()
+            val stage = sequence.stages.firstOrNull { it.id.value == fittedStage && it.spec is StageSpec.Rounds }
+            if (fittedRounds != null && stage != null) {
+                RunPlan.arm(
+                    dev.zen.feature.sequences.domain.ApprovedFit(
+                        sequence.id.value,
+                        stage.id.value,
+                        fittedRounds,
+                        fittedSaved,
+                        fittedUsed,
+                        fittedSpare,
+                    ),
+                )
+            } else {
+                RunPlan.clear()
+            }
             begin()
         },
         Modifier.fillMaxWidth().testTag("sanctum_begin"),
@@ -757,7 +808,7 @@ private fun NightGround(
         shape = RoundedCornerShape(50),
         label = stringResource(R.string.sanctum_hold_to_arm),
         onConfirm = arm,
-        enabled = state.canArmTonight && (quiet || matched) && fits && blocker == null && !state.captureOnly,
+        enabled = state.canArmTonight && (quiet || matched) && fits && blocker == null,
         onHoldStart = hold,
         onHoldCancel = cancel,
         containerColor = MaterialTheme.colorScheme.onBackground,

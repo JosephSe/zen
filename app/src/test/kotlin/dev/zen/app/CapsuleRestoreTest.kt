@@ -3,6 +3,7 @@ package dev.zen.app
 import android.content.Context
 import android.net.Uri
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -13,6 +14,7 @@ import dev.zen.core.database.ZenDatabase
 import dev.zen.core.database.ZenMigrations
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Test
@@ -33,8 +35,93 @@ class CapsuleRestoreTest {
     }
 
     @Test
-    fun wrongPassphraseAndInterruptedReplaceKeepTheLiveNight() = runTest {
+    fun wrongPassphraseLeavesLiveDatabaseOpenAndUnchanged() = runTest {
         val database = open()
+        try {
+            val night = exportThenEdit(database)
+            val capsule = CapsuleArchive(context, database)
+            val rejected = runCatching { capsule.restore("wrong".toCharArray(), archive) }
+            assertThat(rejected.isFailure).isTrue()
+            assertThat(capsule.requiresRelaunch).isFalse()
+            assertNight(database, night, "changed", byteArrayOf(1))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun failureBeforeDatabaseReplacementPreservesLatestNoteAndMemo() = runTest {
+        checkRollback(expectRelaunch = false) { ArchiveFaults(beforeDatabaseReplace = it) }
+    }
+
+    @Test
+    fun failureBeforeMemoReplacementPreservesLatestNoteAndMemo() = runTest {
+        checkRollback { ArchiveFaults(beforeMemoReplace = it) }
+    }
+
+    @Test
+    fun failureAfterBothReplacementsPreservesLatestNoteAndMemo() = runTest {
+        checkRollback { ArchiveFaults(beforeCommit = it) }
+    }
+
+    @Test
+    fun successfulRestoreReopensWithArchivedNoteAndMemo() = runTest {
+        val database = open()
+        val night = try {
+            val id = exportThenEdit(database)
+            CapsuleArchive(context, database).restore("correct horse".toCharArray(), archive)
+            id
+        } finally {
+            database.close()
+        }
+        assertReopenedNight(night, "archived", byteArrayOf(7, 7, 7))
+    }
+
+    private val memo = File(context.filesDir, "liminal_memos/night_1.m4a")
+    private val archive = Uri.fromFile(File(context.cacheDir, "round.zencapsule"))
+
+    private suspend fun checkRollback(expectRelaunch: Boolean = true, inject: (() -> Unit) -> ArchiveFaults) {
+        val database = open()
+        val night = try {
+            val id = exportThenEdit(database)
+            var reachedFault = false
+            val faults = inject {
+                reachedFault = true
+                error("Simulated interruption")
+            }
+            val capsule = CapsuleArchive(context, database, faults = faults)
+            val result = runCatching { capsule.restore("correct horse".toCharArray(), archive) }
+            // An unrelated error during staging must not make this test pass.
+            assertThat(reachedFault).isTrue()
+            assertThat(result.isFailure).isTrue()
+            if (expectRelaunch) assertThat(capsule.requiresRelaunch).isTrue()
+            id
+        } finally {
+            database.close()
+        }
+        assertReopenedNight(night, "changed", byteArrayOf(1))
+    }
+
+    private suspend fun assertReopenedNight(night: Long, notes: String, audio: ByteArray) {
+        assertThat(CapsuleRestoreJournal.journal(context).exists()).isFalse()
+        val reopened = open()
+        try {
+            assertNight(reopened, night, notes, audio)
+        } finally {
+            reopened.close()
+        }
+    }
+
+    private suspend fun assertNight(database: ZenDatabase, night: Long, notes: String, audio: ByteArray) {
+        val dao = database.liminalDao()
+        val event = dao.eventsFor(night).single()
+        assertThat(event.eventDetail).isEqualTo("door")
+        assertThat(event.audioMemoPath).isEqualTo(memo.name)
+        assertThat(memo.readBytes()).isEqualTo(audio)
+        assertThat(dao.observeSession(night).first()?.notes).isEqualTo(notes)
+    }
+
+    private suspend fun exportThenEdit(database: ZenDatabase): Long {
         val dao = database.liminalDao()
         val night = dao.insertSessionWithEvents(
             LiminalSessionEntity(
@@ -52,34 +139,21 @@ class CapsuleRestoreTest {
             ),
             listOf(LiminalEventEntity(sessionId = 0L, kind = "USER_BOOKMARK", atWall = 25L, audioMemoPath = "night_1.m4a", eventDetail = "door")),
         )
-        val memo = File(File(context.filesDir, "liminal_memos").apply { mkdirs() }, "night_1.m4a")
+        dao.updateJournal(night, "archived", "")
+        memo.parentFile!!.mkdirs()
         memo.writeBytes(byteArrayOf(7, 7, 7))
-        val archive = File(context.cacheDir, "round.zencapsule")
-        val capsule = CapsuleArchive(context, database)
-        capsule.export("correct horse".toCharArray(), Uri.fromFile(archive))
+        CapsuleArchive(context, database).export("correct horse".toCharArray(), archive)
+
+        // Keep this committed edit in the WAL. Closing Room or checkpointing here hides data loss.
         dao.updateJournal(night, "changed", "")
         memo.writeBytes(byteArrayOf(1))
-        val rejected = runCatching { capsule.restore("wrong".toCharArray(), Uri.fromFile(archive)) }
-        assertThat(rejected.isFailure).isTrue()
-        assertThat(capsule.requiresRelaunch).isFalse()
-        assertThat(dao.eventsFor(night).single().eventDetail).isEqualTo("door")
-        assertThat(memo.readBytes()).isEqualTo(byteArrayOf(1))
-
-        val faults = ArchiveFaults(beforeMemoReplace = { error("disk") })
-        val interrupted = CapsuleArchive(context, database, faults = faults)
-        val failed = runCatching { interrupted.restore("correct horse".toCharArray(), Uri.fromFile(archive)) }
-        assertThat(failed.isFailure).isTrue()
-        assertThat(interrupted.requiresRelaunch).isTrue()
-        assertThat(CapsuleRestoreJournal.journal(context).exists()).isFalse()
-        val reopened = open()
-        assertThat(reopened.liminalDao().eventsFor(night).single().eventDetail).isEqualTo("door")
-        assertThat(memo.readBytes()).isEqualTo(byteArrayOf(1))
-        reopened.close()
-        database.close()
+        assertNight(database, night, "changed", byteArrayOf(1))
+        return night
     }
 
     private fun open(): ZenDatabase = Room.databaseBuilder(context, ZenDatabase::class.java, "zen.db")
         .addMigrations(*ZenMigrations.ALL)
+        .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
         .allowMainThreadQueries()
         .build()
 }
