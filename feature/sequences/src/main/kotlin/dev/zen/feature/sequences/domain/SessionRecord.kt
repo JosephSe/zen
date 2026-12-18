@@ -21,6 +21,7 @@ data class SessionRecord(
     val stagesPlanned: Int,
     val stagesCompleted: Int,
     val stagesSkipped: Int,
+    val cadenceDeciseconds: ByteArray? = null,
 )
 
 /** Whole seconds a sit is logged with; the live summary rounds the same way, so it matches the history row. */

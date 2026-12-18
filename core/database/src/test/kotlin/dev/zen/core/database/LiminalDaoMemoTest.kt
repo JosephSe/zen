@@ -65,7 +65,7 @@ class LiminalDaoMemoTest {
     fun clearMemoPath_keepsTheBookmark_andReEmitsEvents() = runTest {
         val id = night(1_000L, bookmark(2_000L, "a.m4a"))
 
-        dao.clearMemoPath("a.m4a")
+        dao.clearMemoPath(dao.eventsFor(id).single().id, "a.m4a")
 
         val events = dao.observeEventsFor(id).first()
         assertThat(events.map { it.kind }).containsExactly("USER_BOOKMARK")
@@ -74,13 +74,14 @@ class LiminalDaoMemoTest {
     }
 
     @Test
-    fun attachMemoPath_linksTheBookmarkOfTheNightThatStartedThen() = runTest {
+    fun attachMemoPath_linksOnlyTheMatchingUuidAndNeverOverwrites() = runTest {
         val other = night(1_000L, bookmark(2_000L))
-        val target = night(5_000L, bookmark(2_000L), bookmark(6_000L))
+        val target = night(5_000L, bookmark(6_000L).copy(eventUuid = "other"), bookmark(6_000L).copy(eventUuid = "target"))
 
-        assertThat(dao.attachMemoPath(startedAt = 5_000L, atWall = 6_000L, path = "late.m4a")).isEqualTo(1)
-        assertThat(dao.attachMemoPath(startedAt = 9_999L, atWall = 6_000L, path = "nowhere.m4a")).isEqualTo(0)
+        assertThat(dao.attachMemoPath(eventUuid = "target", path = "late.m4a")).isEqualTo(1)
+        assertThat(dao.attachMemoPath(eventUuid = "target", path = "nowhere.m4a")).isEqualTo(0)
 
+        assertThat(dao.eventsFor(target).single { it.eventUuid == "other" }.audioMemoPath).isNull()
         assertThat(dao.memoPathsFor(target)).containsExactly("late.m4a")
         assertThat(dao.memoPathsFor(other)).isEmpty()
     }

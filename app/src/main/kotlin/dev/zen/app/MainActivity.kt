@@ -1,6 +1,7 @@
 package dev.zen.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -193,7 +194,7 @@ class MainActivity : ComponentActivity() {
             val routeLightPolicy =
                 when {
                     pendingLaunchRecovery != ActivePracticeType.NONE -> LightPolicy.BLACK
-                    onActiveNight -> LightPolicy.NIGHT_SAFE
+                    onActiveNight || currentDestination?.hasRoute<NightSetupRoute>() == true -> LightPolicy.NIGHT_SAFE
                     else -> null
                 }
 
@@ -319,6 +320,7 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         GroundInterference.mark(android.os.SystemClock.elapsedRealtime())
         return super.dispatchKeyEvent(event)

@@ -46,4 +46,5 @@ internal fun SessionLogEntity.toRecord(): SessionRecord = SessionRecord(
     stagesPlanned = stagesPlanned,
     stagesCompleted = stagesCompleted,
     stagesSkipped = stagesSkipped,
+    cadenceDeciseconds = cadenceDeciseconds,
 )

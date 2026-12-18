@@ -22,6 +22,9 @@ enum class NightStartResult {
 
     /** A night or a daytime sit is already active. */
     BUSY,
+
+    /** The chosen slot is already past the cutoff. Nothing was armed. */
+    NOT_SCHEDULABLE,
 }
 
 /**

@@ -6,6 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import dev.zen.core.database.entity.DreamFragmentGroupEntity
+import dev.zen.core.database.entity.DreamFragmentMemberEntity
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalProfileEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
@@ -67,6 +69,9 @@ interface LiminalDao {
     @Query("DELETE FROM liminal_profiles WHERE id = :id")
     suspend fun deleteProfile(id: Long)
 
+    @Query("UPDATE liminal_profiles SET calibrated_band_rms = :rms WHERE id = :id")
+    suspend fun updateBandRms(id: Long, rms: Float)
+
     @Insert
     suspend fun insertSession(session: LiminalSessionEntity): Long
 
@@ -78,6 +83,65 @@ interface LiminalDao {
 
     @Insert
     suspend fun insertEvents(events: List<LiminalEventEntity>)
+
+    @Insert
+    suspend fun insertFragmentGroup(group: DreamFragmentGroupEntity): Long
+
+    @Insert
+    suspend fun insertFragmentMembers(members: List<DreamFragmentMemberEntity>)
+
+    @Query("SELECT * FROM dream_fragment_groups WHERE night_id = :nightId ORDER BY sort_order ASC")
+    suspend fun fragmentGroups(nightId: Long): List<DreamFragmentGroupEntity>
+
+    @Query("SELECT * FROM dream_fragment_members WHERE group_id = :groupId ORDER BY sort_order ASC")
+    suspend fun fragmentMembers(groupId: Long): List<DreamFragmentMemberEntity>
+
+    @Query("DELETE FROM dream_fragment_groups WHERE id = :id")
+    suspend fun deleteFragmentGroup(id: Long)
+
+    @Query("UPDATE dream_fragment_groups SET title = :title, sort_order = :sortOrder WHERE id = :id")
+    suspend fun updateFragmentGroup(id: Long, title: String, sortOrder: Int)
+
+    @Query("DELETE FROM dream_fragment_members WHERE group_id = :groupId")
+    suspend fun clearFragmentMembers(groupId: Long)
+
+    /**
+     * Replaces one group's membership. Other groups on the night stay.
+     * A failed check throws and the transaction keeps the previous arrangement.
+     * Events and recordings are not rewritten.
+     */
+    @Transaction
+    suspend fun saveFragmentGroup(nightId: Long, groupId: Long?, title: String, eventIds: List<Long>): Long {
+        val trimmed = title.trim()
+        require(trimmed.isNotEmpty()) { "title" }
+        require(eventIds.isNotEmpty()) { "empty" }
+        require(eventIds.distinct().size == eventIds.size) { "duplicate" }
+        val owned = eventsFor(nightId).map { it.id }.toSet()
+        require(eventIds.all { it in owned }) { "other night" }
+        val groups = fragmentGroups(nightId)
+        val existing = groupId?.let { id -> groups.firstOrNull { it.id == id } }
+        require(groupId == null || existing != null) { "missing group" }
+        for (other in groups) {
+            if (other.id == existing?.id) continue
+            val taken = fragmentMembers(other.id).map { it.eventId }.toSet()
+            require(eventIds.none { it in taken }) { "already arranged" }
+        }
+        val id = if (existing == null) {
+            insertFragmentGroup(
+                DreamFragmentGroupEntity(nightId = nightId, title = trimmed, sortOrder = groups.size),
+            )
+        } else {
+            updateFragmentGroup(existing.id, trimmed, existing.sortOrder)
+            clearFragmentMembers(existing.id)
+            existing.id
+        }
+        insertFragmentMembers(
+            eventIds.mapIndexed { index, eventId ->
+                DreamFragmentMemberEntity(groupId = id, eventId = eventId, sortOrder = index)
+            },
+        )
+        return id
+    }
 
     /** Writes a finished night and its events idempotently by `practice_token`; returns the session ID. */
     @Transaction
@@ -137,16 +201,16 @@ interface LiminalDao {
     suspend fun allMemoPaths(): List<String>
 
     /** Unlinks a deleted voice memo; the bookmark itself stays. */
-    @Query("UPDATE liminal_events SET audio_memo_path = NULL WHERE audio_memo_path = :path")
-    suspend fun clearMemoPath(path: String)
+    @Query("UPDATE liminal_events SET audio_memo_path = NULL WHERE id = :eventId AND audio_memo_path = :path")
+    suspend fun clearMemoPath(eventId: Long, path: String): Int
 
-    /**
-     * Links [path] to the bookmark at [atWall] of the night that started at [startedAt]; for a memo
-     * that finished after its night was already logged. Returns the rows changed.
-     */
+    @Query("SELECT EXISTS(SELECT 1 FROM liminal_events WHERE audio_memo_path = :path)")
+    suspend fun referencesMemo(path: String): Boolean
+
+    /** A late recording belongs to one durable bookmark, even when wall times collide. */
     @Query(
-        "UPDATE liminal_events SET audio_memo_path = :path WHERE kind = 'USER_BOOKMARK' AND at_wall = :atWall " +
-            "AND session_id = (SELECT id FROM liminal_sessions WHERE started_at = :startedAt ORDER BY id DESC LIMIT 1)",
+        "UPDATE liminal_events SET audio_memo_path = :path WHERE kind = 'USER_BOOKMARK' " +
+            "AND event_uuid = :eventUuid AND audio_memo_path IS NULL",
     )
-    suspend fun attachMemoPath(startedAt: Long, atWall: Long, path: String): Int
+    suspend fun attachMemoPath(eventUuid: String, path: String): Int
 }

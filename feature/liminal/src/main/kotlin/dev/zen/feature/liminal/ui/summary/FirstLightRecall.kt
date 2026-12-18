@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -14,9 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import dev.zen.core.designsystem.component.PrimaryAction
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeTitle
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
+import dev.zen.core.common.BuildConfig as Trials
 
 /**
  * First light (plan 0004 §6.5, U4.1). Words and kept recordings only.
@@ -32,15 +35,16 @@ internal fun FirstLightRecall(
     onLater: () -> Unit,
     onUseDaytimeLight: () -> Unit,
     onShowEvidence: () -> Unit,
+    onArrange: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().testTag("recall_first_light"),
+        modifier = modifier.fillMaxWidth().padding(top = 18.dp).testTag("recall_first_light"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             text = stringResource(R.string.recall_title),
-            style = MaterialTheme.typography.headlineMedium,
+            style = PracticeTitle,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.testTag("recall_title"),
         )
@@ -49,7 +53,9 @@ internal fun FirstLightRecall(
             onValueChange = onNoteChange,
             modifier = Modifier.fillMaxWidth().testTag("recall_note"),
             label = { Text(stringResource(R.string.recall_hint)) },
-            minLines = 3,
+            shape = RoundedCornerShape(20.dp),
+            minLines = 5,
+            maxLines = 10,
         )
         if (hasRecordings) {
             Text(
@@ -65,8 +71,8 @@ internal fun FirstLightRecall(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PrimaryAction(
-                text = stringResource(R.string.recall_save),
+            PracticeButton(
+                label = stringResource(R.string.recall_save),
                 onClick = onSave,
                 modifier = Modifier.weight(1f).testTag("recall_save"),
             )
@@ -77,17 +83,23 @@ internal fun FirstLightRecall(
                 Text(stringResource(R.string.recall_later))
             }
         }
-        TextButton(
-            onClick = onUseDaytimeLight,
-            modifier = Modifier.zenMinTouchTarget().testTag("recall_daylight"),
-        ) {
-            Text(stringResource(R.string.recall_daylight))
+        if (Trials.DREAMS) {
+            TextButton(
+                onClick = onArrange,
+                modifier = Modifier.zenMinTouchTarget().testTag("recall_arrange"),
+            ) { Text("Arrange fragments") }
         }
         TextButton(
             onClick = onShowEvidence,
             modifier = Modifier.zenMinTouchTarget().testTag("recall_show_evidence"),
         ) {
             Text(stringResource(R.string.recall_show_evidence))
+        }
+        TextButton(
+            onClick = onUseDaytimeLight,
+            modifier = Modifier.zenMinTouchTarget().testTag("recall_daylight"),
+        ) {
+            Text(stringResource(R.string.recall_daylight))
         }
     }
 }

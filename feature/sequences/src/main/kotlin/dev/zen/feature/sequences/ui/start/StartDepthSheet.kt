@@ -2,14 +2,11 @@ package dev.zen.feature.sequences.ui.start
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,9 +27,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.zen.core.common.AudioOutput
-import dev.zen.core.designsystem.component.InstrumentPrimaryButton
-import dev.zen.core.designsystem.component.RecessedWell
-import dev.zen.core.designsystem.component.SegmentedInstrumentBar
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.core.designsystem.component.ZenModalBottomSheet
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.sequences.R
@@ -45,8 +41,10 @@ import dev.zen.feature.sequences.domain.SadhanaScaler
 import dev.zen.feature.sequences.domain.SequenceSummary
 import dev.zen.feature.sequences.domain.formatClock
 import dev.zen.feature.sequences.domain.summary
+import dev.zen.feature.sequences.domain.truthfulSummaryLabel
 import dev.zen.feature.sequences.domain.waveConfig
 import dev.zen.feature.sequences.ui.MutedOutputWarning
+import dev.zen.feature.sequences.ui.list.DepthStops
 
 /** What a sit of one sequence would play at [depth]; precomputed so the sheet stays pure UI. */
 @Immutable
@@ -55,11 +53,18 @@ data class DepthPreview(
     val summary: SequenceSummary,
     val changes: List<DepthChange>,
     val firstWave: PranicWaveConfig? = null,
+    val stageSummary: String? = null,
 )
 
 fun MeditationSequence.depthPreviews(): List<DepthPreview> = SadhanaDepth.entries.map { depth ->
     val scaled = SadhanaScaler.scale(this, depth)
-    DepthPreview(depth, scaled.summary(), SadhanaScaler.changes(this, depth), scaled.stages.firstOrNull()?.spec?.waveConfig)
+    DepthPreview(
+        depth,
+        scaled.summary(),
+        SadhanaScaler.changes(this, depth),
+        scaled.stages.firstOrNull()?.spec?.waveConfig,
+        scaled.truthfulSummaryLabel(),
+    )
 }
 
 /** The Start sheet with the one-thumb `Short · Daily · Deep` dial (plan 0003 §2.1). */
@@ -118,9 +123,8 @@ fun StartDepthContent(
         }
         // Next to Start, so it is seen just before a silent sit would begin.
         if (mutedOutput != null) MutedOutputWarning(mutedOutput, Modifier.padding(horizontal = 24.dp).padding(bottom = 10.dp))
-        InstrumentPrimaryButton(
-            text = stringResource(R.string.sequences_start),
-            icon = Icons.Rounded.PlayArrow,
+        PracticeButton(
+            label = stringResource(R.string.sequences_start),
             onClick = {
                 val plan = arrival
                 if (plan != null && onArrival != null) onArrival(selected, plan) else onStart(selected)
@@ -141,25 +145,19 @@ private fun DepthBody(
     val untitled = stringResource(R.string.sequences_untitled)
     Text(
         stringResource(R.string.start_sheet_title, sequenceName.ifBlank { untitled }),
-        style = MaterialTheme.typography.titleLarge,
+        style = PracticeHeading,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
-    SegmentedInstrumentBar(
-        options = SadhanaDepth.entries,
-        selected = selected,
-        onSelect = onSelect,
-        label = { stringResource(it.labelRes()) },
-        optionModifier = { Modifier.testTag("depth_${it.name}") },
-    )
+    DepthStops(selected, "depth", onSelect)
     if (preview != null) {
-        RecessedWell(
-            contentPadding = PaddingValues(10.dp),
+        Column(
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                preview.summary.label(stringResource(R.string.sequences_open_suffix)),
-                style = ZenTheme.typographyTokens.cadenceMetric,
+                preview.stageSummary?.replace(" + ", " · ") ?: preview.summary.label(stringResource(R.string.sequences_open_suffix)),
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.testTag("depth_total"),
             )
@@ -192,12 +190,6 @@ private fun ChangeRow(change: DepthChange) {
         Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(value, style = ZenTheme.typographyTokens.labelMono, color = MaterialTheme.colorScheme.primary)
     }
-}
-
-private fun SadhanaDepth.labelRes(): Int = when (this) {
-    SadhanaDepth.SHORT -> R.string.depth_short
-    SadhanaDepth.DAILY -> R.string.depth_daily
-    SadhanaDepth.DEEP -> R.string.depth_deep
 }
 
 private fun SadhanaDepth.hintRes(): Int = when (this) {

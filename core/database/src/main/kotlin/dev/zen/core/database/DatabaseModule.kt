@@ -19,14 +19,17 @@ object DatabaseModule {
     @Singleton
     fun provideZenDatabase(
         @ApplicationContext context: Context,
-    ): ZenDatabase = Room.databaseBuilder(
-        context,
-        ZenDatabase::class.java,
-        "zen.db",
-    )
-        .addMigrations(*ZenMigrations.ALL)
-        .addCallback(ZenMigrations.SeedCallback)
-        .build()
+    ): ZenDatabase {
+        CapsuleRestoreJournal.rollbackIfNeeded(context)
+        return Room.databaseBuilder(
+            context,
+            ZenDatabase::class.java,
+            "zen.db",
+        )
+            .addMigrations(*ZenMigrations.ALL)
+            .addCallback(ZenMigrations.SeedCallback)
+            .build()
+    }
 
     @Provides
     fun provideSequenceDao(database: ZenDatabase): SequenceDao = database.sequenceDao()

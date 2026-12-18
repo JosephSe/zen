@@ -4,7 +4,7 @@ A personal, strictly offline Android 14+ (`minSdk = 34`) instrument for **initia
 
 ## Status
 
-**All 16 foundation milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K5`), plus `R1` (**Repeat** stages) and **`v2` Redesign Milestones `U1` (`Sovereign Light & Visual Foundation`), `U2` (`Sanctum & Sequence Instrument`), and `U3` (`Blind Interaction & Durable Sensory Runtime`)** from [`docs/plans/0004-the-disappearing-instrument.md`](docs/plans/0004-the-disappearing-instrument.md).
+**All 16 foundation milestones built** (`M0`–`M6`, `L1`–`L4`, `K1`–`K5`), plus `R1` (**Repeat** stages) and **`v2` Redesign Milestones `U1`–`U3`**. Plan [`0006`](docs/plans/0006-zen-redesign.md) adds one delivery ledger, the vertical night stave, post-bell afterglow, the face-down shield, cadence drift, fit-rounds, the mala whisper, a late-REM single chime, harmonic lock, bed-turn and room-floor checks, dream-fragment tables, and a sealed `.zencapsule`. Hardware checks remain open ([deviations](docs/plans/0006-deviations.md)).
 
 To keep building with an AI coding agent, start at **[`docs/plans/README.md`](docs/plans/README.md)** (*"Implement the next unchecked milestone in `docs/plans/README.md`"*):
 

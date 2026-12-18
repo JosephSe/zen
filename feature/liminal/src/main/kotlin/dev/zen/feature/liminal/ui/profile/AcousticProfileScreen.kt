@@ -8,15 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -24,8 +21,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.audio.BellCatalog
 import dev.zen.core.common.AudioOutput
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeHeader
+import dev.zen.core.designsystem.component.PracticeHeading
+import dev.zen.core.designsystem.component.PracticeSection
 import dev.zen.core.designsystem.component.SingleChoiceRow
 import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.theme.ZenDimens
@@ -95,14 +94,10 @@ fun AcousticProfileScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.profile_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            PracticeHeader(
+                title = stringResource(R.string.profile_title),
+                backLabel = stringResource(R.string.cd_back),
+                onBack = onBack,
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -157,6 +152,8 @@ private fun ProfileForm(
     onDelete: () -> Unit,
 ) {
     OutlinedTextField(
+        textStyle = PracticeHeading,
+        shape = RoundedCornerShape(18.dp),
         value = state.nameInput,
         onValueChange = onNameChange,
         label = { Text(stringResource(R.string.profile_name_label)) },
@@ -164,10 +161,15 @@ private fun ProfileForm(
         modifier = Modifier.fillMaxWidth().testTag("profile_name"),
     )
 
-    Section(title = stringResource(R.string.profile_totem_heading)) {
+    PracticeSection(title = stringResource(R.string.profile_totem_heading)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BellCatalog.totems.forEach { totem ->
                 FilterChip(
+                    shape = CircleShape,
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.onBackground,
+                        selectedLabelColor = MaterialTheme.colorScheme.background,
+                    ),
                     selected = profile.totemSoundId == totem.id,
                     onClick = { onTotemSelected(totem.id) },
                     label = { Text(totem.displayName) },
@@ -177,7 +179,7 @@ private fun ProfileForm(
         }
     }
 
-    Section(title = stringResource(R.string.profile_output_heading)) {
+    PracticeSection(title = stringResource(R.string.profile_output_heading)) {
         SingleChoiceRow(
             options = AudioOutput.entries,
             selected = profile.audioOutput,
@@ -194,7 +196,7 @@ private fun ProfileForm(
         )
     }
 
-    Section(title = stringResource(R.string.profile_floor_heading)) {
+    PracticeSection(title = stringResource(R.string.profile_floor_heading)) {
         Text(
             text = stringResource(R.string.profile_floor_value, formatDb(profile.whisperFloorDb), formatPercent(profile.whisperFloorDb)),
             style = MaterialTheme.typography.titleLarge,
@@ -213,13 +215,11 @@ private fun ProfileForm(
                 modifier = Modifier.testTag("profile_stream_warning"),
             )
         }
-        Button(onClick = onCalibrate, modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("profile_calibrate")) {
-            Text(stringResource(R.string.profile_calibrate))
-        }
+        PracticeButton(stringResource(R.string.profile_calibrate), onCalibrate, Modifier.fillMaxWidth().zenMinTouchTarget().testTag("profile_calibrate"))
     }
 
     val boostHeading = stringResource(R.string.profile_boost_heading)
-    Section(title = boostHeading) {
+    PracticeSection(title = boostHeading) {
         var boost by remember(profile.cueBoostDb) { mutableFloatStateOf(profile.cueBoostDb) }
         val cueDb = AcousticLevels.cueLevelDb(profile.whisperFloorDb, boost)
         val boostText = stringResource(R.string.profile_boost_value, formatDb(boost, signed = true), formatDb(cueDb), formatPercent(cueDb))
@@ -277,13 +277,5 @@ private fun ProfileForm(
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text = title, style = MaterialTheme.typography.titleMedium)
-        content()
     }
 }

@@ -24,6 +24,14 @@ class VoiceMemoStoreTest {
     }
 
     @Test
+    fun sameMillisecondDoesNotReuseAnExistingRecording() {
+        val first = store.newName(1, 2)
+        store.fileFor(first)!!.writeText("original")
+        assertThat(store.newName(1, 2)).isNotEqualTo(first)
+        assertThat(store.fileFor(first)!!.readText()).isEqualTo("original")
+    }
+
+    @Test
     fun foreignNames_areRefused() = runTest {
         File(tmp.root, "zen.db").writeText("db")
 

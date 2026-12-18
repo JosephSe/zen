@@ -44,11 +44,11 @@ class FakeNightHistoryRepository(
     val deletedMemos = mutableListOf<String>()
     val deletedNights = mutableListOf<Long>()
 
-    override suspend fun deleteMemo(name: String) {
+    override suspend fun deleteMemo(eventId: Long, name: String) {
         deletedMemos += name
         nights.value =
             nights.value.map { night ->
-                night.copy(events = night.events.map { if (it.audioMemo == name) it.copy(audioMemo = null) else it })
+                night.copy(events = night.events.map { if (it.rowId == eventId && it.audioMemo == name) it.copy(audioMemo = null) else it })
             }
     }
 

@@ -4,22 +4,22 @@
     <string name="sequences_feature_subtitle">Timed, mala-count and open stages with gentle bells</string>
 
     <!-- List -->
-    <string name="sequences_list_title">Sequences</string>
-    <string name="sequences_new">New sequence</string>
+    <string name="sequences_list_title">Studio</string>
+    <string name="sequences_new">New practice</string>
     <string name="sequences_start">Start</string>
-    <string name="sequences_return_to_sit">A sit is running — return to it</string>
-    <string name="sequences_untitled">Untitled sequence</string>
+    <string name="sequences_return_to_sit">Return to sit</string>
+    <string name="sequences_untitled">Untitled practice</string>
     <string name="sequences_open_suffix">Open</string>
     <string name="sequences_duplicate">Duplicate</string>
     <string name="sequences_rename">Rename</string>
     <string name="sequences_delete">Delete</string>
     <string name="sequences_copy_suffix">" (copy)"</string>
-    <string name="sequences_rename_title">Rename sequence</string>
+    <string name="sequences_rename_title">Rename practice</string>
     <string name="sequences_rename_confirm">Save</string>
     <string name="sequences_cancel">Cancel</string>
     <string name="sequences_name_label">Name</string>
-    <string name="sequences_empty_title">No sequences yet</string>
-    <string name="sequences_empty_body">Create a sequence of timed, counted or open stages. A bell marks each transition.</string>
+    <string name="sequences_empty_title">Your first practice</string>
+    <string name="sequences_empty_body">Add timed, counted or open stages. A bell marks each transition.</string>
     <string name="sequences_summary_line">%1$s · %2$s</string>
     <plurals name="sequences_stage_count">
         <item quantity="one">%d stage</item>
@@ -30,7 +30,7 @@
     <string name="sadhana_protocol_engine">KRIYA PROTOCOL ENGINE</string>
     <string name="sadhana_resonance_590nm">RESONANCE: 590NM</string>
     <string name="sadhana_sequence_matrix">SEQUENCE MATRIX</string>
-    <string name="sadhana_new_short">NEW</string>
+    <string name="sadhana_new_short">New</string>
     <string name="sadhana_depth_multiplier">DEPTH MULTIPLIER</string>
     <string name="sadhana_transmission_scale">Transmission Scale</string>
     <string name="sadhana_scale_short_badge">0.65× · COMPACT</string>
@@ -50,18 +50,18 @@
     <string name="sadhana_inhale_crown">INHALE · CROWN HOLD</string>
     <string name="sadhana_exhale_base">EXHALE · BASE HOLD</string>
     <string name="sadhana_tune_wave_in_editor">TUNE WAVE &amp; STAGES IN EDITOR</string>
-    <string name="sadhana_begin_cta">Begin Sadhana</string>
+    <string name="sadhana_begin_cta">Begin sit</string>
     <string name="sadhana_edit_full">Edit sequence</string>
 
     <!-- Editor -->
-    <string name="editor_title_new">New sequence</string>
-    <string name="editor_title_edit">Edit sequence</string>
+    <string name="editor_title_new">New practice</string>
+    <string name="editor_title_edit">Edit practice</string>
     <string name="editor_undo">Undo</string>
-    <string name="editor_not_found">This sequence no longer exists.</string>
+    <string name="editor_not_found">This practice no longer exists.</string>
     <string name="editor_stages_header">Stages</string>
     <string name="editor_add_stage">Add stage</string>
     <string name="editor_stage_placeholder">Stage %1$d</string>
-    <string name="editor_settings_header">Sequence settings</string>
+    <string name="editor_settings_header">Bells and preparation</string>
     <string name="editor_prep_label">Preparation countdown</string>
     <string name="editor_prep_off">Off</string>
     <string name="editor_start_bell">Start bell</string>
@@ -109,8 +109,8 @@
     <string name="spec_open_whisper_hint">Rings softly once the minimum is reached, then counts up until you bow out</string>
     <string name="spec_count_hint">Tap anywhere on the dark screen or press Volume Down once per breath</string>
     <string name="spec_wave_chip">%1$s · Wave</string>
-    <string name="spec_wave_title">Pranic Wave pacer</string>
-    <string name="spec_wave_hint">A soft tone glides up the spine as you inhale and down as you exhale, slowing gently as the breath settles</string>
+    <string name="spec_wave_title">Wave Sculptor</string>
+    <string name="spec_wave_hint">Shape the pacing tone and vibration for this stage.</string>
     <string name="spec_wave_presets">Starting point</string>
     <string name="wave_preset_gentle">Gentle 6·1·6·1</string>
     <string name="wave_preset_kriya">Kriya 10·2·10·1</string>
@@ -120,9 +120,9 @@
     <string name="spec_wave_exhale">Exhale (falling)</string>
     <string name="spec_wave_root_hold">Stillness at the base</string>
     <string name="spec_wave_seconds">%1$s s</string>
-    <string name="spec_wave_slowing">Slow down every 6 breaths</string>
+    <string name="spec_wave_slowing">Increase every 6 cycles</string>
     <string name="spec_wave_slowing_value">%1$s %%</string>
-    <string name="spec_wave_max_scale">Slow down at most to</string>
+    <string name="spec_wave_max_scale">Maximum duration</string>
     <string name="spec_wave_max_scale_value">%1$s×</string>
     <string name="spec_wave_modality">Follow the wave by</string>
     <string name="wave_modality_tone">Tone</string>
@@ -131,7 +131,7 @@
     <string name="spec_wave_auto_count">Count beads from the wave</string>
     <string name="spec_wave_auto_count_hint">One bead at the end of each wave breath, so your hands can rest in mudra. Taps still count.</string>
     <string name="spec_depth_title">Sadhana depth</string>
-    <string name="spec_depth_hint">Breaths played when you start this sequence at Short or Deep</string>
+    <string name="spec_depth_hint">Breaths at Short or Deep depth</string>
     <string name="spec_depth_short">Short</string>
     <string name="spec_depth_deep">Deep</string>
     <string name="spec_depth_auto">Auto</string>
@@ -203,9 +203,9 @@
     <string name="session_cd_show_controls">Show controls</string>
     <string name="session_count_hint">Tap anywhere or press Volume Down per breath</string>
     <string name="session_stage_fallback">Stage %1$d</string>
-    <string name="session_hold_skip">Skip stage</string>
-    <string name="session_hold_end">End · bow out</string>
-    <string name="session_return_darkness">Return to darkness</string>
+    <string name="session_hold_skip">Hold to skip</string>
+    <string name="session_hold_end">Hold to end</string>
+    <string name="session_return_darkness">Go dark</string>
     <string name="session_count_readout">%1$d / %2$d</string>
     <string name="session_past_readout">+%1$s</string>
     <plurals name="session_breaths_word">
@@ -227,7 +227,7 @@
     <string name="summary_skipped">Stages skipped</string>
 
     <!-- History -->
-    <string name="history_title">History</string>
+    <string name="history_title">Sit history</string>
     <string name="cd_open_history">Open history</string>
     <string name="history_empty">No sits yet. Completed and early-ended sits appear here.</string>
     <plurals name="history_totals">
@@ -240,19 +240,24 @@
     </plurals>
 
     <!-- Plan 0004 U2 Studio, Score & Wave Sculptor -->
-    <string name="studio_acoustic_profiles_title">Acoustic profiles &amp; Floor Finder</string>
+    <string name="studio_acoustic_profiles_title">Sound profiles</string>
     <string name="studio_acoustic_profiles_subtitle">Calibrate bedside whisper floor and verify audio route</string>
     <string name="editor_preview_depth_label">Preview depth</string>
     <string name="editor_mode_editing_saved">Editing saved practice</string>
     <string name="editor_mode_previewing">Previewing %1$s — saved values unchanged</string>
-    <string name="editor_begin_with_values">Begin with these values</string>
+    <string name="editor_begin_with_values">Begin sit</string>
     <string name="editor_repeat_unchanged">Repeat stays as saved</string>
-    <string name="wave_link_ratio">Link inhale/exhale</string>
+    <string name="wave_link_ratio">Link breaths</string>
     <string name="wave_hear_one_cycle">Hold to hear one cycle</string>
     <string name="wave_stop_cycle_preview">Stop preview</string>
-    <string name="wave_evolution_heading">Evolution (every 6 cycles)</string>
-    <string name="wave_evolution_ghost_toggle">Preview cap trace</string>
-    <string name="wave_evolution_ghost_note">Dashed trace previews the configured cap — not a forecast of the body.</string>
-    <string name="wave_exact_values_heading">Exact values</string>
-    <string name="wave_count_authority_label">Count authority</string>
+    <string name="wave_evolution_heading">Gradual slowing</string>
+    <string name="wave_evolution_ghost_toggle">Show slowest cycle</string>
+    <string name="wave_evolution_ghost_note">The dashed line shows the longest cycle allowed by your settings.</string>
+    <string name="wave_exact_values_heading">Phase timing</string>
+    <string name="wave_count_authority_label">Counting</string>
+    <string name="studio_practices">Practices</string>
+    <string name="studio_sound">Sound and pacing</string>
+    <string name="wave_use_sliders">Use the controls below to adjust each phase.</string>
+    <string name="wave_drag_hint">Drag a point on the curve or set the seconds below.</string>
+    <string name="studio_ground">Ground Key · hands-free setup</string>
 </resources>

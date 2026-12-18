@@ -1,23 +1,20 @@
 package dev.zen.feature.liminal.ui.history
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -30,11 +27,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.designsystem.component.DeletableRow
 import dev.zen.core.designsystem.component.DeletedRecordSnackbar
-import dev.zen.core.designsystem.component.InstrumentCard
-import dev.zen.core.designsystem.component.RecessedWell
+import dev.zen.core.designsystem.component.PracticeHeader
+import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.core.designsystem.theme.ZenDimens
-import dev.zen.core.designsystem.theme.ZenTheme
-import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.NightOutcome
 import dev.zen.feature.liminal.domain.NightRecord
@@ -93,14 +88,10 @@ fun NightHistoryScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.night_history_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            PracticeHeader(
+                title = stringResource(R.string.night_history_title),
+                backLabel = stringResource(R.string.cd_back),
+                onBack = onBack,
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -122,12 +113,12 @@ fun NightHistoryScreen(
                 }
             } else if (state.nights.isNotEmpty()) {
                 item(key = "totals") {
-                    RecessedWell {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text =
                             pluralStringResource(R.plurals.night_history_totals, state.nightCount, state.nightCount) +
                                 " · " + pluralStringResource(R.plurals.night_bookmarks, state.bookmarkCount, state.bookmarkCount),
-                            style = ZenTheme.typographyTokens.labelMono,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.testTag("night_history_totals"),
                         )
@@ -150,9 +141,10 @@ fun NightHistoryScreen(
 
 @Composable
 private fun NightRow(night: NightRecord, startedText: String) {
-    InstrumentCard(borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)) {
-        Text(text = stringResource(modeName(night.mode)), style = MaterialTheme.typography.titleMedium)
-        Text(text = startedText, style = ZenTheme.typographyTokens.labelMono, color = MaterialTheme.colorScheme.outline)
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HorizontalDivider(Modifier.padding(bottom = 10.dp))
+        Text(text = stringResource(modeName(night.mode)), style = PracticeHeading)
+        Text(text = startedText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val details =
             buildList {
                 add(stringResource(outcomeTitle(night.outcome)))
@@ -175,7 +167,7 @@ private fun NightRow(night: NightRecord, startedText: String) {
         if (night.tags.isNotEmpty()) {
             Text(
                 text = night.tags.sortedBy { it.ordinal }.map { stringResource(tagLabel(it)) }.joinToString(", "),
-                style = ZenTheme.typographyTokens.labelMono,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.secondary,
             )
         }

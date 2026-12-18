@@ -23,6 +23,17 @@ object AcousticLevels {
     /** Ghost Chime level: floor + boost, never above full scale. */
     fun cueLevelDb(floorDb: Float, boostDb: Float): Float = (floorDb + boostDb).coerceIn(BellGain.MIN_ATTENUATION_DB, 0f)
 
+    /**
+     * How many decibels [requestedDb] can actually lower the cue.
+     * The floor and the −54 dB safety limit can make −3 and −6 impossible.
+     */
+    fun achievedTrimDb(floorDb: Float, boostDb: Float, requestedDb: Int): Int {
+        if (requestedDb >= 0) return 0
+        val base = cueLevelDb(floorDb, boostDb)
+        val target = (base + requestedDb).coerceIn(BellGain.MIN_ATTENUATION_DB, 0f)
+        return (target - base).toInt()
+    }
+
     /** Linear gain as a percentage of full scale: `10^(dB / 20) × 100` (−54 dB ≈ 0.2 %). */
     fun percentOf(db: Float): Float = BellGain.decibels(db) * 100f
 

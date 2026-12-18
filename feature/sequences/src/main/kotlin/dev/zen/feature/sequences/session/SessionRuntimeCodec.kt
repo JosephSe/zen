@@ -83,6 +83,7 @@ object SessionRuntimeCodec {
         val lengtheningPct: Float,
         val maxScale: Float,
         val modality: String,
+        val harmonicLock: Boolean = false,
     )
 
     @Serializable
@@ -112,6 +113,7 @@ object SessionRuntimeCodec {
         val finalBell: BellDto,
         val depth: String = DEPTH_DAILY,
         val bridgeChoice: String? = null,
+        val tailResonance: Boolean = false,
     )
 
     @Serializable
@@ -161,6 +163,8 @@ object SessionRuntimeCodec {
         val arrival: ArrivalPreludePlan? = null,
         val arrivalConsumed: Boolean = false,
         val ground: GroundSession? = null,
+        val beadGapsDs: List<Int> = emptyList(),
+        val tailUntilElapsed: Long? = null,
     )
 
     @Serializable
@@ -180,7 +184,7 @@ object SessionRuntimeCodec {
 
     private fun BellDto.toDomain() = Bell(sound, strikes, vibrate, earsSealed)
 
-    private fun PranicWaveConfig.toDto() = WaveDto(inhaleMs, crownHoldMs, exhaleMs, rootHoldMs, lengtheningPctPerSixCycles, maxScaleFactor, modality.name)
+    private fun PranicWaveConfig.toDto() = WaveDto(inhaleMs, crownHoldMs, exhaleMs, rootHoldMs, lengtheningPctPerSixCycles, maxScaleFactor, modality.name, harmonicLock)
 
     private fun WaveDto.toDomain() = PranicWaveConfig(
         inhaleMs = inhaleMs,
@@ -190,6 +194,7 @@ object SessionRuntimeCodec {
         lengtheningPctPerSixCycles = lengtheningPct,
         maxScaleFactor = maxScale,
         modality = runCatching { WaveModality.valueOf(modality) }.getOrDefault(WaveModality.HARMONIC_AUDIO),
+        harmonicLock = harmonicLock,
     )
 
     private fun Stage.toDto(): StageDto = when (val spec = spec) {
@@ -263,12 +268,14 @@ object SessionRuntimeCodec {
                 finalBell = plan.finalBell.toDto(),
                 depth = plan.depth.name,
                 bridgeChoice = plan.bridgeChoice,
+                tailResonance = plan.tailResonance,
             ),
             cursor =
             when (cursor) {
                 RuntimeCursor.Preparing -> CURSOR_PREPARING
                 is RuntimeCursor.InStage -> CURSOR_IN_STAGE
                 RuntimeCursor.Finished -> CURSOR_FINISHED
+                is RuntimeCursor.Tail -> CURSOR_TAIL
             },
             index = inStage?.index ?: 0,
             currentCount = inStage?.currentCount ?: 0,
@@ -292,6 +299,8 @@ object SessionRuntimeCodec {
             arrival = arrival,
             arrivalConsumed = arrivalConsumed,
             ground = ground,
+            beadGapsDs = beadGapsDs,
+            tailUntilElapsed = (cursor as? RuntimeCursor.Tail)?.untilElapsed,
         )
     }
 
@@ -355,12 +364,15 @@ object SessionRuntimeCodec {
                 finalBell = plan.finalBell.toDomain(),
                 depth = runCatching { SadhanaDepth.valueOf(plan.depth) }.getOrDefault(SadhanaDepth.DAILY),
                 bridgeChoice = plan.bridgeChoice,
+                tailResonance = plan.tailResonance,
             )
         val runtimeCursor =
             when (cursor) {
                 CURSOR_PREPARING -> RuntimeCursor.Preparing
 
                 CURSOR_FINISHED -> RuntimeCursor.Finished
+
+                CURSOR_TAIL -> RuntimeCursor.Tail(tailUntilElapsed ?: cursorStartedElapsed)
 
                 CURSOR_IN_STAGE -> {
                     require(index in sessionPlan.stages.indices) { "Stage index out of range" }
@@ -395,6 +407,7 @@ object SessionRuntimeCodec {
             arrival = arrival,
             arrivalConsumed = arrivalConsumed,
             ground = ground,
+            beadGapsDs = beadGapsDs,
         )
     }
 
@@ -405,4 +418,5 @@ object SessionRuntimeCodec {
     private const val CURSOR_PREPARING = "PREPARING"
     private const val CURSOR_IN_STAGE = "IN_STAGE"
     private const val CURSOR_FINISHED = "FINISHED"
+    private const val CURSOR_TAIL = "TAIL"
 }

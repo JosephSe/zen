@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material3.Icon
@@ -57,16 +58,21 @@ import dev.zen.core.common.BlindInputAction
 import dev.zen.core.common.BlindInputMode
 import dev.zen.core.common.BlindInputReducer
 import dev.zen.core.common.DurationFormatter
+import dev.zen.core.designsystem.component.ActivePracticeTheme
 import dev.zen.core.designsystem.component.ApertureSpec
+import dev.zen.core.designsystem.component.FaceDownEffect
 import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.ImmersiveModeEffect
 import dev.zen.core.designsystem.component.KeepScreenOnEffect
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.core.designsystem.component.ScreenBrightnessEffect
 import dev.zen.core.designsystem.component.SessionAperture
 import dev.zen.core.designsystem.component.ZeroPhotonVeil
 import dev.zen.core.designsystem.component.blindInputSurface
 import dev.zen.core.designsystem.component.hiddenUnderVeil
 import dev.zen.core.designsystem.component.immersiveSafe
+import dev.zen.core.designsystem.component.practiceDigits
 import dev.zen.core.designsystem.component.rememberBlindInputController
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -107,6 +113,8 @@ fun SessionRouteScreen(
             onSkip = if (model.arriving) viewModel::stopArrival else viewModel::skip,
             onEnd = viewModel::end,
             onCountTap = viewModel::countTap,
+            onWhisper = viewModel::onWhisper,
+            feelMyPlace = state.feelMyPlace,
             onHoldStart = viewModel::onHoldStart,
             onHoldCancel = viewModel::onHoldCancel,
             mutedOutput = state.mutedOutput,
@@ -138,6 +146,32 @@ fun SessionScreen(
     onHoldStart: () -> Unit = {},
     onHoldCancel: () -> Unit = {},
     mutedOutput: AudioOutput? = null,
+    onWhisper: () -> Unit = {},
+    feelMyPlace: Boolean = false,
+) {
+    ActivePracticeTheme {
+        ActiveSit(
+            model, veilEnabled, dimAfterSeconds, onTogglePause, onSkip, onEnd, onCountTap,
+            modifier, onHoldStart, onHoldCancel, mutedOutput, onWhisper, feelMyPlace,
+        )
+    }
+}
+
+@Composable
+private fun ActiveSit(
+    model: SessionScreenModel,
+    veilEnabled: Boolean,
+    dimAfterSeconds: Int,
+    onTogglePause: () -> Unit,
+    onSkip: () -> Unit,
+    onEnd: () -> Unit,
+    onCountTap: () -> Unit,
+    modifier: Modifier,
+    onHoldStart: () -> Unit,
+    onHoldCancel: () -> Unit,
+    mutedOutput: AudioOutput?,
+    onWhisper: () -> Unit,
+    feelMyPlace: Boolean,
 ) {
     var veiled by remember { mutableStateOf(false) }
     var revealedFromVeil by remember { mutableStateOf(false) }
@@ -148,6 +182,7 @@ fun SessionScreen(
     val delayMs = veilDelayMs(model.phase, dimAfterSeconds)
 
     val currentOnCountTap by rememberUpdatedState(onCountTap)
+    val currentOnWhisper by rememberUpdatedState(onWhisper)
     lateinit var veilBlindController: dev.zen.core.designsystem.component.BlindInputController
     val revealFromVeil: () -> Unit = {
         revealedFromVeil = true
@@ -160,10 +195,13 @@ fun SessionScreen(
         rememberBlindInputController(mode = veilMode) { action ->
             when (action) {
                 BlindInputAction.COUNT_TAP -> currentOnCountTap()
+                BlindInputAction.WHISPER -> currentOnWhisper()
                 BlindInputAction.REVEAL_CONTROLS -> currentRevealFromVeil()
                 else -> Unit
             }
         }
+    LaunchedEffect(feelMyPlace) { veilBlindController.setWhisperEnabled(feelMyPlace && model.acceptsCountTaps) }
+    FaceDownEffect(active = true) { veilBlindController.setShielded(it) }
     val awaitingReleaseAfterReveal = veilBlindController.state.awaitingReleaseAfterReveal
 
     LaunchedEffect(veiled) {
@@ -282,6 +320,7 @@ fun SessionScreen(
 
             SessionAperture(
                 spec = apertureSpec,
+                trackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = .25f),
                 dimmed = displayModel.isPaused,
                 // Shrinks (never grows) when 200% text leaves less height, so the controls stay on screen.
                 modifier =
@@ -300,7 +339,7 @@ fun SessionScreen(
                     if (displayModel.isRepeatStage) {
                         Text(
                             text = displayModel.repeatStepName.orEmpty(),
-                            style = ZenTheme.typographyTokens.sanctumTitle,
+                            style = PracticeHeading,
                             color = MaterialTheme.colorScheme.onBackground,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.testTag("session_repeat_step"),
@@ -315,7 +354,7 @@ fun SessionScreen(
                     }
                     FittedReadout(
                         text = readout.main,
-                        style = if (displayModel.phase == SessionPhase.COUNT) ZenTheme.typographyTokens.countReadout else ZenTheme.typographyTokens.timerHero,
+                        style = (if (displayModel.phase == SessionPhase.COUNT) ZenTheme.typographyTokens.countReadout else ZenTheme.typographyTokens.timerHero).practiceDigits(),
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.fillMaxWidth().testTag("session_readout"),
                     )
@@ -418,7 +457,7 @@ private fun SessionHeader(model: SessionScreenModel, mutedOutput: AudioOutput?) 
         }
         Text(
             text = model.sequenceName.ifBlank { stringResource(R.string.session_untitled) },
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
@@ -426,8 +465,8 @@ private fun SessionHeader(model: SessionScreenModel, mutedOutput: AudioOutput?) 
             val name = model.stageName.ifBlank { stringResource(R.string.session_stage_fallback, model.stageIndex + 1) }
             Text(
                 text = stringResource(R.string.session_stage_of, name, model.stageIndex + 1, model.stageCount),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = PracticeHeading,
+                color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
                 // Polite live region: TalkBack announces each stage transition without interrupting.
                 modifier =
@@ -461,16 +500,15 @@ private fun SessionControls(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedButton(
+            PracticeButton(
+                label = stringResource(if (isPaused) R.string.session_action_resume else R.string.session_action_pause),
                 onClick = onTogglePause,
-                modifier = Modifier.zenMinTouchTarget().testTag("session_pause"),
-            ) {
-                Text(stringResource(if (isPaused) R.string.session_action_resume else R.string.session_action_pause))
-            }
+                modifier = Modifier.weight(1f).testTag("session_pause"),
+            )
             if (showReturnToDarkness) {
                 OutlinedButton(
                     onClick = onReturnToDarkness,
-                    modifier = Modifier.zenMinTouchTarget().testTag("session_return_darkness"),
+                    modifier = Modifier.weight(1f).zenMinTouchTarget().testTag("session_return_darkness"),
                 ) {
                     Text(stringResource(R.string.session_return_darkness))
                 }
@@ -484,6 +522,7 @@ private fun SessionControls(
                 OutlinedButton(onClick = onSkip, modifier = Modifier.weight(1f).testTag("arrival_stop")) { Text("Stop pacing") }
             } else {
                 HoldToConfirmButton(
+                    shape = RoundedCornerShape(50),
                     label = stringResource(R.string.session_hold_skip),
                     onConfirm = onSkip,
                     enabled = holdsEnabled,
@@ -493,6 +532,7 @@ private fun SessionControls(
                 )
             }
             HoldToConfirmButton(
+                shape = RoundedCornerShape(50),
                 label = stringResource(R.string.session_hold_end),
                 onConfirm = onEnd,
                 enabled = holdsEnabled,
@@ -504,8 +544,8 @@ private fun SessionControls(
     }
 }
 
-private val RING_MAX_SIZE = 280.dp
-private const val READOUT_WIDTH_FRACTION = 0.74f
+private val RING_MAX_SIZE = 320.dp
+private const val READOUT_WIDTH_FRACTION = 0.86f
 
 private data class Readout(
     val main: String,

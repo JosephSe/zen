@@ -53,8 +53,11 @@ constructor(
 
     @Volatile private var stoppedByCeilingAt: Long? = null
 
+    private var holding = false
+
     override suspend fun start(file: File): Boolean = withContext(io) {
-        if (recorder != null || !mic.granted()) return@withContext false
+        if (recorder != null || !mic.granted() || !MicrophoneLease.tryAcquire()) return@withContext false
+        holding = true
         val next = MediaRecorder(context)
         try {
             next.setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -74,6 +77,8 @@ constructor(
             Log.w(TAG, "Voice memo could not start", e)
             next.release()
             file.delete()
+            holding = false
+            MicrophoneLease.release()
             return@withContext false
         }
         recorder = next
@@ -90,6 +95,10 @@ constructor(
         // stop() throws when no audio frame was written yet (a very short hold).
         val finalized = runCatching { current.stop() }.isSuccess || ceiling != null
         current.release()
+        if (holding) {
+            holding = false
+            MicrophoneLease.release()
+        }
         (endedAt - startedAt).takeIf { finalized && it >= MIN_MS }
     }
 

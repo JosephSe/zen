@@ -28,4 +28,7 @@ data class LiminalProfileEntity(
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long,
     @ColumnInfo(name = "calibration_fingerprint_json") val calibrationFingerprintJson: String? = null,
+    /** Scalar 1/3-octave band RMS from Floor Finder. Null until a check is stored. */
+    @ColumnInfo(name = "calibrated_band_rms")
+    val calibratedBandRms: Float? = null,
 )

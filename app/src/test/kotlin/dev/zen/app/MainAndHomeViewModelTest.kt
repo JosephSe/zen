@@ -251,6 +251,8 @@ class MainAndHomeViewModelTest {
 
         override suspend fun saveCalibration(id: Long, whisperFloorDb: Float, streamStep: Int, fingerprint: String?) = Unit
 
+        override suspend fun saveBandRms(id: Long, rmsDbfs: Float) = Unit
+
         override suspend fun delete(id: Long) = Unit
     }
 

@@ -18,6 +18,7 @@ import dev.zen.feature.sequences.data.SequenceRepository
 import dev.zen.feature.sequences.data.toCue
 import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.Bell
+import dev.zen.feature.sequences.domain.CadenceTransfer
 import dev.zen.feature.sequences.domain.PranicWaveConfig
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SequenceId
@@ -378,6 +379,7 @@ class SequenceEditorViewModel private constructor(
         }
         val sequence = repository.getSequence(requestedId)
         if (sequence == null) {
+            CadenceTransfer.clear(requestedId.value)
             _uiState.value = SequenceEditorUiState(isLoading = false, notFound = true)
             return
         }

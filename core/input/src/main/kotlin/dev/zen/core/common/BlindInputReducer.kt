@@ -83,6 +83,7 @@ enum class BlindInputAction {
     HIDE_CONTROLS,
     START_MEMO,
     STOP_MEMO,
+    WHISPER,
 }
 
 /** Observable state snapshot produced by [BlindInputReducer]. */
@@ -105,6 +106,7 @@ class BlindInputReducer(
     voiceEnabled: Boolean = false,
     revealedInitially: Boolean = false,
     var glyphsEnabled: Boolean = false,
+    var whisperEnabled: Boolean = false,
     private val wrist: Boolean = false,
 ) {
     private data class PointerOrigin(
@@ -130,6 +132,17 @@ class BlindInputReducer(
         private set
 
     private var twoPointersSinceMs: Long? = null
+    private var whispered: Boolean = false
+    private var shielded: Boolean = false
+
+    fun setShielded(on: Boolean) {
+        shielded = on
+        if (on) {
+            activePointers.clear()
+            gestureCancelled = true
+            twoPointersSinceMs = null
+        }
+    }
 
     private var revealIdleSinceMs: Long? = null
     private var revealTouching: Boolean = false
@@ -182,6 +195,7 @@ class BlindInputReducer(
     }
 
     private fun handlePointerDown(event: BlindInputEvent.PointerDown): BlindInputAction {
+        if (shielded) return BlindInputAction.NONE
         if (event.pointerId in activePointers) {
             return onTimeout(event.uptimeMs)
         }
@@ -225,6 +239,7 @@ class BlindInputReducer(
     }
 
     private fun handlePointerMove(event: BlindInputEvent.PointerMove): BlindInputAction {
+        if (shielded) return BlindInputAction.NONE
         val origin = activePointers[event.pointerId] ?: return onTimeout(event.uptimeMs)
         stroke?.move(event.xDp - origin.startX, event.yDp - origin.startY)
         if (hypot(event.xDp - origin.startX, event.yDp - origin.startY) >= TAP_MAX_TRAVEL_DP) {
@@ -234,6 +249,7 @@ class BlindInputReducer(
     }
 
     private fun handlePointerUp(event: BlindInputEvent.PointerUp): BlindInputAction {
+        if (shielded) return BlindInputAction.NONE
         val origin = activePointers.remove(event.pointerId)
         if (origin != null && hypot(event.xDp - origin.startX, event.yDp - origin.startY) >= TAP_MAX_TRAVEL_DP) {
             gestureTravelExceeded = true
@@ -280,6 +296,7 @@ class BlindInputReducer(
         }
 
         val durationMs = event.uptimeMs - downMs
+        if (whispered && durationMs < revealHoldMs()) return BlindInputAction.NONE
         if (glyphsEnabled) {
             val tag = stroke?.release(event.xDp - origin.startX, event.yDp - origin.startY, durationMs)
             if (tag != null) {
@@ -359,8 +376,15 @@ class BlindInputReducer(
                 }
             }
 
+            if (canWhisper() && !whispered && activePointers.size == 1 && maxPointers == 1 && !gestureTravelExceeded &&
+                uptimeMs >= gestureDownMs + WHISPER_HOLD_MS
+            ) {
+                whispered = true
+                return BlindInputAction.WHISPER
+            }
+
             if (canRevealOnHold() && activePointers.size == 1 && maxPointers == 1 && !gestureTravelExceeded) {
-                if (uptimeMs >= gestureDownMs + REVEAL_HOLD_MS) {
+                if (uptimeMs >= gestureDownMs + revealHoldMs()) {
                     revealed = true
                     awaitingReleaseAfterReveal = true
                     revealIdleSinceMs = null
@@ -392,8 +416,11 @@ class BlindInputReducer(
         if (canStartMemo() && activePointers.size == 2) {
             return twoPointersSinceMs?.plus(MEMO_HOLD_MS)
         }
+        if (canWhisper() && activePointers.size == 1 && maxPointers == 1 && !gestureTravelExceeded) {
+            return if (whispered) gestureDownMs + revealHoldMs() else gestureDownMs + WHISPER_HOLD_MS
+        }
         if (canRevealOnHold() && activePointers.size == 1 && maxPointers == 1 && !gestureTravelExceeded) {
-            return gestureDownMs + REVEAL_HOLD_MS
+            return gestureDownMs + revealHoldMs()
         }
         return null
     }
@@ -401,6 +428,10 @@ class BlindInputReducer(
     private fun canStartMemo(): Boolean = voiceRecallEnabled && currentMode == BlindInputMode.NIGHT_ACTIVE
 
     private fun canRevealOnHold(): Boolean = currentMode != BlindInputMode.NIGHT_CONDITIONING
+
+    private fun canWhisper(): Boolean = whisperEnabled && currentMode == BlindInputMode.COUNT_SIT && !shielded
+
+    private fun revealHoldMs(): Long = if (canWhisper()) WHISPER_REVEAL_MS else REVEAL_HOLD_MS
 
     private fun resetGesture() {
         activePointers.clear()
@@ -410,6 +441,7 @@ class BlindInputReducer(
         gestureDownMs = 0L
         gestureTravelExceeded = false
         twoPointersSinceMs = null
+        whispered = false
     }
 
     private fun tapActionFor(mode: BlindInputMode): BlindInputAction = when (mode) {
@@ -424,6 +456,8 @@ class BlindInputReducer(
         const val TAP_MAX_DURATION_MS = 220L
         const val TAP_MAX_TRAVEL_DP = 12f
         const val REVEAL_HOLD_MS = 900L
+        const val WHISPER_HOLD_MS = 520L
+        const val WHISPER_REVEAL_MS = 1_100L
         const val MEMO_HOLD_MS = 400L
         const val REVEAL_IDLE_TIMEOUT_MS = 4_000L
     }

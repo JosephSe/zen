@@ -23,6 +23,8 @@ data class PranicWaveConfig(
     val lengtheningPctPerSixCycles: Float = 2f,
     val maxScaleFactor: Float = 1.30f,
     val modality: WaveModality = WaveModality.HARMONIC_AUDIO,
+    /** Snap this stage's carrier to its closing bowl (plan 0006 J). Off leaves free Hz. */
+    val harmonicLock: Boolean = false,
 ) {
     val isValid: Boolean
         get() = inhaleMs in PranicWaveRules.BREATH_MS_MIN..PranicWaveRules.BREATH_MS_MAX &&

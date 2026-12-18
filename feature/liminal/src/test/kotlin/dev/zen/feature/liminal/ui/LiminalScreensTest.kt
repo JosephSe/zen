@@ -51,7 +51,7 @@ class LiminalScreensTest {
     fun calibration_instructionsShowTheSystemStepAndStart() {
         val events = mutableListOf<String>()
         calibration(CalibrationPhase.Ready, events)
-        composeTestRule.onNodeWithTag("calibration_stream_step").assertTextEquals("Now: step 2 of 7")
+        composeTestRule.onNodeWithTag("calibration_stream_step").assertTextEquals("Volume · step 2 of 7")
         composeTestRule.onNodeWithTag("calibration_start").performClick()
         assertThat(events).containsExactly("start")
     }
@@ -70,7 +70,7 @@ class LiminalScreensTest {
         val events = mutableListOf<String>()
         calibration(CalibrationPhase.Captured(-42f), events)
         composeTestRule.onNodeWithTag("calibration_captured").assertTextEquals("−42 dB (0.8 % of full volume)")
-        composeTestRule.onNodeWithText("Ghost Chimes will play at −40 dB, +2 dB above it.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Chime level −40 dB · adjustment +2 dB").assertIsDisplayed()
         composeTestRule.onNodeWithTag("calibration_preview").performClick()
         composeTestRule.onNodeWithTag("calibration_save").performClick()
         assertThat(events).containsExactly("preview", "save").inOrder()

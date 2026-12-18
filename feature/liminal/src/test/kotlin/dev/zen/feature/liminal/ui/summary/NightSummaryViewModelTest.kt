@@ -60,7 +60,7 @@ class NightSummaryViewModelTest {
         record(
             id = 3L,
             startedWall = WALL0 - 2 * 86_400_000L,
-            events = listOf(bookmark(100).copy(audioMemo = memoA), bookmark(200), bookmark(300).copy(audioMemo = memoB)),
+            events = listOf(bookmark(100).copy(audioMemo = memoA, rowId = 1L), bookmark(200), bookmark(100).copy(audioMemo = memoB, rowId = 3L)),
         )
     private val history = FakeNightHistoryRepository(listOf(lucid, older, recalled))
     private val player = FakeVoiceMemoPlayer(mapOf(memoA to 42_000L, memoB to 9_000L))
@@ -423,9 +423,9 @@ class NightSummaryViewModelTest {
 
     /** Deletes [memoA] and returns the key its Undo is offered under. */
     private fun TestScope.deleteFirstMemo(vm: NightSummaryViewModel): Long {
-        vm.deleteMemo(memoA)
+        vm.deleteMemo(1L)
         runCurrent()
-        return requireNotNull(vm.uiState.value.pendingMemoDelete).atWall
+        return requireNotNull(vm.uiState.value.pendingMemoDelete).eventId
     }
 
     @Test

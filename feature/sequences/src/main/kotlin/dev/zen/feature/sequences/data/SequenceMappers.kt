@@ -55,6 +55,7 @@ internal fun PranicWaveColumns.toDomain(): PranicWaveConfig? = if (!enabled) {
         lengtheningPctPerSixCycles = lengtheningPct,
         maxScaleFactor = maxScale,
         modality = runCatching { WaveModality.valueOf(modality) }.getOrDefault(WaveModality.HARMONIC_AUDIO),
+        harmonicLock = harmonicLock,
     ).sanitized()
 }
 
@@ -71,6 +72,7 @@ internal fun PranicWaveConfig?.toColumns(autoCountFromWave: Boolean): PranicWave
         maxScale = maxScaleFactor,
         modality = modality.name,
         autoCountFromWave = autoCountFromWave,
+        harmonicLock = harmonicLock,
     )
 }
 

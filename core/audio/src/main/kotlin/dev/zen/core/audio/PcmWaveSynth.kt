@@ -27,6 +27,7 @@ class PcmWaveSynth(
     private val peak: Float = DEFAULT_PEAK,
     private val fifthLevel: Float = FIFTH_LEVEL,
     private val sampleRate: Int = SAMPLE_RATE_HZ,
+    private val lockedCarrierHz: Double? = null,
 ) {
     private val samplesPerMs = sampleRate / 1_000.0
     private val startRampSamples = (START_RAMP_MS * samplesPerMs).toLong()
@@ -78,7 +79,7 @@ class PcmWaveSynth(
         for (i in 0 until count) {
             while (sampleInPhase >= phaseSamples) nextPhase()
             val progress = sampleInPhase.toFloat() / phaseSamples
-            val frequency = fundamentalHz(phase, progress)
+            val frequency = lockedCarrierHz ?: fundamentalHz(phase, progress)
             val envelope =
                 when (phase) {
                     WavePhase.INHALE, WavePhase.EXHALE -> edgeEnvelope(sampleInPhase, phaseSamples, fadeSamples)

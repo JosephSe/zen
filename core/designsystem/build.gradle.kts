@@ -10,6 +10,7 @@ android {
 dependencies {
     api(projects.core.common)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     api(libs.androidx.compose.material.icons.extended)
 
     testImplementation(libs.androidx.compose.ui.test.junit4)

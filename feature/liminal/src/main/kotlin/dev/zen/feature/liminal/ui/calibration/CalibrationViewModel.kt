@@ -332,6 +332,12 @@ class CalibrationViewModel private constructor(
         }
     }
 
+    /** Stores the scalar band RMS captured when Floor Finder finishes. Raw audio is not kept. */
+    fun storeBand(dbfs: Double) {
+        val id = profile.value?.profile?.id ?: return
+        viewModelScope.launch { profiles.saveBandRms(id, dbfs.toFloat()) }
+    }
+
     /** Back to the instructions (also when the screen goes to the background mid-ladder). */
     fun reset() {
         stopLadder()

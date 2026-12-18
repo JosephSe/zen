@@ -1,36 +1,39 @@
 package dev.zen.feature.liminal.ui.insights
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.zen.core.designsystem.theme.zenMinTouchTarget
+import dev.zen.core.designsystem.component.PracticeHeader
+import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.ComparisonReport
 import dev.zen.feature.liminal.domain.CountFraction
@@ -62,13 +65,11 @@ fun ComparisonScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.compare_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget().testTag("compare_back")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
+            PracticeHeader(
+                title = stringResource(R.string.compare_title),
+                backLabel = stringResource(R.string.cd_back),
+                onBack = onBack,
+                backModifier = Modifier.testTag("compare_back"),
             )
         },
     ) { padding ->
@@ -82,8 +83,10 @@ fun ComparisonScreen(
                 .testTag("compare_list"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Text(stringResource(R.string.recall_comparison), style = PracticeHeading)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
+                    shape = CircleShape,
                     selected = state.protocol == null,
                     onClick = { onProtocol(null) },
                     label = { Text(stringResource(R.string.compare_protocol_all)) },
@@ -91,6 +94,7 @@ fun ComparisonScreen(
                 )
                 LiminalMode.entries.forEach { mode ->
                     FilterChip(
+                        shape = CircleShape,
                         selected = state.protocol == mode,
                         onClick = { onProtocol(mode) },
                         label = { Text(stringResource(modeName(mode))) },
@@ -120,12 +124,8 @@ private fun ComparisonBody(report: ComparisonReport, state: ComparisonUiState) {
             modifier = Modifier.testTag("compare_period"),
         )
     }
-    FractionLine(stringResource(R.string.compare_with), report.withEveningSit, "compare_with")
-    FractionLine(stringResource(R.string.compare_without), report.withoutEveningSit, "compare_without")
-    Text(
-        text = stringResource(R.string.compare_not_completed, report.recallNotCompleted),
-        modifier = Modifier.testTag("compare_not_completed"),
-    )
+    RecallFractions(report)
+    HorizontalDivider()
     Text(
         text = stringResource(R.string.compare_no_recollection, report.noRecollectionReported),
         modifier = Modifier.testTag("compare_no_recollection"),
@@ -181,5 +181,31 @@ private fun FractionLine(label: String, fraction: CountFraction, tag: String) {
         text = stringResource(R.string.compare_fraction, label, fraction.numerator, fraction.denominator),
         style = MaterialTheme.typography.titleMedium,
         modifier = Modifier.fillMaxWidth().testTag(tag),
+    )
+    if (fraction.denominator > 0) {
+        val share = fraction.numerator.toFloat() / fraction.denominator
+        Box(
+            Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.outlineVariant).clearAndSetSemantics {},
+        ) {
+            Box(
+                Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(6.dp)
+                    .background(MaterialTheme.colorScheme.onBackground, CircleShape),
+            )
+        }
+    } else {
+        Text(stringResource(R.string.recall_no_sample), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun RecallFractions(report: ComparisonReport) {
+    Text(stringResource(R.string.recall_denominator), style = MaterialTheme.typography.bodyMedium)
+    FractionLine(stringResource(R.string.compare_with), report.withEveningSit, "compare_with")
+    FractionLine(stringResource(R.string.compare_without), report.withoutEveningSit, "compare_without")
+    Text(
+        text = stringResource(R.string.compare_not_completed, report.recallNotCompleted),
+        modifier = Modifier.testTag("compare_not_completed"),
+        style = MaterialTheme.typography.bodySmall,
     )
 }

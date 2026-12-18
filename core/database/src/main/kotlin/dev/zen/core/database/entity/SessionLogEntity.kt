@@ -51,4 +51,7 @@ data class SessionLogEntity(
     val stagesJson: String,
     @ColumnInfo(name = "practice_token")
     val practiceToken: String? = null,
+    /** Packed decisecond inter-bead gaps for an unguided mala. Null when not recorded. */
+    @ColumnInfo(name = "cadence_deciseconds")
+    val cadenceDeciseconds: ByteArray? = null,
 )

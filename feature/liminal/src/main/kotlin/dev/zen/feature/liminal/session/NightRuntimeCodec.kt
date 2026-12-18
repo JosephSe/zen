@@ -83,6 +83,7 @@ object NightRuntimeCodec {
         val returnPolicy: ReturnAnchorPolicy = ReturnAnchorPolicy(),
         val glyphs: Boolean = false,
         val contract: SilenceContract = SilenceContract(),
+        val singleChimeSlot: Int? = null,
     )
 
     @Serializable
@@ -187,6 +188,7 @@ object NightRuntimeCodec {
                 returnPolicy = returnPolicy,
                 glyphs = glyphs,
                 contract = contract,
+                singleChimeSlot = singleChimeSlot,
             )
         },
         startedElapsed = startedElapsed,
@@ -285,6 +287,7 @@ object NightRuntimeCodec {
                 returnPolicy = returnPolicy,
                 glyphs = glyphs,
                 contract = contract,
+                singleChimeSlot = singleChimeSlot,
             )
         },
         startedElapsed = startedElapsed,

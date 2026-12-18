@@ -2,25 +2,21 @@ package dev.zen.feature.liminal.ui.setup
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -30,33 +26,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.NightShelter
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.RadioButtonChecked
-import androidx.compose.material.icons.rounded.Sensors
-import androidx.compose.material.icons.rounded.ShieldMoon
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -86,11 +71,12 @@ import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.designsystem.component.GlyphRehearsal
 import dev.zen.core.designsystem.component.HoldToConfirmButton
-import dev.zen.core.designsystem.component.InstrumentCard
-import dev.zen.core.designsystem.component.InstrumentPrimaryButton
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeHeader
+import dev.zen.core.designsystem.component.PracticeHeading
+import dev.zen.core.designsystem.component.PracticeSection
+import dev.zen.core.designsystem.component.PracticeStops
 import dev.zen.core.designsystem.component.RecessedWell
-import dev.zen.core.designsystem.component.SectionEyebrow
-import dev.zen.core.designsystem.component.SegmentedInstrumentBar
 import dev.zen.core.designsystem.component.StatusBadge
 import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.component.isLargeFontScale
@@ -99,6 +85,8 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.AcousticProfile
+import dev.zen.feature.liminal.domain.CalibrationFingerprintMatcher
+import dev.zen.feature.liminal.domain.CalibrationMatch
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightBridgeSelection
 import dev.zen.feature.liminal.domain.PlacementMode
@@ -180,7 +168,7 @@ fun NightSetupRouteScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun NightSetupScreen(
     state: NightSetupUiState,
@@ -210,14 +198,10 @@ fun NightSetupScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             if (!embeddedInShell) {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.setup_title)) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                PracticeHeader(
+                    title = stringResource(R.string.setup_title),
+                    backLabel = stringResource(R.string.cd_back),
+                    onBack = onBack,
                 )
             }
         },
@@ -232,121 +216,101 @@ fun NightSetupScreen(
                 .padding(horizontal = ZenDimens.ScreenPadding, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Lab status eyebrow
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SectionEyebrow(
-                    label = stringResource(R.string.liminal_lab_eyebrow),
-                    dotColor = MaterialTheme.colorScheme.secondary,
-                    labelColor = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                StatusBadge(
-                    text = stringResource(R.string.liminal_veil_ready),
-                    contentColor = MaterialTheme.colorScheme.primary,
-                )
+            val choices = state.choices
+            val profile = state.profile
+            val check = profile?.let { sound ->
+                state.options.route?.let { route ->
+                    CalibrationFingerprintMatcher.evaluate(
+                        sound.calibration,
+                        sound,
+                        route,
+                        state.streamStep?.current ?: 0,
+                        choices.placement,
+                    )
+                }
             }
-
-            OutputContract(state.choices, onContract)
+            val fits = if (profile != null) {
+                NightScore(NightSetupViewModel.config(choices, profile, state.micGranted))
+            } else {
+                true
+            }
+            OutputContract(choices, onContract)
             if (state.rejected) Text("Sound unavailable. Check Floor Finder and the current route, or select Capture only.")
+            state.scheduleNote?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("setup_schedule_note")) }
 
-            // Card 1: Liminal Gateway Matrix (Protocol + Acoustic Totems)
             if (!state.choices.captureOnly) {
-                InstrumentCard(borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top,
+                PracticeSection("Sound check") {
+                    if (profile != null) {
+                        Text(
+                            BellCatalog.displayName(profile.totemSoundId) + " · " + formatDb(profile.cueLevelDb),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        val step = state.streamStep?.let { "${it.current} / ${it.max}" } ?: profile.calibratedStreamStep.toString()
+                        val stream = if (profile.audioOutput == AudioOutput.ALARM) "Alarm" else "Media"
+                        Text(stringResource(R.string.plan_floor, formatDb(profile.whisperFloorDb), stream, step))
+                        Text(
+                            when (check) {
+                                CalibrationMatch.Matched -> "Calibrated · ${state.options.route?.label}"
+                                is CalibrationMatch.Mismatch -> check.reason
+                                else -> "Put the phone in its overnight position. Calibrate there, then listen from your pillow."
+                            },
+                        )
+                        if (profile.calibration != null && profile.calibratedPlacement != choices.placement) {
+                            TextButton({ onPlacementSelected(profile.calibratedPlacement) }) {
+                                Text(if (profile.calibratedPlacement == PlacementMode.NIGHTSTAND) "Use nightstand" else "Use mattress")
+                            }
+                        }
+                        if (check == CalibrationMatch.Matched && !state.streamMuted) {
+                            var tried by remember(profile, state.streamStep, choices.placement) { mutableStateOf(false) }
+                            PracticeButton(
+                                "Hear tonight’s chime",
+                                {
+                                    onTotemSelected(profile.totemSoundId)
+                                    tried = true
+                                },
+                                enabled = !state.nightRunning && !state.starting && !state.busy,
+                                modifier = Modifier.fillMaxWidth().testTag("setup_listen"),
+                            )
+                            if (tried) {
+                                Text("Listen from your pillow. Keep the phone volume at the calibrated step.")
+                                TextButton({ onOpenProfile(profile.id) }) { Text("Too quiet? Adjust chime level") }
+                            }
+                        }
+                        OutlinedButton({ onCalibrate(profile.id) }, Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.liminal_calibrate_action))
+                        }
+                    }
+                    StreamWarning(state)
+                    if (profile == null) TextButton(onNewProfile) { Text("Create a sound profile") }
+                }
+                PracticeSection(stringResource(R.string.plan_protocol)) {
+                    FlowRow(
+                        Modifier.fillMaxWidth().selectableGroup(),
+                        maxItemsInEachRow = if (isLargeFontScale()) 1 else 2,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = stringResource(R.string.liminal_protocol_engine),
-                                style = ZenTheme.typographyTokens.labelStatus,
-                                color = MaterialTheme.colorScheme.outline,
-                            )
-                            Text(
-                                text = stringResource(R.string.liminal_gateway_matrix),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Rounded.GraphicEq,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    if (!state.choices.captureOnly) {
-                        SegmentedInstrumentBar(
-                            options = LiminalMode.entries,
-                            selected = state.choices.mode,
-                            onSelect = onModeSelected,
-                            accentColor = MaterialTheme.colorScheme.primary,
-                            label = { mode ->
-                                when (mode) {
-                                    LiminalMode.PASSIVE_TLR -> stringResource(R.string.setup_mode_tlr).uppercase()
-                                    LiminalMode.WBTB_CANWILD -> stringResource(R.string.setup_mode_wbtb).uppercase()
-                                }
-                            },
-                            subtitle = { mode ->
-                                when (mode) {
-                                    LiminalMode.PASSIVE_TLR -> stringResource(R.string.liminal_tlr_sub)
-                                    LiminalMode.WBTB_CANWILD -> stringResource(R.string.liminal_wbtb_sub)
-                                }
-                            },
-                            optionModifier = { mode ->
-                                Modifier.testTag(if (mode == LiminalMode.PASSIVE_TLR) "setup_mode_tlr" else "setup_mode_wbtb")
-                            },
-                        )
-                    }
-
-                    if (!state.choices.captureOnly && state.choices.mode == LiminalMode.WBTB_CANWILD) ReturnOptions(state, onReturnPolicy)
-                    // Acoustic Totems 3-column selector
-                    val activeProfile = state.profile
-                    RecessedWell(contentPadding = PaddingValues(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.liminal_totems_heading),
-                                style = ZenTheme.typographyTokens.labelMono,
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            StatusBadge(
-                                text = stringResource(R.string.liminal_totems_cached),
-                                contentColor = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        if (isLargeFontScale()) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).selectableGroup(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                        LiminalMode.entries.forEach { mode ->
+                            val passive = mode == LiminalMode.PASSIVE_TLR
+                            val selected = state.choices.mode == mode
+                            val colors = MaterialTheme.colorScheme
+                            Surface(
+                                modifier = Modifier.weight(1f).clip(CircleShape)
+                                    .selectable(selected, role = Role.RadioButton) { onModeSelected(mode) }
+                                    .testTag(if (passive) "setup_mode_tlr" else "setup_mode_wbtb"),
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, colors.outlineVariant),
+                                color = if (selected) colors.onBackground else colors.background,
+                                contentColor = if (selected) colors.background else colors.onBackground,
                             ) {
-                                BellCatalog.totems.forEach { totem ->
-                                    TotemChoice(totem.id, totem.displayName, activeProfile?.totemSoundId == totem.id, onTotemSelected, Modifier.fillMaxWidth())
-                                }
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                BellCatalog.totems.forEach { totem ->
-                                    TotemChoice(totem.id, totem.displayName, activeProfile?.totemSoundId == totem.id, onTotemSelected, Modifier.weight(1f))
-                                }
+                                Text(
+                                    stringResource(if (passive) R.string.setup_mode_tlr else R.string.setup_mode_wbtb),
+                                    Modifier.zenMinTouchTarget().padding(12.dp),
+                                    textAlign = TextAlign.Center,
+                                )
                             }
                         }
                     }
-
                     Text(
                         text =
                         stringResource(
@@ -360,7 +324,6 @@ fun NightSetupScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
-                    state.preview?.let { PlanPreview(it, state.choices.mode) }
                     val tunedGate = state.choices.silenceGateMinutes
                     if (tunedGate > 0 && state.choices.mode == LiminalMode.PASSIVE_TLR) {
                         Text(
@@ -370,130 +333,47 @@ fun NightSetupScreen(
                             modifier = Modifier.testTag("setup_gate_tuned"),
                         )
                     }
+
+                    if (state.choices.mode == LiminalMode.WBTB_CANWILD) ReturnOptions(state, onReturnPolicy)
+                    SwitchRow(
+                        title = stringResource(R.string.setup_conditioning),
+                        body = stringResource(R.string.setup_conditioning_body),
+                        checked = state.choices.conditioning,
+                        onCheckedChange = onConditioningChanged,
+                        tag = "setup_conditioning",
+                    )
                 }
             }
-
-            // Card 2: Whisper-Floor Calibrator & Acoustic Profile Selector
-            if (!state.choices.captureOnly) {
-                InstrumentCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = stringResource(R.string.liminal_profiler_eyebrow),
-                                style = ZenTheme.typographyTokens.labelStatus,
-                                color = MaterialTheme.colorScheme.outline,
-                            )
-                            Text(
-                                text = stringResource(R.string.liminal_calibrator_title),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
+            PracticeSection(stringResource(R.string.setup_placement_heading)) {
+                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceCard(
+                        title = stringResource(R.string.setup_placement_mattress),
+                        body = stringResource(R.string.setup_placement_mattress_body),
+                        selected = state.choices.placement == PlacementMode.MATTRESS_PILLOW,
+                        onClick = { onPlacementSelected(PlacementMode.MATTRESS_PILLOW) },
+                        tag = "setup_placement_mattress",
+                        icon = Icons.Rounded.PhoneAndroid,
+                    )
+                    ChoiceCard(
+                        title = stringResource(R.string.setup_placement_nightstand),
+                        body = stringResource(R.string.setup_placement_nightstand_body),
+                        selected = state.choices.placement == PlacementMode.NIGHTSTAND,
+                        onClick = { onPlacementSelected(PlacementMode.NIGHTSTAND) },
+                        tag = "setup_placement_nightstand",
+                        icon = Icons.Rounded.NightShelter,
+                    )
+                }
+                if (state.chargingOnBedding) Warning(stringResource(R.string.setup_charging_warning), "setup_charging_warning")
+                if (state.lowBattery) Warning(stringResource(R.string.setup_low_battery, state.power.batteryPct), "setup_low_battery")
+            }
+            if (!choices.captureOnly) {
+                PracticeSection(stringResource(R.string.setup_profile_heading)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.profile?.let { profile ->
+                            TextButton({ onOpenProfile(profile.id) }) { Text(stringResource(R.string.plan_edit)) }
                         }
-                        state.profile?.let { prof ->
-                            Surface(
-                                onClick = { onCalibrate(prof.id) },
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-                                modifier = Modifier.zenMinTouchTarget(),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Hearing,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.liminal_calibrate_action),
-                                        style = ZenTheme.typographyTokens.labelMono,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        }
+                        TextButton(onNewProfile) { Text(stringResource(R.string.plan_new)) }
                     }
-
-                    // Active profile numeric telemetry + Ghost Chime Escalation Ladder
-                    state.profile?.let { prof ->
-                        RecessedWell(contentPadding = PaddingValues(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = stringResource(R.string.liminal_current_floor_label),
-                                        style = ZenTheme.typographyTokens.labelStatus,
-                                        color = MaterialTheme.colorScheme.outline,
-                                    )
-                                    Text(
-                                        text = formatDb(prof.whisperFloorDb),
-                                        style = ZenTheme.typographyTokens.timerMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    val streamLabel = if (prof.audioOutput == AudioOutput.ALARM) "ALARM" else "MEDIA"
-                                    Text(
-                                        text = stringResource(R.string.liminal_gain_label, streamLabel),
-                                        style = ZenTheme.typographyTokens.labelStatus,
-                                        color = MaterialTheme.colorScheme.outline,
-                                    )
-                                    val stepText =
-                                        state.streamStep?.let { "${String.format("%02d", it.current)} / ${it.max}" }
-                                            ?: "STEP ${prof.calibratedStreamStep}"
-                                    Text(
-                                        text = stepText,
-                                        style = ZenTheme.typographyTokens.cadenceMetric,
-                                        color = MaterialTheme.colorScheme.secondary,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.liminal_sub_arousal_locked),
-                                        style = ZenTheme.typographyTokens.labelMono,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Profile selector & management
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.setup_profile_heading).uppercase(),
-                            style = ZenTheme.typographyTokens.labelStatus,
-                            color = MaterialTheme.colorScheme.outline,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            state.profile?.let { prof ->
-                                CompactProfileChip(
-                                    icon = Icons.Rounded.Edit,
-                                    label = "EDIT",
-                                    onClick = { onOpenProfile(prof.id) },
-                                )
-                            }
-                            CompactProfileChip(
-                                icon = Icons.Rounded.Add,
-                                label = "NEW",
-                                onClick = onNewProfile,
-                            )
-                        }
-                    }
-
                     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         state.profiles.forEach { profile ->
                             ProfileRow(
@@ -503,122 +383,65 @@ fun NightSetupScreen(
                             )
                         }
                     }
-                    StreamWarning(state)
-                }
-            }
 
-            // Card 3: Sensor Gates & Anchors
-            InstrumentCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.liminal_sensor_gates_heading),
-                        style = ZenTheme.typographyTokens.labelStatus,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.Sensors,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-
-                // Bedtime Conditioning
-                if (!state.choices.captureOnly) {
-                    RecessedWell(contentPadding = PaddingValues(12.dp)) {
-                        SwitchRow(
-                            title = stringResource(R.string.setup_conditioning),
-                            body = stringResource(R.string.setup_conditioning_body),
-                            checked = state.choices.conditioning,
-                            onCheckedChange = onConditioningChanged,
-                            tag = "setup_conditioning",
-                        )
-                    }
-                }
-
-                // Phone Placement & Mattress Stillness Gate
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.setup_placement_heading).uppercase(),
-                        style = ZenTheme.typographyTokens.labelStatus,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChoiceCard(
-                            title = stringResource(R.string.setup_placement_mattress),
-                            body = stringResource(R.string.setup_placement_mattress_body),
-                            selected = state.choices.placement == PlacementMode.MATTRESS_PILLOW,
-                            onClick = { onPlacementSelected(PlacementMode.MATTRESS_PILLOW) },
-                            tag = "setup_placement_mattress",
-                            icon = Icons.Rounded.PhoneAndroid,
-                        )
-                        ChoiceCard(
-                            title = stringResource(R.string.setup_placement_nightstand),
-                            body = stringResource(R.string.setup_placement_nightstand_body),
-                            selected = state.choices.placement == PlacementMode.NIGHTSTAND,
-                            onClick = { onPlacementSelected(PlacementMode.NIGHTSTAND) },
-                            tag = "setup_placement_nightstand",
-                            icon = Icons.Rounded.NightShelter,
-                        )
-                    }
-                    if (state.chargingOnBedding) Warning(stringResource(R.string.setup_charging_warning), "setup_charging_warning")
-                    if (state.lowBattery) Warning(stringResource(R.string.setup_low_battery, state.power.batteryPct), "setup_low_battery")
-                }
-
-                // Pixel Watch Wrist REM Gate
-                if (!state.choices.captureOnly) WatchSection(state, onWristGateChanged)
-
-                GlyphRehearsal(state.choices.glyphs, onGlyphs, onPreviewGlyph)
-
-                // 2-Finger Voice Recall
-                RecessedWell(contentPadding = PaddingValues(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    val activeProfile = state.profile
+                    Text(stringResource(R.string.liminal_totems_heading), style = MaterialTheme.typography.titleMedium)
+                    if (isLargeFontScale()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).selectableGroup(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            BellCatalog.totems.forEach { totem ->
+                                TotemChoice(totem.id, totem.displayName, activeProfile?.totemSoundId == totem.id, onTotemSelected, Modifier.fillMaxWidth())
+                            }
+                        }
+                    } else {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.TouchApp,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            StatusBadge(
-                                text = stringResource(R.string.liminal_voice_private_badge),
-                                contentColor = MaterialTheme.colorScheme.primary,
-                            )
+                            BellCatalog.totems.forEach { totem ->
+                                TotemChoice(totem.id, totem.displayName, activeProfile?.totemSoundId == totem.id, onTotemSelected, Modifier.weight(1f))
+                            }
                         }
                     }
-                    SwitchRow(
-                        title = stringResource(R.string.setup_voice_recall),
-                        body = stringResource(R.string.setup_voice_recall_body),
-                        checked = state.choices.voiceRecall && state.micGranted,
-                        onCheckedChange = onVoiceRecallChanged,
-                        tag = "setup_voice_recall",
-                    )
-                    if (state.voiceNeedsMic) Warning(stringResource(R.string.setup_voice_recall_mic), "setup_voice_recall_mic")
                 }
             }
 
-            if (!state.choices.captureOnly && !state.nightRunning && state.profile != null) {
-                NightBridgeRow(state, onDraft, onFloor, onCarry)
+            PracticeSection(stringResource(R.string.plan_capture)) {
+                SwitchRow(
+                    title = stringResource(R.string.setup_voice_recall),
+                    body = stringResource(R.string.setup_voice_recall_body),
+                    checked = state.choices.voiceRecall && state.micGranted,
+                    onCheckedChange = onVoiceRecallChanged,
+                    tag = "setup_voice_recall",
+                )
+                if (state.voiceNeedsMic) Warning(stringResource(R.string.setup_voice_recall_mic), "setup_voice_recall_mic")
+
+                GlyphRehearsal(state.choices.glyphs, onGlyphs, onPreviewGlyph)
+                if (!state.choices.captureOnly) WatchSection(state, onWristGateChanged)
             }
-            // Zero-photon note & Arm Night Chamber CTA
-            Text(
-                text = stringResource(R.string.liminal_zero_photon_footer),
-                style = ZenTheme.typographyTokens.labelStatus,
-                color = MaterialTheme.colorScheme.outline,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (!state.choices.captureOnly && !state.nightRunning && state.profile != null) {
+                NightBridgeRow(state, onDraft, onFloor, onCarry, fits)
+            }
+
+            PracticeSection(stringResource(R.string.plan_review)) {
+                Text(stringResource(R.string.plan_cutoff, choices.cutoffMinute / 60, choices.cutoffMinute % 60))
+                if (choices.captureOnly) {
+                    Text(stringResource(R.string.plan_silent))
+                } else {
+                    if (!fits) Text("Move the cutoff later to include a sound window.")
+                    if (check != null && check != CalibrationMatch.Matched) {
+                        TextButton({ profile?.let { onCalibrate(it.id) } }) { Text("Calibrate before arming") }
+                    }
+                    if (profile != null) Text(BellCatalog.displayName(profile.totemSoundId) + " · " + formatDb(profile.cueLevelDb))
+                    Text(stringResource(R.string.plan_budget, choices.pulses * 3, if (choices.conditioning) 4 else 0))
+                    if (choices.mode == LiminalMode.WBTB_CANWILD) {
+                        Text(stringResource(R.string.plan_wake))
+                        if (!choices.returnPolicy.observe || choices.returnPolicy.nod) Text(stringResource(R.string.plan_nod))
+                    }
+                }
+            }
             Text(
                 text = stringResource(R.string.setup_guidance),
                 style = MaterialTheme.typography.bodySmall,
@@ -627,23 +450,20 @@ fun NightSetupScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (state.busy) Warning(stringResource(R.string.setup_busy), "setup_busy")
-            InstrumentPrimaryButton(
-                text = if (state.options.draft != null && !state.nightRunning) {
+            PracticeButton(
+                label = if (choices.captureOnly && !state.nightRunning) {
+                    "Start silent night"
+                } else if (state.options.draft != null && !state.nightRunning) {
                     "Arm ordinary night without carried tone"
                 } else {
                     stringResource(if (state.nightRunning) R.string.liminal_return_night else R.string.liminal_arm_chamber)
                 },
-                icon = Icons.Rounded.ShieldMoon,
                 onClick = onStart,
-                enabled = state.canStart || state.nightRunning,
+                enabled = state.nightRunning || (
+                    state.canStart && fits &&
+                        (choices.captureOnly || (!state.streamMuted && (check == null || check == CalibrationMatch.Matched)))
+                    ),
                 modifier = Modifier.fillMaxWidth().testTag("setup_start"),
-            )
-            Text(
-                text = stringResource(R.string.liminal_veil_dissolve_note),
-                style = ZenTheme.typographyTokens.labelMono,
-                color = MaterialTheme.colorScheme.outline,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             )
         }
     }
@@ -681,7 +501,7 @@ private fun TotemTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(18.dp)
     val accent = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
     Surface(
         modifier = modifier.zenMinTouchTarget().clip(shape).selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
@@ -720,31 +540,6 @@ private fun TotemTile(
     }
 }
 
-@Composable
-private fun CompactProfileChip(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.zenMinTouchTarget(),
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, ZenTheme.colors.cardBorder),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
-            Text(label, style = ZenTheme.typographyTokens.labelMono, color = MaterialTheme.colorScheme.onSurface)
-        }
-    }
-}
-
-/** K5: the optional Pixel Watch. Everything here falls back to the phone when the watch is missing. */
 @Composable
 private fun WatchSection(
     state: NightSetupUiState,
@@ -859,7 +654,7 @@ private fun ChoiceCard(
     tag: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(18.dp)
     Surface(
         modifier =
         Modifier
@@ -899,7 +694,7 @@ private fun ChoiceCard(
 
 @Composable
 private fun ProfileRow(profile: AcousticProfile, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(18.dp)
     Surface(
         modifier =
         Modifier
@@ -965,35 +760,12 @@ private fun Warning(text: String, tag: String) {
 }
 
 @Composable
-private fun PlanPreview(preview: NightPlanPreview, mode: LiminalMode) {
-    val context = LocalContext.current
-    val format = remember(context) { DateFormat.getTimeFormat(context) }
-    val cues = preview.cueWalls.joinToString(", ") { format.format(Date(it)) }
-    val lightsOut = format.format(Date(preview.lightsOutWall))
-    RecessedWell(
-        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-        contentPadding = PaddingValues(10.dp),
-    ) {
-        Text(
-            text =
-            stringResource(
-                if (mode == LiminalMode.PASSIVE_TLR) R.string.setup_preview_tlr else R.string.setup_preview_wbtb,
-                lightsOut,
-                cues,
-            ),
-            style = ZenTheme.typographyTokens.labelMono,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.testTag("setup_preview"),
-        )
-    }
-}
-
-@Composable
 private fun NightBridgeRow(
     state: NightSetupUiState,
     onDraft: (String?) -> Unit,
     onFloor: (ResonanceDescriptor) -> Unit,
     onCarry: (NightBridgeSelection) -> Unit,
+    fits: Boolean,
 ) {
     val time = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
     val draft = state.options.draft
@@ -1030,7 +802,7 @@ private fun NightBridgeRow(
     }
     HoldToConfirmButton(
         label = "Hold 1.5 s to arm with $pitch",
-        enabled = state.canStart && selection != null,
+        enabled = fits && state.canStart && selection != null,
         onConfirm = { selection?.let(onCarry) },
         modifier = Modifier.fillMaxWidth(),
     )
@@ -1103,29 +875,50 @@ private fun ReturnOptions(state: NightSetupUiState, change: (ReturnAnchorPolicy)
     }
 }
 
-@Composable private fun OutputContract(choices: NightChoices, change: (Boolean, Int, Int) -> Unit) {
-    val context = LocalContext.current
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OutputContract(choices: NightChoices, change: (Boolean, Int, Int) -> Unit) {
     val silent = choices.captureOnly
     val count = choices.pulses
     val cutoff = choices.cutoffMinute
-    val wake = !silent && choices.mode == LiminalMode.WBTB_CANWILD
     var explain by remember { mutableStateOf(false) }
-    InstrumentCard {
-        Text("What may make a sound?", style = MaterialTheme.typography.titleLarge)
-        ChoiceCard("Calibrated sound", "Only on the matched route and volume.", !silent, { change(false, count, cutoff) }, "contract_sound")
-        ChoiceCard("Capture only", "Passive bookmarks and optional memos. No scheduled cues.", silent, { change(true, count, cutoff) }, "contract_capture")
-        Text("Sound + wrist and Strict silent wrist are unavailable. There is no sound fallback.", style = MaterialTheme.typography.bodySmall)
-        Text("Conditioning · " + if (!silent && choices.conditioning) "4 sounds" else "Off")
-        Text("WBTB wake · " + if (wake) "Up to 3 audible bowls" else "Off")
-        Text("Return cue · " + if (wake && (!choices.returnPolicy.observe || choices.returnPolicy.nod)) "One sound" else "Off")
-        if (silent) {
-            Text("Ghost windows · Off")
-        } else {
-            Text("Ghost pulses per window · Fixed level, 90 s apart")
-            SegmentedInstrumentBar(options = listOf(1, 2, 3), selected = count, onSelect = { change(false, it, cutoff) }, accentColor = MaterialTheme.colorScheme.primary, label = { it.toString() }, subtitle = { "${it * 3} s" }, optionModifier = { Modifier.testTag("contract_pulses_$it") })
-            Text("3 windows · Up to ${3 * count} Ghost pulses · ${9 * count} s total")
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(R.string.plan_sound), style = PracticeHeading)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            PracticeStops(
+                labels = listOf(R.string.plan_chimes, R.string.plan_capture_only),
+                tags = listOf("contract_sound", "contract_capture"),
+                selected = if (silent) 1 else 0,
+            ) { change(it == 1, count, cutoff) }
         }
-        TextButton(onClick = { android.app.TimePickerDialog(context, { _, h, m -> change(silent, count, h * 60 + m) }, cutoff / 60, cutoff % 60, true).show() }) {
+        if (!silent) {
+            Text(stringResource(R.string.plan_pulses))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                PracticeStops(
+                    labels = listOf(R.string.plan_one, R.string.plan_two, R.string.plan_three),
+                    tags = (1..3).map { "contract_pulses_$it" },
+                    selected = count - 1,
+                ) { change(false, it + 1, cutoff) }
+            }
+            Text("Up to ${3 * count} chimes across three windows")
+        }
+        var editing by remember { mutableStateOf(false) }
+        if (editing) {
+            val time = androidx.compose.material3.rememberTimePickerState(cutoff / 60, cutoff % 60, true)
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { editing = false },
+                title = { Text(stringResource(R.string.plan_time), style = PracticeHeading) },
+                text = { androidx.compose.material3.TimeInput(time) },
+                confirmButton = {
+                    TextButton({
+                        change(silent, count, time.hour * 60 + time.minute)
+                        editing = false
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = { TextButton({ editing = false }) { Text(stringResource(android.R.string.cancel)) } },
+            )
+        }
+        TextButton(onClick = { editing = true }) {
             Text("Morning cutoff · %02d:%02d".format(cutoff / 60, cutoff % 60))
         }
         TextButton(onClick = { explain = !explain }) { Text("Explain tonight’s outputs") }

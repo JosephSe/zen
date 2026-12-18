@@ -1,5 +1,6 @@
 package dev.zen.feature.liminal.domain
 
+import dev.zen.core.common.LateRemSlots
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -118,10 +119,17 @@ object LiminalTimeline {
         when (config.mode) {
             LiminalMode.PASSIVE_TLR -> {
                 val gateEnd = sleepStart + config.silenceGate.inWholeMilliseconds
-                val count = config.cueWindowCount.coerceIn(1, 3)
-                val slot = config.remWindowSpan.inWholeMilliseconds / count
-                laterCues = ghostWindows(config, (0 until count).map { gateEnd + it * slot })
-                endsAt = laterCues.maxOf { it.atElapsed } + AFTERGLOW_MS
+                val chosen = config.singleChimeSlot
+                laterCues = if (chosen != null) {
+                    val at = LateRemSlots.candidates(gateEnd, outputs.cutoffElapsed, STILLNESS_LEAD_MS)
+                        .getOrNull(chosen.coerceIn(0, 2))
+                    if (at == null) emptyList() else ghostWindows(config, listOf(at))
+                } else {
+                    val count = config.cueWindowCount.coerceIn(1, 3)
+                    val slot = config.remWindowSpan.inWholeMilliseconds / count
+                    ghostWindows(config, (0 until count).map { gateEnd + it * slot })
+                }
+                endsAt = laterCues.maxOfOrNull { it.atElapsed }?.plus(AFTERGLOW_MS) ?: outputs.cutoffElapsed
                 boundaries += NightBoundary(NightBoundaryKind.SILENCE_GATE_END, gateEnd)
                 boundaries += NightBoundary(NightBoundaryKind.NIGHT_END, endsAt)
             }
@@ -199,6 +207,32 @@ object LiminalTimeline {
                 stillnessSampling = false,
             )
         return NightTransition(withStillnessSample(deferred), null)
+    }
+
+    /**
+     * Why this passive plan cannot be armed, or null when it can.
+     * Empty and expired single-chime spans are a blocker, not a crash.
+     */
+    fun scheduleBlocker(config: LiminalConfig, nowElapsed: Long, nowWall: Long): String? {
+        if (config.contract.captureOnly || config.mode != LiminalMode.PASSIVE_TLR) return null
+        val cutoffElapsed = nowElapsed + (config.contract.cutoff(nowWall) - nowWall)
+        val gateEnd = gateEndElapsed(config, nowElapsed)
+        if (gateEnd >= cutoffElapsed) return "No chime fits before the cutoff. Move the cutoff later."
+        val slot = config.singleChimeSlot ?: return null
+        val at = LateRemSlots.candidates(gateEnd, cutoffElapsed, STILLNESS_LEAD_MS).getOrNull(slot.coerceIn(0, 2))
+        return if (at == null) "That slot is after the cutoff. Choose another, or move the cutoff later." else null
+    }
+
+    /** Elapsed starts for First, Middle and Last. Null means that slot is past the cutoff. */
+    fun chimeSlots(config: LiminalConfig, nowElapsed: Long, nowWall: Long): List<Long?> {
+        val cutoffElapsed = nowElapsed + (config.contract.cutoff(nowWall) - nowWall)
+        val gateEnd = gateEndElapsed(config, nowElapsed)
+        return LateRemSlots.candidates(gateEnd, cutoffElapsed, STILLNESS_LEAD_MS)
+    }
+
+    private fun gateEndElapsed(config: LiminalConfig, nowElapsed: Long): Long {
+        val sleepStart = if (config.runBedtimeConditioning) nowElapsed + CONDITIONING_MS else nowElapsed
+        return sleepStart + config.silenceGate.inWholeMilliseconds
     }
 
     /** The next exact alarm, or `null` once finished. */
@@ -385,10 +419,10 @@ object LiminalTimeline {
      * Links voice memo [name] to the bookmark made at [bookmarkElapsed]. Unchanged when that
      * bookmark is gone or already has a memo. Only annotates the log, so `transitionSeq` stays.
      */
-    fun attachMemo(runtime: NightRuntime, bookmarkElapsed: Long, name: String): NightRuntime {
+    fun attachMemo(runtime: NightRuntime, bookmarkElapsed: Long, name: String, eventUuid: String? = null): NightRuntime {
         val index =
             runtime.events.indexOfFirst {
-                it.kind == NightEventKind.USER_BOOKMARK && it.atElapsed == bookmarkElapsed && it.audioMemo == null
+                it.kind == NightEventKind.USER_BOOKMARK && it.atElapsed == bookmarkElapsed && it.eventUuid == eventUuid && it.audioMemo == null
             }
         if (index < 0) return runtime
         val events = runtime.events.toMutableList()

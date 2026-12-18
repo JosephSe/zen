@@ -62,6 +62,7 @@ fun HoldToConfirmButton(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     progressColor: Color = MaterialTheme.colorScheme.primary,
+    shape: RoundedCornerShape = RoundedCornerShape(8.dp),
     onHoldStart: () -> Unit = {},
     onHoldCancel: () -> Unit = {},
 ) {
@@ -83,7 +84,6 @@ fun HoldToConfirmButton(
     val idleState = stringResource(R.string.hold_to_confirm_state_idle, holdSecondsText)
     val holdingState = stringResource(R.string.hold_to_confirm_state_holding)
 
-    val shape = RoundedCornerShape(8.dp)
     Box(
         modifier =
         modifier
@@ -145,7 +145,7 @@ fun HoldToConfirmButton(
                     }
                 }
             }
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = if (isLargeFontScale()) 8.dp else 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(

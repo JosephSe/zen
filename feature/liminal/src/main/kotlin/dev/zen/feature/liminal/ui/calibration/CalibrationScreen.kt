@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -50,6 +52,9 @@ import dev.zen.core.common.LightPolicy
 import dev.zen.core.common.ThemeMode
 import dev.zen.core.designsystem.component.InstrumentAxis
 import dev.zen.core.designsystem.component.KeepScreenOnEffect
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeHeading
+import dev.zen.core.designsystem.component.PracticeTitle
 import dev.zen.core.designsystem.component.ScreenBrightnessEffect
 import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.theme.ZenDimens
@@ -69,9 +74,21 @@ fun CalibrationRouteScreen(
     onDone: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     VolumeKeysAdjust(state.profile?.audioOutput)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onStop() }
-    LaunchedEffect(state.phase) { if (state.phase == CalibrationPhase.Saved) onDone() }
+    LaunchedEffect(state.phase) {
+        if (state.phase != CalibrationPhase.Saved) return@LaunchedEffect
+        val profile = state.profile
+        if (profile != null) {
+            val band = dev.zen.core.common.AcousticHorizon.bandHz(
+                dev.zen.core.audio.BellCatalog.fundamentalHz(profile.totemSoundId),
+            )
+            val level = dev.zen.feature.liminal.ui.bedside.measureRoom(context, band.first, band.second)
+            if (level != null) viewModel.storeBand(level)
+        }
+        onDone()
+    }
     // Back during the ladder stops it first; a second Back leaves.
     BackHandler(enabled = state.running) { viewModel.reset() }
     CalibrationScreen(
@@ -196,7 +213,7 @@ private fun Instructions(
                 if (state.streamStep.max > 0) {
                     Text(
                         text = stringResource(R.string.calibration_volume_now, state.streamStep.current, state.streamStep.max),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = PracticeHeading,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.testTag("calibration_stream_step"),
                     )
@@ -221,6 +238,11 @@ private fun Instructions(
                             },
                         )
                     FilterChip(
+                        shape = CircleShape,
+                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.onBackground,
+                            selectedLabelColor = MaterialTheme.colorScheme.background,
+                        ),
                         selected = state.placement == mode,
                         onClick = { onSelectPlacement(mode) },
                         label = { Text(label) },
@@ -228,10 +250,18 @@ private fun Instructions(
                     )
                 }
             }
-            Body(stringResource(R.string.calibration_step_place))
-            Body(stringResource(R.string.calibration_step_volume))
-            Body(stringResource(R.string.calibration_step_lie_down))
-            Body(stringResource(R.string.calibration_step_tap))
+            HorizontalDivider()
+            listOf(
+                R.string.calibration_step_place,
+                R.string.calibration_step_volume,
+                R.string.calibration_step_lie_down,
+                R.string.calibration_step_tap,
+            ).forEachIndexed { index, step ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("0${index + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onBackground)
+                    Body(stringResource(step))
+                }
+            }
             Text(
                 text = stringResource(R.string.calibration_dbfs_note),
                 style = MaterialTheme.typography.bodySmall,
@@ -240,13 +270,12 @@ private fun Instructions(
             )
         }
         // Keep the primary listening action pinned at the bottom so long instructions or 200% type never push it off-screen.
-        Button(
+        PracticeButton(
+            label = stringResource(R.string.calibration_start),
             onClick = onStart,
             enabled = state.profile != null,
             modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("calibration_start"),
-        ) {
-            Text(stringResource(R.string.calibration_start))
-        }
+        )
         TextButton(onClick = onCancel, modifier = Modifier.zenMinTouchTarget()) {
             Text(stringResource(R.string.cd_back))
         }
@@ -274,7 +303,7 @@ private fun Listening(onTap: () -> Unit) {
     ) {
         Text(
             text = stringResource(R.string.calibration_listening),
-            style = MaterialTheme.typography.bodyLarge,
+            style = PracticeHeading,
             color = ZenTheme.colors.veilContent,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(32.dp),
@@ -297,7 +326,7 @@ private fun Captured(
         Title(stringResource(R.string.calibration_captured_title))
         Text(
             text = stringResource(R.string.calibration_captured_value, formatDb(levelDb), formatPercent(levelDb)),
-            style = MaterialTheme.typography.headlineSmall,
+            style = PracticeTitle,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.testTag("calibration_captured").semantics { liveRegion = LiveRegionMode.Polite },
         )
@@ -341,9 +370,7 @@ private fun Captured(
                 Text(stringResource(R.string.calibration_second_pass))
             }
         }
-        Button(onClick = onSave, modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("calibration_save")) {
-            Text(stringResource(R.string.calibration_save))
-        }
+        PracticeButton(stringResource(R.string.calibration_save), onSave, Modifier.fillMaxWidth().zenMinTouchTarget().testTag("calibration_save"))
         TextButton(onClick = onRetry, modifier = Modifier.zenMinTouchTarget().testTag("calibration_retry")) {
             Text(stringResource(R.string.calibration_retry))
         }
@@ -390,6 +417,11 @@ private fun ThresholdNotchTrack(
                     cap = StrokeCap.Round,
                 )
             }
+            CalibrationLadder.stepsDb.forEachIndexed { index, db ->
+                val x = xForDb(db)
+                val tick = if (index % 4 == 0) 6.dp.toPx() else 3.dp.toPx()
+                drawLine(axisColor, Offset(x, cy - tick), Offset(x, cy + tick), 1.dp.toPx())
+            }
             val notchX = xForDb(levelDb)
             drawLine(
                 color = accentColor,
@@ -411,9 +443,7 @@ private fun Exhausted(onRetry: () -> Unit, onUseLoudest: () -> Unit) {
     Page {
         Title(stringResource(R.string.calibration_exhausted_title))
         Body(stringResource(R.string.calibration_exhausted_body))
-        Button(onClick = onRetry, modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("calibration_retry")) {
-            Text(stringResource(R.string.calibration_retry))
-        }
+        PracticeButton(stringResource(R.string.calibration_retry), onRetry, Modifier.fillMaxWidth().zenMinTouchTarget().testTag("calibration_retry"))
         OutlinedButton(onClick = onUseLoudest, modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("calibration_use_loudest")) {
             Text(stringResource(R.string.calibration_use_loudest))
         }
@@ -437,7 +467,7 @@ private fun Page(content: @Composable () -> Unit) {
 
 @Composable
 private fun Title(text: String) {
-    Text(text = text, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+    Text(text = text, style = PracticeTitle, color = MaterialTheme.colorScheme.onBackground)
 }
 
 @Composable

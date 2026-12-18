@@ -36,6 +36,16 @@ class NightRecordTest {
     }
 
     @Test
+    fun sweetSpot_doesNotBorrowANeighbourVolumeAtTheSameTime() {
+        val heard = chime(300, -40f).copy(cueUuid = "heard", eventUuid = "e1")
+        val other = chime(300, -12f).copy(cueUuid = "other", deliveryStatus = null, eventUuid = "e2")
+        val spots = SweetSpots.find(listOf(other, heard, bookmark(305)))
+        assertThat(spots).hasSize(1)
+        assertThat(spots.single().cue.levelDb).isEqualTo(-40f)
+        assertThat(spots.single().cue.cueUuid).isEqualTo("heard")
+    }
+
+    @Test
     fun sweetSpot_ignoresWakeBowlsAndChimesWithoutALevel() {
         val wake = NightLogEvent(NightEventKind.WBTB_WAKE, WALL0 + 300 * MIN, -26f)
         val silent = NightLogEvent(NightEventKind.GHOST_CUE_FIRED, WALL0 + 301 * MIN)

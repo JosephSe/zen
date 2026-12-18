@@ -317,6 +317,7 @@ class NightSetupViewModelTest {
         runCurrent()
         assertThat(bells.played).hasSize(1)
 
+        assertThat(bells.played.single().second.nightDeadlineElapsed).isEqualTo(clock.elapsedRealtime() + 3000L)
         val externalBell = bells.launch(BellCue("bowl_soft"), BellPlaybackSettings(output = AudioOutput.ALARM))
         vm.stopAudition()
         runCurrent()

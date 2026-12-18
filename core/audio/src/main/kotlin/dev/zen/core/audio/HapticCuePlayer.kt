@@ -46,6 +46,27 @@ interface HapticCuePlayer {
     /** H9: Slow rise for `HoldToConfirmButton` progress. */
     fun holdRamp()
 
+    /** Zero-photon mala quarter: 160 ms lead, then [pulses] soft ticks. Does not count a bead. */
+    fun whisper(pulses: Int) = Unit
+
+    /** Stop or slot change. Silent when the caller decides a re-tap should not fire. */
+    fun detent() = Unit
+
+    /** After a durable write. Distinct from [beadTick]. */
+    fun receipt() = beadTick()
+
+    /** Memo open, then seal. */
+    fun apertureOpen() = memoListening()
+
+    fun apertureSeal() = memoRetained()
+
+    /** 1.5 s hold: rise, commit click, or early release. */
+    fun covenantRise() = holdRamp()
+
+    fun covenantCommit() = Unit
+
+    fun covenantRelease() = Unit
+
     /** Gentle 250 ms pulse with a bell strike. */
     fun bellPulse()
 
@@ -137,6 +158,52 @@ constructor(
             HapticPatterns.pausedFallback.toEffect()
         },
     )
+
+    override fun detent() = primitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.35f)
+
+    override fun receipt() {
+        if (supports(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
+            primitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.58f)
+        } else {
+            beadTick()
+        }
+    }
+
+    override fun apertureOpen() {
+        if (!supports(VibrationEffect.Composition.PRIMITIVE_TICK)) return memoListening()
+        vibrateTouch(
+            VibrationEffect.startComposition()
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.50f, 0)
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.50f, 90)
+                .compose(),
+        )
+    }
+
+    override fun apertureSeal() = if (supportsLowTick) primitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.65f) else memoRetained()
+
+    override fun covenantRise() = primitive(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE, 0.45f)
+
+    override fun covenantCommit() = primitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.75f)
+
+    override fun covenantRelease() = primitive(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.20f)
+
+    private fun primitive(id: Int, scale: Float) {
+        if (!supports(id)) return
+        vibrateTouch(VibrationEffect.startComposition().addPrimitive(id, scale, 0).compose())
+    }
+
+    override fun whisper(pulses: Int) {
+        if (pulses !in 1..4 || !supportsLowTick) return
+        val composition = VibrationEffect.startComposition()
+        repeat(pulses) { index ->
+            composition.addPrimitive(
+                VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                0.26f,
+                if (index == 0) 160 else 180,
+            )
+        }
+        vibrateTouch(composition.compose())
+    }
 
     override fun holdRamp() = vibrateTouch(
         if (supportsSlowRise) {

@@ -36,7 +36,8 @@ class StillnessDetector(
     var samples: Int = 0
         private set
 
-    fun add(sample: AccelSample) {
+    /** Returns the high-pass movement for this sample, or `0` when gravity is re-seeded. */
+    fun add(sample: AccelSample): Float {
         val previous = lastAt
         samples++
         lastAt = sample.atElapsed
@@ -45,7 +46,7 @@ class StillnessDetector(
             gx = sample.x
             gy = sample.y
             gz = sample.z
-            return
+            return 0f
         }
         val dx = sample.x - gx
         val dy = sample.y - gy
@@ -58,6 +59,7 @@ class StillnessDetector(
         gx = alpha * gx + (1 - alpha) * sample.x
         gy = alpha * gy + (1 - alpha) * sample.y
         gz = alpha * gz + (1 - alpha) * sample.z
+        return delta
     }
 
     fun movedSince(fromElapsed: Long): Boolean = lastMovementAt?.let { it >= fromElapsed } == true

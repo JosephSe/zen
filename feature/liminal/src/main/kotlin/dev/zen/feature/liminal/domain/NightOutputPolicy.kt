@@ -77,6 +77,7 @@ object NightOutputPolicy {
             minOf(now, cue.atElapsed) < s.protectedUntil -> Suppression.SHELTER
             now >= s.cutoffElapsed || wall >= s.cutoffWall || cue.atElapsed >= s.cutoffElapsed -> Suppression.CUTOFF
             !matched -> Suppression.CALIBRATION
+            cue.kind == CueKind.GHOST && rt.config.singleChimeSlot != null && s.receipts.any { it.kind == "GHOST" } -> Suppression.BUDGET
             cue.kind == CueKind.GHOST && (s.claimedPulses >= 9 || s.claimedAudioMs + GHOST_MS > 30000L || (cue.windowIndex ?: 0) !in 0..2 || (cue.pulseIndex ?: 0) !in 0..2) -> Suppression.BUDGET
             rt.config.wristCue != WristCueMode.OFF || rt.config.contract.version != 1 -> Suppression.UNAVAILABLE
             unavailable != null -> unavailable

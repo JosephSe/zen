@@ -59,6 +59,7 @@ import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import dev.zen.core.common.BuildConfig as Trials
 
 @Singleton
 class SessionControllerImpl
@@ -141,7 +142,18 @@ constructor(
             mutex.withLock {
                 if (_session.value?.runtime?.isFinished == false) return@withLock false
                 if (!coordinator.tryAcquire(ActivePracticeType.SEQUENCE)) return@withLock false
-                val transition = SessionTimeline.start(sequence.toSessionPlan(depth), clock.elapsedRealtime(), clock.currentTimeMillis(), arrival)
+                val tail = settingsRepository.settings.first().postBellAfterglow
+                val caps = if (arrival == null && arm == null) {
+                    dev.zen.feature.sequences.domain.RunPlan.take(sequenceId.value)
+                } else {
+                    emptyMap()
+                }
+                val transition = SessionTimeline.start(
+                    sequence.toSessionPlan(depth, tailResonance = tail, roundCaps = caps),
+                    clock.elapsedRealtime(),
+                    clock.currentTimeMillis(),
+                    arrival,
+                )
                 val persistedRuntime =
                     if (transition.bell != null) {
                         transition.runtime.copy(claimedOutputSeq = transition.runtime.transitionSeq)
@@ -291,7 +303,7 @@ constructor(
         when (feedback) {
             TapFeedback.Bead ->
                 if (feelOnPhone) {
-                    sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = tapAt) { it.beadTick() }
+                    sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = tapAt) { it.receipt() }
                 }
 
             TapFeedback.Milestone ->
@@ -374,7 +386,7 @@ constructor(
             when (feedback) {
                 TapFeedback.Bead ->
                     if (feelOnPhone) {
-                        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = nowElapsed) { it.beadTick() }
+                        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = nowElapsed) { it.receipt() }
                     }
 
                 TapFeedback.Milestone ->
@@ -590,6 +602,7 @@ constructor(
                 outcome = outcome.name,
                 stagesJson = SessionRuntimeCodec.encodeStageOutcomes(runtime),
                 practiceToken = token,
+                cadenceDeciseconds = runtime.beadGapsDs.takeIf { it.size >= 7 }?.let { dev.zen.core.common.CadenceDrift.pack(it) },
             ),
             runtime.resonance?.encode(),
             runtime.arrival?.retained?.aggregate("$token:before", "BEFORE"),
@@ -677,7 +690,16 @@ constructor(
             }
             if (waveState?.running == true) return@withLock
             val playback = settingsRepository.settings.first().toBellPlayback()
-            val cue = wave.toCue().copy(limitMs = if (runtime.arriving) ArrivalPreludePlan.DURATION else null)
+            val bellId = cursor?.let { runtime.plan.endBellFor(it.index).soundId }
+            val locked = if (Trials.HARMONIC && wave.harmonicLock && bellId != null) {
+                dev.zen.core.audio.HarmonicLock.nearest(dev.zen.core.audio.BellCatalog.fundamentalHz(bellId))
+            } else {
+                null
+            }
+            val cue = wave.toCue().copy(
+                limitMs = if (runtime.arriving) ArrivalPreludePlan.DURATION else null,
+                lockedCarrierHz = locked,
+            )
             val hapticsAfterMs = if (cue.haptics) beside?.toCue()?.hapticSpanMs(playback) ?: 0L else 0L
             // Restart at the exact active stage time so the tone and autoCountFromWave never drift apart.
             wavePlayer.start(cue, playback, SessionTimeline.activeElapsedInCursor(runtime, clock.elapsedRealtime()), hapticsAfterMs)

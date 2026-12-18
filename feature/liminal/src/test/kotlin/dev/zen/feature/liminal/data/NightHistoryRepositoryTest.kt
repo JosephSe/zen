@@ -157,11 +157,23 @@ class NightHistoryRepositoryTest {
     )
 
     @Test
+    fun deletingOneLegacyReferenceKeepsTheSharedRecording() = runTest {
+        val name = "night_100_101.m4a"
+        val id = nightWithMemos(100L, name, name)
+        val rows = repo.observeNight(id).first()!!.voiceMemos
+        repo.deleteMemo(rows.first().rowId, name)
+        assertThat(repo.observeNight(id).first()!!.voiceMemos.single().rowId).isEqualTo(rows.last().rowId)
+        assertThat(memos.exists(name)).isTrue()
+        repo.deleteMemo(rows.last().rowId, name)
+        assertThat(memos.exists(name)).isFalse()
+    }
+
+    @Test
     fun deleteMemo_removesTheFile_keepsTheBookmark_andRefreshesTheOpenNight() = runTest {
         val id = nightWithMemos(100L, "night_100_101.m4a", "night_100_102.m4a")
         assertThat(repo.observeNight(id).first()?.voiceMemos?.map { it.audioMemo }).containsExactly("night_100_101.m4a", "night_100_102.m4a").inOrder()
 
-        repo.deleteMemo("night_100_101.m4a")
+        repo.deleteMemo(repo.observeNight(id).first()!!.voiceMemos.first().rowId, "night_100_101.m4a")
 
         val night = repo.observeNight(id).first()
         assertThat(night?.bookmarks).hasSize(2)

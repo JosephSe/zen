@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -53,9 +54,13 @@ import dev.zen.core.common.BlindInputAction
 import dev.zen.core.common.BlindInputMode
 import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.common.ThemeMode
+import dev.zen.core.designsystem.component.FaceDownEffect
 import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.ImmersiveModeEffect
 import dev.zen.core.designsystem.component.KeepScreenOnEffect
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeHeading
+import dev.zen.core.designsystem.component.PracticeTitle
 import dev.zen.core.designsystem.component.ScreenBrightnessEffect
 import dev.zen.core.designsystem.component.blindInputSurface
 import dev.zen.core.designsystem.component.immersiveSafe
@@ -189,10 +194,12 @@ private fun NightContent(
                 BlindInputAction.REVEAL_CONTROLS,
                 BlindInputAction.HIDE_CONTROLS,
                 BlindInputAction.COUNT_TAP,
+                BlindInputAction.WHISPER,
                 BlindInputAction.NONE,
                 -> Unit
             }
         }
+    FaceDownEffect(active = true) { blindController.setShielded(it) }
     val blindState = blindController.state
     // Stop the current candidate on reveal. Spend another block only once an action is
     // selected or the user has put the controls away.
@@ -373,6 +380,7 @@ private fun NightContent(
                         }
                     }
                     HoldToConfirmButton(
+                        shape = RoundedCornerShape(50),
                         label = stringResource(R.string.night_hold_end),
                         onConfirm = onEnd,
                         enabled = !blindState.awaitingReleaseAfterReveal,
@@ -392,8 +400,8 @@ private fun NightContent(
                     OutlinedButton(
                         onClick = { blindController.hideControls() },
                         border = BorderStroke(1.dp, NightSafeAccent),
-                        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black, contentColor = NightSafePrimaryText),
-                        modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("night_return_darkness"),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = NightSafePrimaryText, contentColor = Color.Black),
+                        modifier = Modifier.fillMaxWidth().zenMinTouchTarget(56.dp).testTag("night_return_darkness"),
                     ) {
                         Text(stringResource(R.string.night_return_darkness))
                     }
@@ -414,19 +422,41 @@ private fun NightStatusText(model: NightScreenModel) {
             phaseLabel(model.phase)
         },
     )
-    val text =
-        if (model.bookmarks > 0 && !model.recordingMemo) {
-            phase + " · " + pluralStringResource(R.plurals.night_bookmarks, model.bookmarks, model.bookmarks)
-        } else {
-            phase
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = when {
+                model.recordingMemo -> phase
+                model.captureOnly -> "Silent night · Bookmarks only"
+                model.quiet -> "Quiet until morning"
+                else -> phase
+            },
+            style = PracticeHeading,
+            color = NightSafePrimaryText,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.testTag("night_status"),
+        )
+        if (!model.recordingMemo && !model.captureOnly && !model.quiet && model.nextCueWall != null) {
+            val time = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
+            Text(
+                "Next planned sound · ${time.format(java.util.Date(model.nextCueWall))}",
+                color = NightSafePrimaryText,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
-    Text(
-        text = text,
-        style = ZenTheme.typographyTokens.labelMono,
-        color = NightSafePrimaryText,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.testTag("night_status"),
-    )
+        if (model.bookmarks > 0 && !model.recordingMemo) {
+            Text(
+                text = pluralStringResource(R.plurals.night_bookmarks, model.bookmarks, model.bookmarks),
+                style = PracticeTitle,
+                color = NightSafePrimaryText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("night_bookmark_total"),
+            )
+        }
+    }
 }
 
 @Composable
@@ -438,18 +468,15 @@ private fun NightComplete(onOpenSummary: () -> Unit) {
     ) {
         Text(
             text = stringResource(R.string.night_phase_finished),
-            style = MaterialTheme.typography.titleMedium,
+            style = PracticeTitle,
             color = NightSafePrimaryText,
             modifier = Modifier.testTag("night_complete"),
         )
-        OutlinedButton(
+        PracticeButton(
+            label = stringResource(R.string.night_open_summary),
             onClick = onOpenSummary,
-            border = BorderStroke(1.dp, NightSafeAccent),
-            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black, contentColor = NightSafePrimaryText),
-            modifier = Modifier.zenMinTouchTarget().testTag("night_open_summary"),
-        ) {
-            Text(stringResource(R.string.night_open_summary))
-        }
+            modifier = Modifier.fillMaxWidth().testTag("night_open_summary"),
+        )
     }
 }
 

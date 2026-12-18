@@ -12,7 +12,7 @@ data class ZenSettings(
     val keepScreenOn: Boolean = true,
     val zeroPhotonVeil: Boolean = true,
     val dimAfterSeconds: Int = 10,
-    val theme: ThemeMode = ThemeMode.CALM_DARK,
+    val theme: ThemeMode = ThemeMode.PAPER,
     val autoNightAmber: Boolean = true,
     /**
      * Durable Night-safe latch (plan 0004 §2.2, U1.2): once latched, Night-safe light persists across
@@ -49,9 +49,22 @@ data class ZenSettings(
     /** Ghost Chime delivery with a watch: `OFF`, `WITH_CHIME` or `WRIST_ONLY` (plan 0003 §5.2). */
     val liminalWristCue: String = "OFF",
     val captureOnly: Boolean = false,
+    /**
+     * Hold the black veil through the closing bowl. The control is ready; it stays off until a
+     * physical T60 listen confirms the decay, then Instrument can turn it on.
+     */
+    val postBellAfterglow: Boolean = false,
+    /** Zero-photon quarter readback on a manual Count stage. Off until the person opts in. */
+    val feelMyPlace: Boolean = false,
     val nightPulses: Int = 1,
     val cutoffMinute: Int = 480,
     val nightConditioning: Boolean = true,
+    /** Saved First / Middle / Last index for a one-chime night. */
+    val singleChimeSlot: Int = 0,
+    /** Ghost-chime windows. `1` with [singleChimeSlot] is the late-REM one-chime plan. */
+    val nightWindows: Int = 3,
+    /** Empty uses the profile's calibrated placement. */
+    val liminalPlacement: String = "",
 ) {
     val nightWindowSchedule: NightWindowSchedule
         get() = NightWindowSchedule(nightWindowStartMinutes, nightWindowEndMinutes)

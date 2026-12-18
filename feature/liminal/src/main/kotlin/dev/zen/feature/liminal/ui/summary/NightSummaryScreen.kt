@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,10 +36,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -52,7 +58,9 @@ import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.designsystem.component.DeletedRecordSnackbar
 import dev.zen.core.designsystem.component.InstrumentCard
 import dev.zen.core.designsystem.component.InstrumentIconSquare
-import dev.zen.core.designsystem.component.InstrumentPrimaryButton
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeHeading
+import dev.zen.core.designsystem.component.PracticeTitle
 import dev.zen.core.designsystem.component.TelemetryRow
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -68,6 +76,7 @@ import dev.zen.feature.liminal.domain.NightTag
 import dev.zen.feature.liminal.domain.RecallStatus
 import dev.zen.feature.liminal.domain.SweetSpot
 import dev.zen.feature.liminal.domain.SweetSpots
+import dev.zen.feature.liminal.domain.chimeFeedback
 import dev.zen.feature.liminal.ui.components.HypnogramChart
 import dev.zen.feature.liminal.ui.formatDb
 import dev.zen.feature.liminal.ui.formatPercent
@@ -76,6 +85,7 @@ import dev.zen.feature.liminal.ui.insights.hitRateText
 import dev.zen.feature.liminal.ui.openHealthConnectSettings
 import dev.zen.feature.liminal.ui.rememberHealthPermissionRequest
 import java.util.Date
+import dev.zen.core.common.BuildConfig as Trials
 import java.text.DateFormat as JavaDateFormat
 
 @Composable
@@ -129,7 +139,7 @@ fun NightSummaryScreen(
     modifier: Modifier = Modifier,
     onToggleMemo: (String) -> Unit = {},
     onSeekMemo: (String, Long) -> Unit = { _, _ -> },
-    onDeleteMemo: (String) -> Unit = {},
+    onDeleteMemo: (Long) -> Unit = {},
     onUndoMemoDelete: (Long) -> Unit = {},
     onMemoDeleteTimeout: (Long) -> Unit = {},
     onSyncWearable: () -> Unit = {},
@@ -149,7 +159,7 @@ fun NightSummaryScreen(
     val clock: (Long) -> String = { time.format(Date(it)) }
     val snackbar = remember { SnackbarHostState() }
     DeletedRecordSnackbar(
-        key = state.pendingMemoDelete?.atWall,
+        key = state.pendingMemoDelete?.eventId,
         name = state.pendingMemoDelete?.let { stringResource(R.string.summary_memo_name, clock(it.atWall)) }.orEmpty(),
         hostState = snackbar,
         onUndo = onUndoMemoDelete,
@@ -162,25 +172,47 @@ fun NightSummaryScreen(
                 Modifier
                     .fillMaxSize()
                     .systemBarsPadding()
-                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .verticalScroll(key(state.surface) { rememberScrollState() })
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val record = state.record
+                val evidence: @Composable () -> Unit = {
+                    if (record != null) {
+                        if (state.trace != null) {
+                            NightTracePanel(
+                                trace = state.trace,
+                                onChooseOrigin = onChooseOrigin,
+                                onCompare = onCompare,
+                                clock = clock,
+                                sleepReadAtWall = state.sleepReadAtWall,
+                            )
+                        } else {
+                            HypnogramChart(record, state.sweetSpots, state.sleepStages.orEmpty(), canvasTestTag = "summary_timeline")
+                        }
+                    }
+                }
+                var arrangingRecall by rememberSaveable { mutableStateOf(false) }
                 if (record != null && state.surface == JournalSurface.RECALL) {
-                    FirstLightRecall(
-                        note = state.noteInput,
-                        hasRecordings = state.memos.isNotEmpty() || record.voiceMemos.isNotEmpty(),
-                        onNoteChange = onNoteChange,
-                        onSave = onSaveRecall,
-                        onLater = onLater,
-                        onUseDaytimeLight = onUseDaytimeLight,
-                        onShowEvidence = onShowEvidence,
-                    )
+                    if (Trials.DREAMS && arrangingRecall) {
+                        dev.zen.feature.liminal.ui.dream.DreamArranger(record.id, evidence = evidence, onClose = { arrangingRecall = false })
+                    } else {
+                        FirstLightRecall(
+                            note = state.noteInput,
+                            hasRecordings = state.memos.isNotEmpty() || record.voiceMemos.isNotEmpty(),
+                            onNoteChange = onNoteChange,
+                            onSave = onSaveRecall,
+                            onLater = onLater,
+                            onUseDaytimeLight = onUseDaytimeLight,
+                            onShowEvidence = onShowEvidence,
+                            onArrange = { arrangingRecall = true },
+                        )
+                    }
                 } else if (record != null) {
                     Text(
                         text = stringResource(outcomeTitle(record.outcome)),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = PracticeTitle,
                         modifier = Modifier.testTag("summary_title"),
                     )
                     Text(
@@ -194,19 +226,27 @@ fun NightSummaryScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Journal(record.tags, state.noteInput, onTagToggled, onNoteChange)
+                    if (record.recallStatus != RecallStatus.COMPLETE) {
+                        PracticeButton(
+                            label = stringResource(R.string.recall_commit),
+                            onClick = onSaveRecall,
+                            modifier = Modifier.fillMaxWidth().testTag("recall_commit"),
+                        )
+                    }
+                    VoiceMemoSection(state, clock, onToggleMemo, onSeekMemo, onDeleteMemo)
+                    BookmarkContext(record, clock)
+                    HorizontalDivider()
                     Stats(record, clock)
+                    Text("Overnight chimes", style = PracticeHeading)
+                    Text(record.chimeFeedback(), Modifier.testTag("chime_feedback"))
                     record.contract?.let { contract ->
-                        val rows = record.events.filter { it.windowIndex != null && it.deliveryStatus != null }
-                        val skipped = rows.filter { it.deliveryStatus == "SKIPPED" }
-                        val sheltered = skipped.count { it.suppressionReason in setOf("SHELTER", "RECORDING", "QUIET") }
-                        val emitted = rows.count { it.deliveryStatus == "EMITTED" }
-                        val uncertain = rows.count { it.deliveryStatus in setOf("DELIVERY_UNCERTAIN", "LEGACY_ATTEMPT") }
-                        Text(if (contract.contract.captureOnly) "Capture only · No scheduled output" else "Ghost pulses · ${contract.planned} planned · $emitted emitted · $sheltered sheltered · ${skipped.size - sheltered} unavailable · $uncertain uncertain")
+                        if (!contract.contract.captureOnly) Text("Up to ${contract.planned} planned")
                         val cutoff = java.time.Instant.ofEpochMilli(contract.cutoffWall).atZone(java.time.ZoneId.of(contract.contract.zone))
                         Text("Cutoff · ${cutoff.toLocalTime()} · ${contract.contract.zone}")
                     }
                     record.observation?.let { observation ->
-                        Text("Return anchor", style = MaterialTheme.typography.titleMedium)
+                        Text("Return anchor", style = PracticeHeading)
                         observation.lastInputWall?.let { Text("Last interaction ${clock(it)}") }
                         if (observation.automaticStart) Text("Observation started at bridge end.")
                         if (observation.fallback == "WAITING") Text("Bridge unfinished")
@@ -245,40 +285,29 @@ fun NightSummaryScreen(
                             }
                         }
                     }
-                    if (state.trace != null) {
-                        NightTracePanel(
-                            trace = state.trace,
-                            onChooseOrigin = onChooseOrigin,
-                            onCompare = onCompare,
-                            clock = clock,
-                            sleepReadAtWall = state.sleepReadAtWall,
-                        )
-                    } else {
-                        HypnogramChart(record, state.sweetSpots, state.sleepStages.orEmpty(), canvasTestTag = "summary_timeline")
-                    }
-                    WearableSection(state, clock, onSyncWearable, onOpenHealthConnect)
-                    SweetSpotSection(state, clock, onAdopt)
-                    VoiceMemoSection(state, clock, onToggleMemo, onSeekMemo, onDeleteMemo)
-                    if (state.trace == null) EventList(record, state.sweetSpots, clock)
-                    Journal(record.tags, state.noteInput, onTagToggled, onNoteChange)
-                    if (record.recallStatus != RecallStatus.COMPLETE) {
-                        OutlinedButton(
-                            onClick = onSaveRecall,
-                            modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("recall_commit"),
-                        ) {
-                            Text(stringResource(R.string.recall_commit))
+                    var arranging by rememberSaveable(record.id) { mutableStateOf(false) }
+                    if (Trials.DREAMS) {
+                        TextButton({ arranging = !arranging }, Modifier.testTag("summary_arrange")) {
+                            Text(if (arranging) "Close fragments" else "Arrange fragments")
                         }
                     }
+                    if (Trials.DREAMS && arranging) {
+                        dev.zen.feature.liminal.ui.dream.DreamArranger(record.id, evidence = evidence, onClose = { arranging = false })
+                    }
+                    if (!Trials.DREAMS || !arranging) evidence()
+                    WearableSection(state, clock, onSyncWearable, onOpenHealthConnect)
+                    SweetSpotSection(state, clock, onAdopt)
+                    if (state.trace == null) EventList(record, state.sweetSpots, clock)
                 } else if (!state.loading) {
                     Text(
                         text = stringResource(R.string.summary_unavailable),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = PracticeHeading,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (record == null || state.surface != JournalSurface.RECALL) {
-                    InstrumentPrimaryButton(
-                        text = stringResource(R.string.summary_done),
+                    PracticeButton(
+                        label = stringResource(R.string.summary_done),
                         onClick = onDone,
                         modifier = Modifier.fillMaxWidth().testTag("summary_done"),
                     )
@@ -294,7 +323,7 @@ private fun Stats(record: NightRecord, clock: (Long) -> String) {
     InstrumentCard {
         TelemetryRow(stringResource(R.string.summary_lights_out), clock(record.lightsOutWall))
         TelemetryRow(stringResource(R.string.summary_ended), clock(record.endedWall))
-        TelemetryRow(stringResource(R.string.summary_chimes), record.cuesFired.toString())
+        if (record.contract != null) TelemetryRow(stringResource(R.string.summary_chimes), record.cuesFired.toString())
         if (record.cuesDeferred > 0) TelemetryRow(stringResource(R.string.summary_deferred), record.cuesDeferred.toString())
         TelemetryRow(stringResource(R.string.summary_bookmarks), record.bookmarksCount.toString(), valueColor = MaterialTheme.colorScheme.primary)
     }
@@ -325,7 +354,7 @@ private fun WearableSection(
         HealthAccess.GRANTED -> {
             val stages = state.sleepStages ?: return
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("summary_wearable")) {
-                Text(stringResource(R.string.summary_wearable_heading), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.summary_wearable_heading), style = PracticeHeading)
                 SleepProvenance(
                     trace = state.trace,
                     readAtWall = state.sleepReadAtWall,
@@ -358,7 +387,7 @@ private fun WearableSection(
 private fun SweetSpotSection(state: NightSummaryUiState, clock: (Long) -> String, onAdopt: (SweetSpot) -> Unit) {
     val record = state.record ?: return
     if (record.bookmarks.isEmpty()) return
-    Text(stringResource(R.string.summary_sweet_spot_heading), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.summary_sweet_spot_heading), style = PracticeHeading)
     if (state.sweetSpots.isEmpty()) {
         Text(
             text = stringResource(R.string.summary_sweet_spot_none),
@@ -416,10 +445,10 @@ private fun VoiceMemoSection(
     clock: (Long) -> String,
     onToggle: (String) -> Unit,
     onSeek: (String, Long) -> Unit,
-    onDelete: (String) -> Unit,
+    onDelete: (Long) -> Unit,
 ) {
     if (state.memos.isEmpty()) return
-    Text(stringResource(R.string.summary_memos_heading), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.summary_memos_heading), style = PracticeHeading)
     Text(
         text = stringResource(R.string.summary_memos_hint),
         style = MaterialTheme.typography.bodyMedium,
@@ -432,7 +461,7 @@ private fun VoiceMemoSection(
         modifier = Modifier.testTag("summary_memo_route"),
     )
     state.memos.forEach { memo ->
-        key(memo.name) {
+        key(memo.eventId) {
             val playback = state.playback?.takeIf { it.name == memo.name }
             VoiceMemoRow(memo, playback, clock, onToggle, onSeek, onDelete)
         }
@@ -446,13 +475,13 @@ private fun VoiceMemoRow(
     clock: (Long) -> String,
     onToggle: (String) -> Unit,
     onSeek: (String, Long) -> Unit,
-    onDelete: (String) -> Unit,
+    onDelete: (Long) -> Unit,
 ) {
     val time = clock(memo.atWall)
     val deleteLabel = stringResource(R.string.summary_memo_delete, time)
     // No swipe-to-delete: it would take over the scrubber's horizontal drag.
     InstrumentCard(
-        modifier = Modifier.testTag("summary_memo_${memo.atWall}"),
+        modifier = Modifier.testTag("summary_memo_${memo.eventId}"),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -468,7 +497,7 @@ private fun VoiceMemoRow(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 borderColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.testTag("summary_memo_play_${memo.atWall}"),
+                modifier = Modifier.testTag("summary_memo_play_${memo.eventId}"),
             )
             Column(Modifier.weight(1f)) {
                 val length = memo.durationMs
@@ -488,12 +517,48 @@ private fun VoiceMemoRow(
                         value = position.coerceIn(0L, length).toFloat(),
                         onValueChange = { onSeek(memo.name, it.toLong()) },
                         valueRange = 0f..length.toFloat(),
-                        modifier = Modifier.fillMaxWidth().testTag("summary_memo_scrub_${memo.atWall}"),
+                        modifier = Modifier.fillMaxWidth().testTag("summary_memo_scrub_${memo.eventId}"),
                     )
                 }
             }
-            IconButton(onClick = { onDelete(memo.name) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_memo_delete_${memo.atWall}")) {
+            IconButton(onClick = { onDelete(memo.eventId) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_memo_delete_${memo.eventId}")) {
                 Icon(Icons.Rounded.Delete, contentDescription = deleteLabel, tint = MaterialTheme.colorScheme.outline)
+            }
+        }
+    }
+}
+
+/** Historical records store wall timestamps only. Never infer delivery from missing rows. */
+internal fun precedingEvents(events: List<NightLogEvent>, mark: NightLogEvent): List<NightLogEvent> = events.filter {
+    it.kind != NightEventKind.USER_BOOKMARK && it.atWall in (mark.atWall - 600_000L) until mark.atWall
+}.sortedBy { it.atWall }
+
+@Composable
+private fun BookmarkContext(record: NightRecord, clock: (Long) -> String) {
+    val marks = remember(record.events) { record.events.filter { it.kind == NightEventKind.USER_BOOKMARK } }
+    if (marks.isEmpty()) return
+    var expanded by rememberSaveable(record.id) { mutableStateOf<Int?>(null) }
+    HorizontalDivider()
+    Text(stringResource(R.string.recall_before), style = PracticeHeading)
+    Text(stringResource(R.string.recall_window), style = MaterialTheme.typography.bodyMedium)
+    Column {
+        marks.forEachIndexed { index, mark ->
+            TextButton(
+                onClick = { expanded = if (expanded == index) null else index },
+                modifier = Modifier.fillMaxWidth().testTag("mark_context_$index"),
+            ) {
+                Text(clock(mark.atWall) + " · " + eventLabel(mark), Modifier.weight(1f))
+                Text(stringResource(if (expanded == index) R.string.recall_hide else R.string.recall_view))
+            }
+            if (expanded == index) {
+                val previous = remember(record.events, mark) { precedingEvents(record.events, mark) }
+                Column(
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp).testTag("mark_history_$index"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (previous.isEmpty()) Text(stringResource(R.string.recall_no_events))
+                    previous.forEach { Text(clock(it.atWall) + " · " + eventLabel(it)) }
+                }
             }
         }
     }
@@ -501,14 +566,14 @@ private fun VoiceMemoRow(
 
 @Composable
 private fun EventList(record: NightRecord, spots: List<SweetSpot>, clock: (Long) -> String) {
-    val events = record.events.filter { it.kind != NightEventKind.CONDITIONING_PULSE }
+    val events = record.events.filter { it.kind != NightEventKind.CONDITIONING_PULSE }.sortedBy { it.atWall }
     if (events.isEmpty()) return
     val highlighted = spots.map { it.cue }.toSet()
-    Text(stringResource(R.string.summary_events_heading), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.summary_events_heading), style = PracticeHeading)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         events.forEachIndexed { i, event ->
             Text(
-                text = clock(event.atWall) + "  " + eventLabel(event),
+                text = evidenceMark(event) + "  " + clock(event.atWall) + "  " + eventLabel(event),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (event in highlighted || event.kind == NightEventKind.USER_BOOKMARK) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("summary_event_$i"),
@@ -517,10 +582,19 @@ private fun EventList(record: NightRecord, spots: List<SweetSpot>, clock: (Long)
     }
 }
 
+private fun evidenceMark(event: NightLogEvent): String = when {
+    event.kind == NightEventKind.USER_BOOKMARK -> if (event.audioMemo != null) "◈" else "◆"
+    event.kind == NightEventKind.GHOST_CUE_DEFERRED -> "○"
+    event.deliveryStatus == "EMITTED" -> "●"
+    event.deliveryStatus == "SKIPPED" -> "○"
+    else -> "◌"
+}
+
 @Composable
 private fun eventLabel(event: NightLogEvent): String {
     val level = event.levelDb
     if (event.deliveryStatus == "LEGACY_ATTEMPT") return "Earlier cue attempt · Delivery unknown"
+    if (event.deliveryStatus == "CLAIMED") return stringResource(R.string.recall_unconfirmed)
     if (event.deliveryStatus == "DELIVERY_UNCERTAIN") return "Cue attempted · Delivery uncertain"
     if (event.deliveryStatus == "SKIPPED") return "Cue skipped · ${event.suppressionReason?.lowercase()}"
     return when (event.kind) {
@@ -554,7 +628,7 @@ private fun Journal(
     onTagToggled: (NightTag) -> Unit,
     onNoteChange: (String) -> Unit,
 ) {
-    Text(stringResource(R.string.summary_journal_heading), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.summary_journal_heading), style = PracticeHeading)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NightTag.entries.forEach { tag ->
             FilterChip(

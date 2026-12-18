@@ -32,8 +32,20 @@ class FakeAcousticProfileRepository(
         calibrations += Triple(id, whisperFloorDb, streamStep)
         profiles.value =
             profiles.value.map {
-                if (it.id == id) it.copy(whisperFloorDb = AcousticLevels.clampFloor(whisperFloorDb), calibratedStreamStep = streamStep) else it
+                if (it.id == id) {
+                    it.copy(
+                        whisperFloorDb = AcousticLevels.clampFloor(whisperFloorDb),
+                        calibratedStreamStep = streamStep,
+                        calibratedBandRms = null,
+                    )
+                } else {
+                    it
+                }
             }
+    }
+
+    override suspend fun saveBandRms(id: Long, rmsDbfs: Float) {
+        profiles.value = profiles.value.map { if (it.id == id) it.copy(calibratedBandRms = rmsDbfs) else it }
     }
 
     override suspend fun delete(id: Long) {

@@ -72,4 +72,27 @@ object BellCatalog {
 
     /** A totem for [id], falling back to the default theta shimmer. */
     fun resolveTotem(id: String): BellSound = (totems + ResonanceCatalog.sounds).firstOrNull { it.id == id } ?: totems.first()
+
+    /** Silence kept after digital zero before the sit receipt appears (plan 0006 Core H). */
+    const val TAIL_SILENCE_MS = 800L
+
+    /** Deterministic raised-cosine endpoint, in milliseconds, from strike to digital zero. */
+    fun acousticZeroMs(id: String): Long = when (id) {
+        GONG_TEMPLE, BOWL_SOFT -> 16_000L
+        CHIME_WOOD, BELL_TINGSHA -> 14_000L
+        else -> 15_000L
+    }
+
+    /** Closing-bowl fundamental used by Harmonic Lock. Unknown ids use the soft bowl. */
+    fun fundamentalHz(id: String): Double = when (id) {
+        BOWL_C3 -> 130.8
+        BOWL_EB3 -> 155.6
+        BOWL_G3 -> 196.0
+        BOWL_BB3 -> 233.1
+        BOWL_SOFT, TOTEM_DISTANT_BOWL -> 174.0
+        BOWL_BRIGHT -> 196.0
+        GONG_TEMPLE -> 98.0
+        TOTEM_THETA_SHIMMER -> 256.0
+        else -> 174.0
+    }
 }

@@ -39,6 +39,7 @@ data class NightLogEvent(
     val deliveryStatus: String? = null,
     val suppressionReason: String? = null,
     val cueUuid: String? = null,
+    val rowId: Long = 0L,
 )
 
 /** A finished night as read back from `liminal_sessions` + `liminal_events`. */
@@ -100,7 +101,10 @@ object SweetSpots {
      * bookmarks after the same cue yield one spot, credited to the first of them.
      */
     fun find(events: List<NightLogEvent>): List<SweetSpot> {
-        val cues = events.filter { it.kind == NightEventKind.GHOST_CUE_FIRED && it.levelDb != null && (it.deliveryStatus == null || it.deliveryStatus == "EMITTED") }.sortedBy { it.atWall }
+        val rows = DeliveryLedgerMapper.rows(events)
+        val emittedCues = rows.filter { it.status == LedgerStatus.EMITTED }.mapNotNull { it.cueUuid }.toSet()
+        val emittedIds = rows.filter { it.status == LedgerStatus.EMITTED }.map { it.id }.toSet()
+        val cues = events.filter { event -> confirmedCue(event, emittedCues, emittedIds) }.sortedBy { it.atWall }
         val spots = mutableListOf<SweetSpot>()
         events
             .filter { it.kind == NightEventKind.USER_BOOKMARK }
@@ -110,6 +114,19 @@ object SweetSpots {
                 if (spots.none { it.cue == cue }) spots += SweetSpot(cue, bookmark)
             }
         return spots
+    }
+
+    /**
+     * A chime is confirmed only by its own cue id, event id, or — for a legacy row with neither —
+     * its own player status. A neighbour at the same wall time never lends its volume.
+     */
+    internal fun confirmedCue(event: NightLogEvent, emittedCues: Set<String>, emittedIds: Set<String>): Boolean {
+        if (event.kind != NightEventKind.GHOST_CUE_FIRED || event.levelDb == null) return false
+        val cue = event.cueUuid?.takeIf { it.isNotBlank() }
+        if (cue != null) return cue in emittedCues
+        val uuid = event.eventUuid?.takeIf { it.isNotBlank() }
+        if (uuid != null) return uuid in emittedIds
+        return event.deliveryStatus == "EMITTED"
     }
 
     /** The boost that makes the profile's default Ghost Chime play at [levelDb] (clamped and snapped). */

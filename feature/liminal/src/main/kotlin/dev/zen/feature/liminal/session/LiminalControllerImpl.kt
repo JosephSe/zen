@@ -233,8 +233,16 @@ constructor(
                 ) {
                     return NightStartResult.NEEDS_CALIBRATION
                 }
+                if (LiminalTimeline.scheduleBlocker(config, clock.elapsedRealtime(), clock.currentTimeMillis()) != null) {
+                    return NightStartResult.NOT_SCHEDULABLE
+                }
                 if (!coordinator.tryAcquire(ActivePracticeType.LIMINAL)) return@withLock false
-                val ok = commit(UUID.randomUUID().toString(), LiminalTimeline.start(config, clock.elapsedRealtime(), clock.currentTimeMillis()))
+                val ok = try {
+                    commit(UUID.randomUUID().toString(), LiminalTimeline.start(config, clock.elapsedRealtime(), clock.currentTimeMillis()))
+                } catch (thrown: Throwable) {
+                    coordinator.release(ActivePracticeType.LIMINAL)
+                    throw thrown
+                }
                 if (!ok) {
                     coordinator.release(ActivePracticeType.LIMINAL)
                     return@withLock false
@@ -407,7 +415,7 @@ constructor(
             when (tapKind) {
                 NightTapKind.BOOKMARKED ->
                     if (feelOnPhone && _night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) {
-                        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = nowElapsed) { if (tag != null) it.glyph(tag) else it.beadTick() }
+                        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = nowElapsed) { if (tag != null) it.glyph(tag) else it.receipt() }
                     }
 
                 NightTapKind.WAKE_ACKNOWLEDGED -> {
@@ -443,8 +451,7 @@ constructor(
                 PendingMemo(
                     token = active.token,
                     bookmarkElapsed = now,
-                    nightStartedWall = runtime.startedWall,
-                    bookmarkWall = runtime.wallTimeOf(now),
+                    eventUuid = requireNotNull(event.eventUuid),
                     name = memos.newName(runtime.startedWall, runtime.wallTimeOf(now)),
                 )
             } ?: return@withLock false
@@ -454,13 +461,13 @@ constructor(
             finishShelter(bookmarked.token)
             if (_night.value?.runtime?.anchor != null) returnAction(ReturnAction.INPUT)
             // The bookmark stands. Stay silent during observation.
-            if (_night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.beadTick() }
+            if (_night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.receipt() }
             return@withLock false
         }
         memo = bookmarked
         _recordingMemo.value = true
         // H7 is suppressed during quiet observation.
-        if (_night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.memoListening() }
+        if (_night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.apertureOpen() }
         memoCeiling =
             appScope.launch {
                 delay(MEMO_CEILING_MS)
@@ -475,7 +482,9 @@ constructor(
     }
 
     /** Closes the microphone and links the memo to its bookmark; call while holding [memoMutex]. */
-    private suspend fun finishMemo() {
+    private suspend fun finishMemo() = VoiceMemoStore.mutations.withLock { finalizeRecording() }
+
+    private suspend fun finalizeRecording() {
         val pending = memo ?: return
         memo = null
         memoCeiling = null
@@ -491,19 +500,20 @@ constructor(
             mutex.withLock {
                 val active = _night.value
                 if (active == null || active.token != pending.token || active.runtime.isFinished) return@withLock false
-                commit(active.token, LiminalTimeline.attachMemo(active.runtime, pending.bookmarkElapsed, pending.name))
+                val updated = LiminalTimeline.attachMemo(active.runtime, pending.bookmarkElapsed, pending.name, pending.eventUuid)
+                updated !== active.runtime && commit(active.token, updated)
             }
         if (linked) {
             // H8: Soft closing tick only after durable link succeeds.
-            if (_night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.memoRetained() }
+            if (_night.value?.runtime?.phase != NightPhase.OBSERVING_RETURN) sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.apertureSeal() }
             return
         }
         // The night ended (and was logged) while recording: link the row directly.
-        val rows = runCatching { liminalDao.attachMemoPath(pending.nightStartedWall, pending.bookmarkWall, pending.name) }.getOrDefault(0)
+        val rows = runCatching { liminalDao.attachMemoPath(pending.eventUuid, pending.name) }.getOrDefault(0)
         if (rows == 0) {
             memos.delete(pending.name)
         } else {
-            sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.memoRetained() }
+            sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = clock.elapsedRealtime()) { it.apertureSeal() }
         }
     }
 
@@ -792,7 +802,7 @@ constructor(
     /** Before a new night: drops memo files no logged bookmark links (half-written after process death). */
     private suspend fun sweepOrphanMemos() {
         if (memoMutex.withLock { memo != null }) return
-        runCatching { memos.deleteOrphans(liminalDao.allMemoPaths().toSet()) }
+        runCatching { VoiceMemoStore.mutations.withLock { memos.deleteOrphans(liminalDao.allMemoPaths().toSet()) } }
             .onFailure { Log.w(TAG, "Could not sweep voice memos", it) }
     }
 
@@ -848,8 +858,7 @@ constructor(
     private data class PendingMemo(
         val token: String,
         val bookmarkElapsed: Long,
-        val nightStartedWall: Long,
-        val bookmarkWall: Long,
+        val eventUuid: String,
         val name: String,
     )
 

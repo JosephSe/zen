@@ -411,7 +411,7 @@ class SessionControllerImplTest {
         assertThat(controller.recordCountTap()).isEqualTo(TapFeedback.StageComplete)
         runCurrent()
 
-        assertThat(haptics.calls).containsExactly("bead")
+        assertThat(haptics.calls).containsExactly("receipt")
         assertThat(controller.session.value?.runtime?.cursor).isEqualTo(RuntimeCursor.InStage(1))
         assertThat(alarms.armed?.atElapsed).isEqualTo(clock.elapsedRealtime() + 60_000L)
         assertThat(bellPlayer.played.last().first).isEqualTo(BellCue("chime_wood"))
@@ -705,6 +705,7 @@ class SessionControllerImplTest {
         assertThat(cursor.index).isEqualTo(1)
         assertThat(cursor.currentCount).isEqualTo(1)
         assertThat(haptics.calls).doesNotContain("bead")
+        assertThat(haptics.calls).doesNotContain("receipt")
     }
 
     @Test
@@ -724,6 +725,7 @@ class SessionControllerImplTest {
         assertThat(cursor.currentCount).isEqualTo(1)
         assertThat(bellPlayer.played.size).isEqualTo(bellsBefore + 1)
         assertThat(haptics.calls).doesNotContain("bead")
+        assertThat(haptics.calls).doesNotContain("receipt")
     }
 
     // A watch bead is ticked on the wrist; the phone in the lap or on the mat stays still.
@@ -739,6 +741,7 @@ class SessionControllerImplTest {
         runCurrent()
 
         assertThat(haptics.calls).doesNotContain("bead")
+        assertThat(haptics.calls).doesNotContain("receipt")
         assertThat(bellPlayer.played.size).isEqualTo(bells + 1)
     }
 
@@ -864,6 +867,7 @@ class SessionControllerImplTest {
         controller.onAlarm(token, alarms.armed?.seq ?: -1)
         assertThat((controller.session.value?.runtime?.cursor as RuntimeCursor.InStage).currentCount).isEqualTo(1)
         assertThat(haptics.calls).doesNotContain("bead")
+        assertThat(haptics.calls).doesNotContain("receipt")
     }
 
     @Test

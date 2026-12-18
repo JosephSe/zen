@@ -83,6 +83,34 @@ class SanctumNavigationAndTopologyTest {
     }
 
     @Test
+    fun journal_insightsDirectAndHistoryInMenu() {
+        var insights = 0
+        var comparisons = 0
+        composeTestRule.setContent {
+            ZenTheme {
+                dev.zen.app.ui.sanctum.JournalRouteScreen(
+                    data = dev.zen.app.ui.sanctum.JournalData(),
+                    onBack = {},
+                    onOpenSitHistory = {},
+                    onOpenNightHistory = {},
+                    onOpenNight = {},
+                    onOpenInsights = { insights++ },
+                    onOpenComparison = { comparisons++ },
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("journal_insights").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_tools").performClick()
+        composeTestRule.onNodeWithTag("journal_compare").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_sit_history").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_night_history").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_compare").performClick()
+        composeTestRule.onNodeWithTag("journal_compare").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("journal_insights").performClick()
+        check(insights == 1 && comparisons == 1)
+    }
+
+    @Test
     fun sanctum_doorsNavigateToJournalAndSettingsAndReturnCleanly() {
         val coordinator = FakeActivePracticeCoordinator()
         val settingsRepo = FakeSettingsRepository()
@@ -93,6 +121,15 @@ class SanctumNavigationAndTopologyTest {
                 ZenNavHost(
                     navController = navController,
                     featureEntries = emptySet(),
+                    journalDataProvider = {
+                        val sit = dev.zen.feature.sequences.domain.SessionRecord(
+                            id = 4, sequenceId = null, sequenceName = "Evening sit", startedWall = 1L,
+                            endedWall = 60001L, outcome = dev.zen.feature.sequences.domain.SessionOutcome.COMPLETED,
+                            meditatedMs = 60000L, plannedMs = 60000L, totalBreathsCounted = 4,
+                            stagesPlanned = 1, stagesCompleted = 1, stagesSkipped = 0,
+                        )
+                        dev.zen.app.ui.sanctum.JournalData(sits = listOf(sit))
+                    },
                     homeViewModelProvider = { remember { HomeViewModel(coordinator) } },
                     settingsViewModelProvider = {
                         remember { SettingsViewModel(settingsRepo, FakeBellPlayer(), FakeReliabilityChecker()) }
@@ -112,6 +149,11 @@ class SanctumNavigationAndTopologyTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("journal_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("door_studio").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("journal_sit_4").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("journal_filter_NIGHT").performClick()
+        composeTestRule.onNodeWithTag("journal_sit_4").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("journal_filter_SIT").performClick()
+        composeTestRule.onNodeWithTag("journal_sit_4").assertIsDisplayed()
         composeTestRule.onNodeWithTag("journal_back_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("sanctum_screen").assertIsDisplayed()
@@ -166,7 +208,12 @@ class SanctumNavigationAndTopologyTest {
         composeTestRule.setContent {
             ZenTheme {
                 SanctumScreen(
-                    uiState = HomeUiState(selectedFace = SanctumFace.SIT, faceResolved = true, primarySequence = kriya),
+                    uiState = HomeUiState(
+                        selectedFace = SanctumFace.SIT,
+                        faceResolved = true,
+                        primarySequence = kriya,
+                        practices = listOf(kriya.sequence, kriya.sequence.copy(id = SequenceId(2L), name = "Evening")),
+                    ),
                     featureEntries = emptyList(),
                     onFeatureClick = {},
                     onSelectFace = {},
@@ -190,9 +237,13 @@ class SanctumNavigationAndTopologyTest {
         composeTestRule.onNodeWithTag("sanctum_readiness_exception").assertDoesNotExist()
         composeTestRule.onNodeWithTag("sanctum_truthful_summary").assertTextContains("breaths", substring = true)
         composeTestRule.onNodeWithTag("sanctum_depth_DEEP").performClick()
-        composeTestRule.onNodeWithTag("sanctum_begin").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sanctum_begin").assertIsDisplayed().performClick()
 
-        assertThat(started).containsExactly(SequenceId(1L) to SadhanaDepth.DEEP)
+        composeTestRule.onNodeWithTag("sanctum_pinned_title").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("practice_2").performClick()
+        composeTestRule.onNodeWithTag("sanctum_pinned_title").assertTextContains("Evening")
+        composeTestRule.onNodeWithTag("sanctum_begin").assertIsDisplayed().performClick()
+        assertThat(started).containsExactly(SequenceId(1L) to SadhanaDepth.DEEP, SequenceId(2L) to SadhanaDepth.DEEP)
         assertThat((kriya.sequence.stages.first().spec as StageSpec.Timed).duration).isEqualTo(originalFirstDuration)
     }
 
@@ -229,7 +280,7 @@ class SanctumNavigationAndTopologyTest {
         }
 
         composeTestRule.onNodeWithTag("active_practice_banner").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("sanctum_begin").performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("sanctum_begin").assertIsDisplayed().assertIsNotEnabled()
     }
 
     @Test
@@ -287,7 +338,9 @@ class SanctumNavigationAndTopologyTest {
 
         composeTestRule.onNodeWithTag("sanctum_tonight_calibration_status").assertTextContains("Needs calibration", substring = true)
         composeTestRule.onNodeWithTag("sanctum_readiness_exception").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("sanctum_arm_tonight").performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("night_ONE").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("night_budget").assertTextContains("Up to 1 sound", substring = true)
+        composeTestRule.onNodeWithTag("sanctum_arm_tonight").assertIsDisplayed().assertIsNotEnabled()
     }
 
     @Test
