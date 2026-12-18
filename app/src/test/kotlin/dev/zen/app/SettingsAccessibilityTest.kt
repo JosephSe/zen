@@ -104,6 +104,14 @@ class SettingsAccessibilityTest {
     }
 
     @Test
+    fun jumpMenuReachesAudio() = runTest {
+        openSettings()
+        composeTestRule.onNodeWithTag("settings_sections").performClick()
+        composeTestRule.onNodeWithTag("settings_jump_2").performClick()
+        composeTestRule.onNodeWithTag("settings_audio_scope").assertIsDisplayed()
+    }
+
+    @Test
     fun theBellVolumeSlider_saysWhatItSetsAndWhere() = runTest {
         openSettings()
         composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("bell_volume_slider"))
@@ -131,7 +139,7 @@ class SettingsAccessibilityTest {
         openSettings()
         composeTestRule.onNodeWithTag("keep_screen_on_switch").assert(hasText("night", substring = true))
         composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings_audio_scope"))
-        composeTestRule.onNodeWithTag("settings_audio_scope").assert(hasText("Sequences", substring = true))
+        composeTestRule.onNodeWithTag("settings_audio_scope").assert(hasText("sits only", substring = true))
     }
 
     // The watch setup sat at the bottom of Liminal's night plan, out of sight of anyone who only sits.
@@ -154,7 +162,7 @@ class SettingsAccessibilityTest {
         // Latch Night-safe light via the inline PrimaryAction, then inspect the NightSafeSheet.
         composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings_night_latch_primary_action"))
         composeTestRule.onNodeWithTag("settings_night_latch_primary_action")
-            .assert(hasText("Latch Night-safe light"))
+            .assert(hasText("Keep night light on"))
             .performClick()
         composeTestRule.waitForIdle()
         assertThat(repository.settings.first().nightSafeLatched).isTrue()

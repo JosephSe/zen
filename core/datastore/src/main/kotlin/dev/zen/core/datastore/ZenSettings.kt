@@ -12,7 +12,7 @@ data class ZenSettings(
     val keepScreenOn: Boolean = true,
     val zeroPhotonVeil: Boolean = true,
     val dimAfterSeconds: Int = 10,
-    val theme: ThemeMode = ThemeMode.CALM_DARK,
+    val theme: ThemeMode = ThemeMode.PAPER,
     val autoNightAmber: Boolean = true,
     /**
      * Durable Night-safe latch (plan 0004 §2.2, U1.2): once latched, Night-safe light persists across

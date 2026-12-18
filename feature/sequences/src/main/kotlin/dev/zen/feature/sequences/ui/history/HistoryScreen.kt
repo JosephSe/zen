@@ -9,18 +9,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -34,13 +29,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.DurationFormatter
 import dev.zen.core.designsystem.component.DeletableRow
 import dev.zen.core.designsystem.component.DeletedRecordSnackbar
-import dev.zen.core.designsystem.component.InstrumentCard
-import dev.zen.core.designsystem.component.RecessedWell
+import dev.zen.core.designsystem.component.PracticeHeader
+import dev.zen.core.designsystem.component.PracticeHeading
+import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.ZenDimens
-import dev.zen.core.designsystem.theme.ZenTheme
-import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.sequences.R
-import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionRecord
 import dev.zen.feature.sequences.ui.summary.outcomeTitle
 import java.time.Instant
@@ -88,14 +81,10 @@ fun HistoryScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.history_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            PracticeHeader(
+                title = stringResource(R.string.history_title),
+                backLabel = stringResource(R.string.cd_back),
+                onBack = onBack,
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -118,7 +107,7 @@ fun HistoryScreen(
             }
             if (state.records.isNotEmpty()) {
                 item(key = "totals") {
-                    RecessedWell {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text =
                             pluralStringResource(
@@ -127,7 +116,7 @@ fun HistoryScreen(
                                 state.sitCount,
                                 DurationFormatter.formatCompactMinutes(state.totalMeditatedMs.milliseconds),
                             ),
-                            style = ZenTheme.typographyTokens.labelMono,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.testTag("history_totals"),
                         )
@@ -149,46 +138,26 @@ fun HistoryScreen(
 
 @Composable
 private fun HistoryRow(record: SessionRecord, startedText: String) {
-    InstrumentCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = record.sequenceName.ifBlank { stringResource(R.string.session_untitled) },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = startedText,
-                    style = ZenTheme.typographyTokens.labelMono,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-                val details =
-                    buildList {
-                        add(stringResource(outcomeTitle(record.outcome)))
-                        if (record.totalBreathsCounted > 0) {
-                            add(pluralStringResource(R.plurals.history_breaths, record.totalBreathsCounted, record.totalBreathsCounted))
-                        }
-                    }
-                Text(
-                    text = details.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color =
-                    if (record.outcome == SessionOutcome.COMPLETED) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HorizontalDivider(Modifier.padding(bottom = 10.dp))
+        val duration = DurationFormatter.formatTimer(record.meditatedMs.milliseconds)
+        val title = record.sequenceName.ifBlank { stringResource(R.string.session_untitled) }
+        if (isLargeFontScale()) {
+            Text(title, style = PracticeHeading)
+            Text(duration, style = MaterialTheme.typography.titleMedium)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(title, Modifier.weight(1f), style = PracticeHeading)
+                Text(duration, style = MaterialTheme.typography.titleMedium)
             }
-            Text(
-                text = DurationFormatter.formatTimer(record.meditatedMs.milliseconds),
-                style = ZenTheme.typographyTokens.timerCompact,
-                color = MaterialTheme.colorScheme.primary,
-            )
         }
+        Text(startedText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val details = buildList {
+            add(stringResource(outcomeTitle(record.outcome)))
+            if (record.totalBreathsCounted > 0) {
+                add(pluralStringResource(R.plurals.history_breaths, record.totalBreathsCounted, record.totalBreathsCounted))
+            }
+        }
+        Text(details.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
     }
 }

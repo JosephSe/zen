@@ -339,7 +339,8 @@ class NightScreensTest {
         val events = mutableListOf<String>()
         val bookmarked = LiminalTimeline.tap(LiminalTimeline.start(config.copy(runBedtimeConditioning = false), t0, 0L), t0 + 1L).runtime
         night(NightScreenModel.from(bookmarked, t0 + 2L), events)
-        composeTestRule.onNodeWithTag("night_status").assertTextEquals("Sleep well · tap anywhere to bookmark · 1 bookmark")
+        composeTestRule.onNodeWithTag("night_status").assertTextEquals("Sleep well · tap anywhere to bookmark")
+        composeTestRule.onNodeWithTag("night_bookmark_total").assertTextEquals("1 bookmark")
         composeTestRule.onNodeWithTag("night_end").assertDoesNotExist()
         composeTestRule.onNodeWithTag("night_tap_area").performClick()
         assertThat(events).containsExactly("tap")
@@ -529,7 +530,9 @@ class NightScreensTest {
             }
         }
         composeTestRule.onNodeWithTag("summary_title").assertTextEquals("Night complete")
-        composeTestRule.onNodeWithTag("summary_timeline").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("summary_timeline").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mark_context_0").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("mark_history_0").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("summary_sweet_spot_0").performScrollTo()
         composeTestRule.onNodeWithText("2.4 % vol", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("summary_adopt_0").performScrollTo().assertTextContains("−32.5 dB", substring = true).performClick()
@@ -815,6 +818,17 @@ class NightScreensTest {
     }
 
     @Test
+    fun beforeMark_includesTenMinuteBoundaryAndExcludesOtherMarksAndLaterEvents() {
+        val mark = bookmark(300).copy(atWall = 1_000_000L)
+        val boundary = chime(300).copy(atWall = 400_000L)
+        val recent = boundary.copy(atWall = 999_999L)
+        val events = listOf(recent, boundary, boundary.copy(atWall = 399_999L), mark.copy(atWall = 888_888L),
+            boundary.copy(atWall = 1_000_000L), mark, boundary.copy(atWall = 1_000_001L))
+        assertThat(dev.zen.feature.liminal.ui.summary.precedingEvents(events, mark))
+            .containsExactly(boundary, recent).inOrder()
+    }
+
+    @Test
     fun summary_firstLight_hidesTheChartUntilEvidenceIsRequested() {
         val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a")
         val night = record(events = listOf(chime(300), memo)).copy(
@@ -848,10 +862,10 @@ class NightScreensTest {
         composeTestRule.onNodeWithTag("summary_memo_${memo.atWall}").assertDoesNotExist()
         composeTestRule.onNodeWithText("Return anchor").assertDoesNotExist()
         composeTestRule.onNodeWithTag("recall_keep_recordings").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("recall_save").performClick()
-        composeTestRule.onNodeWithTag("recall_later").performClick()
-        composeTestRule.onNodeWithTag("recall_daylight").performClick()
-        composeTestRule.onNodeWithTag("recall_show_evidence").performClick()
+        composeTestRule.onNodeWithTag("recall_save").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("recall_later").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("recall_daylight").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("recall_show_evidence").performScrollTo().performClick()
         assertThat(events).containsExactly("save", "later", "day", "evidence").inOrder()
         state = state.copy(evidenceRequested = true)
         composeTestRule.onNodeWithText("Return anchor").assertExists()

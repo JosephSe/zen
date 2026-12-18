@@ -48,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.zen.core.designsystem.component.ArrivalCadence
 import dev.zen.core.designsystem.component.MarkInhale
+import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.feature.sequences.domain.ArrivalObservation
 import dev.zen.feature.sequences.domain.ArrivalPreludePlan
 import dev.zen.feature.sequences.domain.ArrivalQualityGate
@@ -109,7 +110,7 @@ internal fun ArrivalDialog(
         }
         Surface(Modifier.fillMaxWidth()) {
             Column(Modifier.systemBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (after) "After your sit" else "Arrive first", style = MaterialTheme.typography.headlineSmall)
+                Text(if (after) "After your sit" else "Arrive first", style = PracticeHeading)
                 when (step) {
                     Step.UNKNOWN, Step.CHOICE -> {
                         if (step == Step.UNKNOWN) Text("No clear rhythm—use your own pace.")

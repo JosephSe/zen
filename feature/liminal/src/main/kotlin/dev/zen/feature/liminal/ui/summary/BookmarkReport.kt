@@ -2,7 +2,6 @@ package dev.zen.feature.liminal.ui.summary
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -12,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.zen.core.common.PhenomenonTag
+import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.feature.liminal.domain.NightLogEvent
 
 @Composable
@@ -23,7 +23,7 @@ internal fun BookmarkReport(event: NightLogEvent, time: String, save: (String, P
     var writing by remember { mutableStateOf(false) }
     var detail by remember(event.eventDetail) { mutableStateOf(event.eventDetail.orEmpty()) }
     Column {
-        Text("$time · You marked: ${current?.label ?: "Unclassified"}", style = MaterialTheme.typography.titleMedium)
+        Text("$time · You marked: ${current?.label ?: "Unclassified"}", style = PracticeHeading)
         val source = when (event.inputSource) {
             "WRIST" -> "Watch"
             "PHONE_VOICE" -> "Voice memo"

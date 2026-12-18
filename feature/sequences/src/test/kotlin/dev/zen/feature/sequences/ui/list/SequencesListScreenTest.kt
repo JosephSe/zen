@@ -148,6 +148,15 @@ class SequencesListScreenTest {
     }
 
     @Test
+    fun studioDepthStartsExactlyTheSelectedVariant() {
+        showKriya()
+        composeTestRule.onNodeWithTag("sadhana_depth_DEEP").performClick()
+        composeTestRule.onNodeWithTag("sadhana_depth_DEEP").assertIsSelected()
+        composeTestRule.onNodeWithTag("sequence_start_5").performClick()
+        assertThat(started).containsExactly(SequenceId(5L) to SadhanaDepth.DEEP)
+    }
+
+    @Test
     fun depthButton_opensTheStartSheet_previewingEachDepth() {
         showKriya()
 
@@ -160,7 +169,7 @@ class SequencesListScreenTest {
         composeTestRule.onNodeWithText("10:00 → 15:00").assertIsDisplayed()
         composeTestRule.onNodeWithText("24 → 48").assertIsDisplayed()
         composeTestRule.onNodeWithText("15:00 → 22:30").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("depth_total").assertTextEquals("~1 h 13 min + Open")
+        composeTestRule.onNodeWithTag("depth_total").assertTextEquals("47 min timed · 51 breaths · open rest")
 
         composeTestRule.onNodeWithTag("start_sheet_start").performClick()
         assertThat(started).containsExactly(SequenceId(5L) to SadhanaDepth.DEEP)

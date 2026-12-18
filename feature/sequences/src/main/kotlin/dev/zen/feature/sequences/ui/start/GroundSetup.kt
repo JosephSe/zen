@@ -36,6 +36,7 @@ import dev.zen.core.audio.GroundInterference
 import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.database.dao.SequenceDao
 import dev.zen.core.database.entity.GroundKeyProfile
+import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.feature.sequences.domain.GroundArm
 import dev.zen.feature.sequences.domain.GroundCalibration
 import dev.zen.feature.sequences.domain.GroundKeyRecognizer
@@ -178,7 +179,7 @@ fun GroundSetup(sequence: MeditationSequence, depth: SadhanaDepth, access: Groun
         }
         Surface {
             Column(Modifier.systemBarsPadding().padding(18.dp)) {
-                Text("Ground Key", style = MaterialTheme.typography.headlineSmall)
+                Text("Ground Key", style = PracticeHeading)
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (step == Setup.CHOOSE) {
                         Text("Developer trial · ${sequence.name} · ${depth.name.lowercase()}")

@@ -193,7 +193,7 @@ class MainActivity : ComponentActivity() {
             val routeLightPolicy =
                 when {
                     pendingLaunchRecovery != ActivePracticeType.NONE -> LightPolicy.BLACK
-                    onActiveNight -> LightPolicy.NIGHT_SAFE
+                    onActiveNight || currentDestination?.hasRoute<NightSetupRoute>() == true -> LightPolicy.NIGHT_SAFE
                     else -> null
                 }
 

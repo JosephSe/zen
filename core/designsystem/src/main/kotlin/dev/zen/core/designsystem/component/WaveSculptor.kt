@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -132,7 +132,8 @@ fun WaveSculptorCanvas(
     maxHoldMs: Long = 15_000L,
 ) {
     val largeFont = isLargeFontScale()
-    val accent = MaterialTheme.colorScheme.primary
+    val surface = MaterialTheme.colorScheme.background
+    val accent = if (surface == Color(0xFFF6F3EB)) Color(0xFFBE4926) else MaterialTheme.colorScheme.primary
     val hairline = ZenTheme.colors.hairline
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val currentTiming by rememberUpdatedState(timing)
@@ -178,22 +179,27 @@ fun WaveSculptorCanvas(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = WaveSculptorMath.HIGH_HZ_LABEL,
-                style = ZenTheme.typographyTokens.labelMono,
+                text = "One cycle · ${formatSec(baseCycleMs)}",
+                style = PracticeHeading,
                 color = labelColor,
             )
-            Text(
-                text = "Synthesis pitch",
-                style = ZenTheme.typographyTokens.instrumentLabel,
-                color = labelColor,
-            )
+            if (!largeFont) {
+                Text(
+                    text = "144–216 Hz",
+                    style = ZenTheme.typographyTokens.instrumentLabel,
+                    color = labelColor,
+                )
+            }
+        }
+        if (largeFont) {
+            Text(WaveSculptorMath.HIGH_HZ_LABEL, style = MaterialTheme.typography.bodyMedium, color = labelColor)
         }
 
         Box(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .height(128.dp)
+                .height(146.dp)
                 .onSizeChanged { canvasWidthPx = it.width.coerceAtLeast(1) }
                 .then(
                     if (largeFont) {
@@ -308,6 +314,28 @@ fun WaveSculptorCanvas(
                     style = Stroke(width = strokePx, cap = StrokeCap.Round),
                 )
 
+                val shade = Path().apply {
+                    addPath(activePath)
+                    lineTo(xForMs(baseCycleMs), bottomY)
+                    lineTo(padX, bottomY)
+                    close()
+                }
+                drawPath(
+                    path = shade,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(accent.copy(alpha = .16f), accent.copy(alpha = 0f)),
+                        startY = topY,
+                        endY = bottomY,
+                    ),
+                )
+                // A second ruler ends at the displayed cycle or its optional cap.
+                val stepMs = if (spanMs > 30_000L) 5_000L else 1_000L
+                for (ms in 0L..spanMs step stepMs) {
+                    val x = xForMs(ms)
+                    val tick = if (ms % (stepMs * 5) == 0L) 8.dp else 4.dp
+                    drawLine(hairline, Offset(x, bottomY), Offset(x, bottomY + tick.toPx()), 1.dp.toPx())
+                }
+
                 // Four boundary markers
                 val boundaries =
                     listOf(
@@ -320,11 +348,10 @@ fun WaveSculptorCanvas(
                     val bx = xForMs(ms)
                     val by = yForElevation(elev)
                     val selected = activeHandle == idx
-                    drawCircle(
-                        color = if (selected) accent else accent.copy(alpha = 0.85f),
-                        radius = if (selected) 5.5.dp.toPx() else 4.dp.toPx(),
-                        center = Offset(bx, by),
-                    )
+                    val point = Offset(bx, by)
+                    if (selected) drawCircle(accent.copy(alpha = .18f), 14.dp.toPx(), point)
+                    drawCircle(accent, 6.dp.toPx(), point)
+                    if (!selected) drawCircle(surface, 3.5.dp.toPx(), point)
                 }
 
                 // Phase-linked live audition cursor
@@ -347,25 +374,23 @@ fun WaveSculptorCanvas(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = WaveSculptorMath.LOW_HZ_LABEL,
-                style = ZenTheme.typographyTokens.labelMono,
-                color = labelColor,
-            )
-            if (!largeFont) {
-                Text(
-                    text =
-                    "Inhale ${formatSec(timing.inhaleMs)} · Poise ${formatSec(timing.crownHoldMs)} · " +
-                        "Exhale ${formatSec(timing.exhaleMs)} · Rest ${formatSec(timing.rootHoldMs)}",
-                    style = ZenTheme.typographyTokens.labelMono,
-                    color = labelColor,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+        val phases = listOf(
+            "Inhale" to timing.inhaleMs,
+            "Poise" to timing.crownHoldMs,
+            "Exhale" to timing.exhaleMs,
+            "Rest" to timing.rootHoldMs,
+        )
+        if (largeFont) {
+            Text(WaveSculptorMath.LOW_HZ_LABEL, style = MaterialTheme.typography.bodyMedium, color = labelColor)
+            Text(summaryDesc, style = MaterialTheme.typography.bodyMedium, color = labelColor)
+        } else {
+            Row(Modifier.fillMaxWidth()) {
+                phases.forEach { (label, ms) ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(label, style = MaterialTheme.typography.labelMedium, color = labelColor)
+                        Text(formatSec(ms), style = MaterialTheme.typography.titleMedium, color = labelColor)
+                    }
+                }
             }
         }
     }

@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -40,7 +40,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -61,6 +60,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.zen.core.audio.BellCatalog
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.designsystem.component.DurationPicker
+import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.core.designsystem.component.SingleChoiceRow
 import dev.zen.core.designsystem.component.WaveSculptorCanvas
 import dev.zen.core.designsystem.component.WaveSculptorMath
@@ -243,6 +243,7 @@ private fun StageKindPicker(
     ) {
         StageKind.entries.forEach { kind ->
             FilterChip(
+                shape = CircleShape,
                 selected = selected == kind,
                 onClick = { onKindChange(kind) },
                 enabled = kind != StageKind.ROUNDS || canChooseRounds,
@@ -357,6 +358,7 @@ private fun RoundsSpecEditor(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             RoundsRules.ROUNDS_PRESETS.forEach { preset ->
                 FilterChip(
+                    shape = CircleShape,
                     selected = spec.rounds == preset,
                     onClick = { onSpecChange(spec.copy(rounds = preset)) },
                     enabled = spec.rounds == preset || fits(spec.copy(rounds = preset)),
@@ -471,6 +473,7 @@ private fun PresetChips(
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         presets.forEach { preset ->
             FilterChip(
+                shape = CircleShape,
                 selected = selected == preset,
                 onClick = { onSelect(preset) },
                 enabled = selected == preset || isEnabled(preset),
@@ -504,6 +507,7 @@ private fun CountSpecEditor(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SequenceRules.COUNT_PRESETS.forEach { preset ->
                 FilterChip(
+                    shape = CircleShape,
                     selected = spec.targetCount == preset,
                     onClick = { onSpecChange(spec.withTarget(preset)) },
                     label = { Text(preset.toString()) },
@@ -516,6 +520,7 @@ private fun CountSpecEditor(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SequenceRules.MILESTONE_OPTIONS.filter { it <= spec.targetCount }.forEach { option ->
                 FilterChip(
+                    shape = CircleShape,
                     selected = spec.milestoneEvery == option,
                     onClick = { onSpecChange(spec.copy(milestoneEvery = option)) },
                     label = {
@@ -608,6 +613,7 @@ private fun DepthCountRow(
             onIncrement = { onValue(value + 1) },
         )
         FilterChip(
+            shape = CircleShape,
             selected = isAuto,
             onClick = onAuto,
             label = { Text(stringResource(R.string.spec_depth_auto)) },
@@ -697,6 +703,11 @@ private fun PranicWaveEditor(
         )
         if (wave == null) return@Column
 
+        Text(
+            stringResource(if (isLargeFontScale()) R.string.wave_use_sliders else R.string.wave_drag_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         WaveSculptorCanvas(
             timing = wave.toTiming(),
             linkInhaleExhale = linkInhaleExhale,
@@ -723,12 +734,14 @@ private fun PranicWaveEditor(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilterChip(
+                shape = CircleShape,
                 selected = linkInhaleExhale,
                 onClick = { linkInhaleExhale = !linkInhaleExhale },
                 label = { Text(stringResource(R.string.wave_link_ratio)) },
                 modifier = Modifier.zenMinTouchTarget().testTag("wave_link_ratio"),
             )
             FilterChip(
+                shape = CircleShape,
                 selected = showEvolutionGhost,
                 onClick = { showEvolutionGhost = !showEvolutionGhost },
                 label = { Text(stringResource(R.string.wave_evolution_ghost_toggle)) },
@@ -746,7 +759,7 @@ private fun PranicWaveEditor(
         }
 
         // Press-and-hold preview (120 ms fade on release) + accessible Start/Stop toggle on click (plan 0004 §3.5).
-        OutlinedButton(
+        androidx.compose.material3.Button(
             onClick = {
                 if (isAuditioning) currentStop() else currentWave?.let { currentPreview(it) }
             },
@@ -786,6 +799,7 @@ private fun PranicWaveEditor(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WavePreset.entries.forEach { preset ->
                 FilterChip(
+                    shape = CircleShape,
                     selected = preset.matches(wave),
                     onClick = { onWaveChange(preset.applyTo(wave)) },
                     label = { Text(stringResource(preset.labelRes())) },
@@ -794,7 +808,8 @@ private fun PranicWaveEditor(
             }
         }
 
-        SectionLabel(stringResource(R.string.wave_exact_values_heading))
+        HorizontalDivider()
+        Text(stringResource(R.string.wave_exact_values_heading), style = PracticeHeading)
         val breathRange = PranicWaveRules.BREATH_MS_MIN.toSeconds()..PranicWaveRules.BREATH_MS_MAX.toSeconds()
         val holdRange = PranicWaveRules.HOLD_MS_MIN.toSeconds()..PranicWaveRules.HOLD_MS_MAX.toSeconds()
         SecondsSlider(R.string.spec_wave_inhale, wave.inhaleMs, breathRange, "wave_inhale") { newInhale ->
@@ -822,7 +837,8 @@ private fun PranicWaveEditor(
         }
         SecondsSlider(R.string.spec_wave_root_hold, wave.rootHoldMs, holdRange, "wave_root_hold") { onWaveChange(wave.copy(rootHoldMs = it)) }
 
-        SectionLabel(stringResource(R.string.wave_evolution_heading))
+        HorizontalDivider()
+        Text(stringResource(R.string.wave_evolution_heading), style = PracticeHeading)
         WaveSlider(
             label = stringResource(R.string.spec_wave_slowing),
             valueText = stringResource(R.string.spec_wave_slowing_value, String.format(Locale.ROOT, "%.1f", wave.lengtheningPctPerSixCycles)),
@@ -905,8 +921,8 @@ private fun WaveSlider(
 ) {
     Column {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            SectionLabel(label)
-            Text(valueText, style = MaterialTheme.typography.labelLarge)
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(valueText, style = MaterialTheme.typography.titleMedium)
         }
         val steps = ((range.endInclusive - range.start) / stepSize).roundToInt() - 1
         Slider(
@@ -970,7 +986,7 @@ internal fun BellSheet(
                 .testTag("bell_sheet"),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(title, style = PracticeHeading)
             SectionLabel(stringResource(R.string.bell_sound))
             SoundChips(
                 selected = bell.soundId,
@@ -1046,6 +1062,7 @@ internal fun SoundChips(
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BellCatalog.sounds.forEach { sound ->
             FilterChip(
+                shape = CircleShape,
                 selected = sound.id == selected,
                 onClick = { onSelect(sound.id) },
                 label = { Text(sound.displayName) },
@@ -1074,7 +1091,7 @@ internal fun SwitchRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = PracticeHeading)
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

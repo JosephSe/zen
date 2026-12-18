@@ -11,6 +11,8 @@ import androidx.navigation.compose.composable
 import dev.zen.app.ui.home.HomeRouteScreen
 import dev.zen.app.ui.home.HomeViewModel
 import dev.zen.app.ui.sanctum.JournalRouteScreen
+import dev.zen.app.ui.sanctum.JournalData
+import dev.zen.app.ui.sanctum.journalData
 import dev.zen.app.ui.settings.SettingsRouteScreen
 import dev.zen.app.ui.settings.SettingsViewModel
 import dev.zen.core.common.ActivePracticeType
@@ -48,6 +50,7 @@ fun ZenNavHost(
     onReleaseNightSafeLatch: () -> Unit = {},
     registerFeatureGraphs: NavGraphBuilder.(NavHostController) -> Unit = {},
     homeViewModelProvider: @Composable () -> HomeViewModel = { hiltViewModel() },
+    journalDataProvider: @Composable () -> JournalData = { journalData() },
     settingsViewModelProvider: @Composable () -> SettingsViewModel = { hiltViewModel() },
 ) {
     NavHost(
@@ -105,6 +108,8 @@ fun ZenNavHost(
 
         composable<JournalRoute> {
             JournalRouteScreen(
+                data = journalDataProvider(),
+                onOpenNight = { navController.navigate(NightSummaryRoute(it)) },
                 onBack = { navController.popBackStack() },
                 onOpenSitHistory = { navController.navigate(HistoryRoute) },
                 onOpenNightHistory = { navController.navigate(NightHistoryRoute) },

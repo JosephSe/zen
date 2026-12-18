@@ -31,8 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.DurationFormatter
 import dev.zen.core.designsystem.component.InstrumentCard
-import dev.zen.core.designsystem.component.InstrumentGhostButton
-import dev.zen.core.designsystem.component.InstrumentPrimaryButton
+import dev.zen.core.designsystem.component.ActivePracticeTheme
+import dev.zen.core.designsystem.component.PracticeTitle
+import dev.zen.core.designsystem.component.practiceDigits
+import dev.zen.core.designsystem.component.PracticeButton
 import dev.zen.core.designsystem.component.TelemetryRow
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.sequences.R
@@ -79,102 +81,104 @@ fun SessionSummaryScreen(
     onChoose: (Boolean, String?) -> Unit = { _, _ -> },
     onCheckIn: ((ArrivalObservation, Boolean) -> Unit)? = null,
 ) {
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            modifier =
-            Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            val record = state.record
-            if (record != null) {
-                Spacer(Modifier.height(24.dp))
-                Text(
-                    text = stringResource(outcomeTitle(record.outcome)),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.testTag("summary_title"),
-                )
-                Text(
-                    text = record.sequenceName.ifBlank { stringResource(R.string.session_untitled) },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                // Shrinks to one line at a large font instead of wrapping h:mm:ss.
-                FittedReadout(
-                    text = DurationFormatter.formatTimer(record.meditatedMs.milliseconds),
-                    style = ZenTheme.typographyTokens.timerHero,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.fillMaxWidth().testTag("summary_meditated"),
-                )
-                Text(
-                    text = stringResource(R.string.summary_meditated_label),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SummaryStats(record)
-                state.before?.let { Text("Before · ${it.describe()}") }
-                state.after?.let { Text("After · ${it.describe()}") }
-                if (state.arrivalError) Text("Could not keep this check-in with the sit.")
-                if (onCheckIn != null) {
-                    var open by remember { mutableStateOf(false) }
-                    TextButton(onClick = { open = true }) { Text("Check rhythm after sitting") }
-                    if (open) {
-                        ArrivalDialog(onDismiss = { open = false }, onAfter = { value, keep ->
-                            onCheckIn(value, keep)
-                            open = false
-                        })
+    ActivePracticeTheme {
+        Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(
+                modifier =
+                Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                val record = state.record
+                if (record != null) {
+                    Spacer(Modifier.height(24.dp))
+                    Text(
+                        text = stringResource(outcomeTitle(record.outcome)),
+                        style = PracticeTitle,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.testTag("summary_title"),
+                    )
+                    Text(
+                        text = record.sequenceName.ifBlank { stringResource(R.string.session_untitled) },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    // Shrinks to one line at a large font instead of wrapping h:mm:ss.
+                    FittedReadout(
+                        text = DurationFormatter.formatTimer(record.meditatedMs.milliseconds),
+                        style = ZenTheme.typographyTokens.timerHero.practiceDigits(),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth().testTag("summary_meditated"),
+                    )
+                    Text(
+                        text = stringResource(R.string.summary_meditated_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SummaryStats(record)
+                    state.before?.let { Text("Before · ${it.describe()}") }
+                    state.after?.let { Text("After · ${it.describe()}") }
+                    if (state.arrivalError) Text("Could not keep this check-in with the sit.")
+                    if (onCheckIn != null) {
+                        var open by remember { mutableStateOf(false) }
+                        TextButton(onClick = { open = true }) { Text("Check rhythm after sitting") }
+                        if (open) {
+                            ArrivalDialog(onDismiss = { open = false }, onAfter = { value, keep ->
+                                onCheckIn(value, keep)
+                                open = false
+                            })
+                        }
                     }
-                }
-                state.pitch?.let { pitch ->
-                    var note by rememberSaveable(state.note) { mutableStateOf(state.note) }
-                    Text("Strike-free $pitch · Night bridge")
-                    if (!state.selected) {
-                        Row {
-                            listOf("Settled", "Stirred", null).forEach { option ->
-                                TextButton(onClick = { note = option }) {
-                                    Text((if (note == option) "✓ " else "") + (option ?: "Leave unmarked"))
+                    state.pitch?.let { pitch ->
+                        var note by rememberSaveable(state.note) { mutableStateOf(state.note) }
+                        Text("Strike-free $pitch · Night bridge")
+                        if (!state.selected) {
+                            Row {
+                                listOf("Settled", "Stirred", null).forEach { option ->
+                                    TextButton(onClick = { note = option }) {
+                                        Text((if (note == option) "✓ " else "") + (option ?: "Leave unmarked"))
+                                    }
                                 }
                             }
+                            if (note == "Stirred") TextButton(onClick = { onChoose(false, note) }) { Text("Leave tonight unarmed · no cues") }
+                            TextButton(onClick = { onChoose(true, note) }) { Text("Use this tone tonight") }
+                        } else {
+                            Text("Saved for 8 hours from the end of this sit. Open Tonight → Review tonight to calibrate and arm.")
                         }
-                        if (note == "Stirred") TextButton(onClick = { onChoose(false, note) }) { Text("Leave tonight unarmed · no cues") }
-                        TextButton(onClick = { onChoose(true, note) }) { Text("Use this tone tonight") }
-                    } else {
-                        Text("Saved for 8 hours from the end of this sit. Open Tonight → Review tonight to calibrate and arm.")
+                        TextButton(onClick = { onChoose(false, note) }) { Text("Not tonight") }
                     }
-                    TextButton(onClick = { onChoose(false, note) }) { Text("Not tonight") }
-                }
-            } else if (!state.loading) {
-                Spacer(Modifier.height(24.dp))
-                Text(
-                    text = stringResource(R.string.summary_unavailable),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            ) {
-                val repeatId = record?.sequenceId
-                if (repeatId != null) {
-                    InstrumentGhostButton(
-                        text = stringResource(R.string.summary_repeat),
-                        onClick = { onRepeat(repeatId, state.depth) },
-                        modifier = Modifier.weight(1f).testTag("summary_repeat"),
+                } else if (!state.loading) {
+                    Spacer(Modifier.height(24.dp))
+                    Text(
+                        text = stringResource(R.string.summary_unavailable),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                InstrumentPrimaryButton(
-                    text = stringResource(R.string.summary_done),
-                    onClick = onDone,
-                    modifier = Modifier.weight(1f).testTag("summary_done"),
-                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val repeatId = record?.sequenceId
+                    if (repeatId != null) {
+                        TextButton(
+                            onClick = { onRepeat(repeatId, state.depth) },
+                            modifier = Modifier.weight(1f).testTag("summary_repeat"),
+                        ) { Text(stringResource(R.string.summary_repeat)) }
+                    }
+                    PracticeButton(
+                        label = stringResource(R.string.summary_done),
+                        onClick = onDone,
+                        modifier = Modifier.weight(1f).testTag("summary_done"),
+                    )
+                }
             }
         }
     }

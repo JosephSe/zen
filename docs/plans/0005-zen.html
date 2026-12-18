@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Zen · Practice study</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      --bg: #f6f3eb;
+      --ink: #252922;
+      --muted: #63645a;
+      --line: #272b242b;
+      --accent: #be4926;
+      background: var(--bg);
+      color: var(--ink);
+      font:
+        16px system-ui,
+        sans-serif;
+    }
+    body.dark {
+      --bg: black;
+      --ink: #e05a00;
+      --muted: #e05a00;
+      --line: #6e3200;
+      --accent: #e05a00;
+    }
+    button,
+    textarea {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+    }
+    button {
+      cursor: pointer;
+      min-height: 48px;
+      padding: 0 16px;
+      border-radius: 60px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-weight: 500;
+      transition: background 0.18s;
+    }
+    button:hover {
+      background: var(--line);
+    }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    svg {
+      width: 21px;
+      height: 21px;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
+    }
+    main {
+      min-height: max(700px, 100svh);
+      display: flex;
+      flex-direction: column;
+      text-align: center;
+    }
+    header,
+    nav,
+    .row,
+    .brand,
+    .actions,
+    footer {
+      display: flex;
+      align-items: center;
+    }
+    header {
+      justify-content: space-between;
+      padding: 24px 4%;
+      position: relative;
+    }
+    .brand {
+      font: 32px Georgia;
+      letter-spacing: -1px;
+      gap: 12px;
+    }
+    .brand svg {
+      width: 41px;
+      height: 41px;
+    }
+    nav {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      border: 1px solid var(--line);
+      border-radius: 40px;
+      padding: 4px;
+    }
+    nav button {
+      min-width: 110px;
+      color: var(--muted);
+    }
+    [aria-pressed="true"],
+    .primary {
+      background: var(--ink) !important;
+      color: var(--bg);
+    }
+    .row {
+      gap: 6px;
+    }
+    .round {
+      width: 50px;
+      padding: 0;
+      border: 1px solid var(--line);
+    }
+    .intro {
+      margin-top: clamp(18px, 5vh, 90px);
+    }
+    h1,
+    h2 {
+      font: normal clamp(46px, 5vw, 80px) / 1.12 Georgia;
+      letter-spacing: -0.05em;
+      margin: 0;
+    }
+    h1 button {
+      font: inherit;
+      letter-spacing: inherit;
+      position: relative;
+    }
+    h1 svg {
+      position: absolute;
+      left: 100%;
+      width: 24px;
+    }
+    .sub {
+      margin-top: 14px;
+      color: var(--muted);
+      letter-spacing: 0.015em;
+    }
+    .scene {
+      flex: 1;
+      min-height: 262px;
+      position: relative;
+    }
+    .scene canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    footer {
+      flex-direction: column;
+      gap: 28px;
+      padding: 10px 10px 6vh;
+    }
+    .scale {
+      display: flex;
+      position: relative;
+    }
+    .scale button {
+      width: 112px;
+      flex-direction: column;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 15px;
+      border-radius: 8px;
+    }
+    .scale i {
+      height: 18px;
+      width: 1px;
+      background: currentColor;
+      position: relative;
+    }
+    .scale button.selected {
+      color: var(--ink);
+      font-weight: 650;
+    }
+    .selected i {
+      background: var(--accent);
+      width: 3px;
+    }
+    .scale:before {
+      content: "";
+      position: absolute;
+      height: 8px;
+      top: 8px;
+      left: 16.66%;
+      right: 16.66%;
+      background: repeating-linear-gradient(
+        90deg,
+        var(--line) 0 1px,
+        transparent 1px 5%
+      );
+    }
+    .actions {
+      gap: 12px;
+    }
+    .primary {
+      height: 60px;
+      min-width: 248px;
+      gap: 22px;
+      font-size: 17px;
+    }
+    .primary:hover {
+      opacity: 0.86;
+    }
+    .actions .round {
+      width: 60px;
+      height: 60px;
+    }
+    dialog {
+      color: inherit;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      width: min(450px, 96vw);
+      padding: 28px;
+      max-height: 92svh;
+    }
+    dialog::backdrop {
+      background: #11140f55;
+      backdrop-filter: blur(8px);
+    }
+    .dark dialog::backdrop {
+      background: black;
+    }
+    h2 {
+      font-size: 36px;
+      margin: 14px 0 24px;
+    }
+    p {
+      line-height: 1.6;
+      color: var(--muted);
+    }
+    .close {
+      float: right;
+    }
+    .item {
+      width: 100%;
+      border-radius: 0;
+      border-top: 1px solid var(--line);
+      padding: 17px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      gap: 10px;
+    }
+    .item small {
+      color: var(--muted);
+    }
+    dialog .primary {
+      width: 100%;
+      margin-top: 18px;
+    }
+    textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      padding: 14px;
+      border-radius: 14px;
+    }
+    #live {
+      min-height: 100svh;
+      background: black;
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 22px;
+      gap: 18px;
+      text-align: center;
+    }
+    #live h1 {
+      font-variant-numeric: tabular-nums;
+    }
+    #live .row {
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    #pad {
+      width: 100%;
+      min-height: 32vh;
+      flex-direction: column;
+    }
+    #pad:hover {
+      background: none;
+    }
+    body.running {
+      background: black;
+    }
+    body.running:not(.dark) {
+      --ink: #d8d5ca;
+      --muted: #adaba2;
+      --bg: #131410;
+      --line: #ffffff33;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 680px) {
+      header {
+        padding: 14px 18px 76px;
+      }
+      nav {
+        bottom: 6px;
+      }
+      .brand {
+        font-size: 26px;
+        gap: 7px;
+      }
+      .brand svg {
+        width: 34px;
+      }
+      .row button {
+        padding: 0 10px;
+        font-size: 14px;
+      }
+      .intro {
+        margin-top: 30px;
+      }
+      h1 {
+        font-size: clamp(34px, 10vw, 46px);
+      }
+      h1 button {
+        padding: 0 4px;
+      }
+      .sub {
+        font-size: 14px;
+        margin-top: 8px;
+      }
+      .scene {
+        min-height: 230px;
+      }
+      footer {
+        padding-bottom: 4vh;
+        gap: 24px;
+      }
+      .scale button {
+        width: 30vw;
+      }
+      .primary {
+        min-width: 58vw;
+      }
+      .actions .primary {
+        width: 60vw;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 44 44" aria-hidden="true">
+          <path
+            fill="currentColor"
+            stroke="none"
+            d="M36 10C22-4 1 10 5 26Q1 17 10 8C-7 22 7 47 28 41C43 37 47 16 32 9Q22 5 16 13C33 3 43 28 27 34C9 40 2 13 23 8Q30 7 36 10"
+          />
+          <path d="M39 16C48 35 20 52 6 32M9 25Q9 35 21 36" /></svg
+        >Zen
+      </div>
+      <nav>
+        <button id="sit" onclick="face(false)">☼ Sit</button
+        ><button id="night" onclick="face(true)">☾ Tonight</button>
+      </nav>
+      <div class="row">
+        <button onclick="journal()">
+          <svg viewBox="0 0 24 24">
+            <rect x="4" y="3" width="16" height="18" rx="2" />
+            <path d="M9 3v18m4-13h3" /></svg
+          >Journal</button
+        ><button
+          class="round"
+          aria-label="Instrument settings"
+          onclick="settings()"
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M3 7h5m4 0h9M3 17h10m4 0h4" />
+            <circle cx="10" cy="7" r="2" />
+            <circle cx="15" cy="17" r="2" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <div class="intro">
+      <h1>
+        <button onclick="library()">
+          <span id="nameText"></span
+          ><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7" /></svg>
+        </button>
+      </h1>
+      <div class="sub" id="summary" aria-live="polite"></div>
+    </div>
+    <div class="scene"><canvas aria-hidden="true"></canvas></div>
+    <footer>
+      <div class="scale"></div>
+      <div class="actions">
+        <button class="primary" id="start" onclick="begin()"></button
+        ><button class="round" aria-label="Review practice" onclick="review()">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 6h12M3 12h8M3 18h5" />
+            <circle cx="19" cy="6" r="2" />
+            <circle cx="15" cy="12" r="2" />
+            <circle cx="12" cy="18" r="2" />
+          </svg>
+        </button>
+      </div>
+    </footer>
+  </main>
+  <section hidden id="live"></section>
+  <dialog></dialog>
+  <script>
+    const $ = (s) => document.querySelector(s),
+      d = $("dialog"),
+      canvas = $("canvas"),
+      ctx = canvas.getContext("2d");
+    let night = false,
+      depth = 1,
+      sequence = 0,
+      tone = 1,
+      quiet = false,
+      fade = false,
+      marks = [],
+      entries = [],
+      draft = "",
+      pending,
+      timer,
+      stage,
+      count,
+      paused,
+      deadline,
+      left,
+      steps;
+    const names = ["Kriya Sadhana", "Classic Sit", "Quick Calm"],
+      tones = ["Wood chime", "Distant bowl", "Crystal drop"],
+      minutes = () =>
+        [
+          [6, 9, 13.5],
+          [13, 20, 30],
+          [3.5, 5, 7.5],
+        ][sequence][depth],
+      breaths = () => [12, 24, 48][depth];
+    function face(n) {
+      night = n;
+      document.body.classList.toggle("dark", n);
+      render();
+    }
+    function render() {
+      $("#sit").setAttribute("aria-pressed", !night);
+      $("#night").setAttribute("aria-pressed", night);
+      $("#nameText").textContent = night ? "Ghost Chimes" : names[sequence];
+      $("#summary").textContent = night
+        ? "Passive TLR  ·  " +
+          (quiet ? "Bookmarks only" : tones[tone] + "  ·  Bedside")
+        : minutes() +
+          " min timed" +
+          (sequence ? "" : "   ·   " + breaths() + " breaths   ·   Open rest");
+      $(".scale").innerHTML = (
+        night ? ["Quiet", "One cue", "Standard"] : ["Short", "Daily", "Deep"]
+      )
+        .map(
+          (v, i) =>
+            '<button class="' +
+            (i === (night ? nightLevel : depth) ? "selected" : "") +
+            '" aria-current="' +
+            (i === (night ? nightLevel : depth)) +
+            '" onclick="selectLevel(' +
+            i +
+            ')"><i></i>' +
+            v +
+            "</button>",
+        )
+        .join("");
+      $("#start").innerHTML =
+        (night ? "Review night" : "Begin sit") +
+        '<svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>';
+      draw();
+    }
+    let nightLevel = 1;
+    function selectLevel(i) {
+      if (night) {
+        nightLevel = i;
+        quiet = !i;
+      } else depth = i;
+      render();
+    }
+    function draw() {
+      let w = canvas.clientWidth,
+        h = canvas.clientHeight;
+      if (!w || !h) return;
+      let r = Math.min(2, devicePixelRatio);
+      canvas.width = w * r;
+      canvas.height = h * r;
+      let c = ctx;
+      c.scale(r, r);
+      let seed = 873;
+      function rand() {
+        seed = (seed * 16807) % 2147483647;
+        return seed / 2147483647;
+      }
+      let x = w * (0.5 + ((night ? nightLevel : depth) - 1) * 0.145),
+        y = h * (w < 680 ? 0.335 : 0.35),
+        R = Math.min(h * 0.174, w * 0.108);
+      c.fillStyle = night ? "#e05a00" : "#db5933";
+      c.beginPath();
+      c.arc(x, y, R, 0, 7);
+      c.fill();
+      if (night) {
+        c.fillStyle = "black";
+        c.beginPath();
+        c.arc(x + R * 0.45, y - R * 0.3, R * 0.94, 0, 7);
+        c.fill();
+      }
+      for (let k = 0; k < 7; k++) {
+        let col = (
+          night
+            ? [
+                "#351800",
+                "#482000",
+                "#592700",
+                "#6e3200",
+                "#8a3c00",
+                "#a14400",
+                "#bb5100",
+              ]
+            : [
+                "#d6d4c5",
+                "#c0c2b5",
+                "#a4ada1",
+                "#7f9186",
+                "#536960",
+                "#304841",
+                "#172f2b",
+              ]
+        )[k];
+        let a = Array.from({ length: 2048 }, rand);
+        function noise(t) {
+          let i = Math.floor(t);
+          return a[i] * (1 - t + i) + a[i + 1] * (t - i);
+        }
+        let g = c.createLinearGradient(
+          0,
+          h * (0.28 + k * 0.062),
+          0,
+          h * (0.68 + k * 0.05),
+        );
+        g.addColorStop(0, col);
+        g.addColorStop(1, night ? "#000000" : "#f6f3eb");
+        c.fillStyle = g;
+        c.beginPath();
+        c.moveTo(0, h);
+        for (let i = 0; i <= w; i += 0.75) {
+          let t = i / w,
+            u = k % 2 ? t : 1 - t;
+          let z =
+            0.47 +
+            k * 0.074 -
+            0.36 * Math.pow(u, 2.2) +
+            0.06 * Math.sin(t * 10 + k * 3.7) +
+            0.032 * Math.sin(t * 21 + k);
+          for (let j = 1; j <= 7; j++)
+            z += ((noise(t * 9 * 2 ** j) - 0.5) * 0.12) / 1.65 ** j;
+          let Y = h * (w < 680 ? 0.46 + (z - 0.46) * 0.79 : z);
+          c.lineTo(i, Y);
+          if (k >= 3 && rand() < 0.46) {
+            let H = (0.12 + rand() ** 3) * h * 0.007 * (k - 2) ** 2;
+            for (let j = 0; j < 9; j++) {
+              let b = H * (1 - j / 10) * 0.15;
+              c.lineTo(i - b * rand(), Y - (H * j) / 10);
+              c.lineTo(i + b * rand(), Y - (H * (j + 0.5)) / 10);
+            }
+            c.lineTo(i, Y - H);
+            c.lineTo(i + 0.6, Y);
+          }
+        }
+        c.lineTo(w, h);
+        c.fill();
+      }
+      let g = c.createLinearGradient(0, h * 0.64, 0, h);
+      g.addColorStop(0, night ? "#0000" : "#f6f3eb00");
+      g.addColorStop(0.92, night ? "black" : "#f6f3eb");
+      c.fillStyle = g;
+      c.fillRect(0, 0, w, h);
+      if (!night) {
+        c.strokeStyle = "#373e36";
+        for (let [u, v, b] of [
+          [0.63, 0.22, 7],
+          [0.66, 0.18, 5],
+          [0.69, 0.24, 4],
+          [0.61, 0.29, 4],
+        ]) {
+          let X = w * u,
+            Y = h * v;
+          c.beginPath();
+          c.moveTo(X - b, Y - 3);
+          c.quadraticCurveTo(X - 2, Y - 3, X, Y);
+          c.quadraticCurveTo(X + 1, Y - 4, X + b, Y - 5);
+          c.stroke();
+        }
+      }
+      let p = c.getImageData(0, 0, canvas.width, canvas.height),
+        data = p.data;
+      for (let i = 0; i < data.length; i += 4) {
+        let f = (rand() - 0.5) * 22 * Math.min(1, (1 - i / data.length) * 6);
+        if (night) {
+          if (data[i]) data[i] = Math.min(224, data[i] + f);
+        } else for (let j = 0; j < 3; j++) data[i + j] += f;
+      }
+      c.putImageData(p, 0, 0);
+    }
+    new ResizeObserver(draw).observe(canvas);
+    face(false);
+    function sheet(title, html) {
+      d.innerHTML =
+        '<button class="close round" aria-label="Close" onclick="d.close()">×</button><h2>' +
+        title +
+        "</h2>" +
+        html;
+      if (!d.open) d.showModal();
+    }
+    const row = (a, b, fn) =>
+      fn
+        ? '<button class="item" onclick="' +
+          fn +
+          '"><span>' +
+          a +
+          "</span><small>" +
+          b +
+          "</small></button>"
+        : '<div class="item"><span>' +
+          a +
+          "</span><small>" +
+          b +
+          "</small></div>";
+    function library() {
+      sheet(
+        night ? "Night sound" : "Practices",
+        (night ? tones : names)
+          .map((a, i) =>
+            row(
+              a,
+              i === (night ? tone : sequence) ? "Selected" : "›",
+              (night ? "tone" : "sequence") + "=" + i + ";render();d.close()",
+            ),
+          )
+          .join(""),
+      );
+    }
+    function settings() {
+      sheet(
+        "Instrument",
+        "<p>Offline concept · Sample data. Sessions are simulated. No alarms, sensors or recordings. Notes disappear on reload.</p>" +
+          row("Explain controls", "›", "guide()") +
+          row("Forget demo entries", "Review", "forget()"),
+      );
+    }
+    function forget() {
+      sheet(
+        "Clear journal?",
+        "<p>Erase this page’s demo entries and draft.</p>" +
+          row("Clear entries", "Confirm", "entries=[];draft='';d.close()"),
+      );
+    }
+    function guide() {
+      sheet(
+        "Playing Zen",
+        "<p>Choose a practice by its name. The three stops change this run only. Review the steps beside Begin.</p><p>During a sit, skip ahead to try counting. At night, tap the black field to mark a moment. Hold the arm button for 1.5 seconds or use the confirmation option.</p>",
+      );
+    }
+    function review() {
+      if (night) {
+        sheet(
+          "Tonight",
+          "<p>" +
+            (quiet
+              ? "No sound. Tap to bookmark."
+              : tones[tone] +
+                " · " +
+                (nightLevel === 1
+                  ? "One attempt at +4 h 45. No retries."
+                  : "Cue window +4 h 45 to +6 h 45.") +
+                " Bedside speaker.") +
+            '</p><p>Simulation only. Tap the dark field to bookmark. End to try morning recall.</p><button class="primary" id="arm">Hold 1.5 s to arm</button>' +
+            row("Arm with confirmation", "›", "confirmArm()"),
+        );
+        let a = $("#arm"),
+          hold;
+        a.style.touchAction = "none";
+        a.onpointerdown = (e) => {
+          if (e.button) return;
+          a.setPointerCapture(e.pointerId);
+          a.textContent = "Keep holding…";
+          hold = setTimeout(run, 1500);
+        };
+        a.onlostpointercapture =
+          a.onpointercancel =
+          a.onpointerup =
+            () => {
+              clearTimeout(hold);
+              a.textContent = "Hold 1.5 s to arm";
+            };
+        a.onclick = (e) => {
+          if (!e.detail) confirmArm();
+        };
+        d.onclose = () => clearTimeout(hold);
+        return;
+      }
+      sheet(
+        "This sit",
+        row(sequence ? "Meditate" : "Settle", minutes() + " min") +
+          (sequence
+            ? ""
+            : row("Kriya", breaths() + " breaths · tap") +
+              row("Open rest", "End when ready") +
+              row("Fading guide", fade ? "On" : "Off", "fade=!fade;review()") +
+              "<p>Optional visual reminders fade after six counted taps. Counting continues.</p>") +
+          '<button class="primary" onclick="run()">Begin sit →</button>',
+      );
+    }
+    function confirmArm() {
+      sheet("Arm demo night?", row("Start simulation", "Confirm", "run()"));
+    }
+    function begin() {
+      night ? review() : run();
+    }
+    function run() {
+      d.close();
+      document.body.classList.add("running");
+      $("main").hidden = true;
+      $("#live").hidden = false;
+      stage = 0;
+      count = 0;
+      marks = [];
+      paused = false;
+      steps = night
+        ? ["Night"]
+        : sequence
+          ? ["Meditate"]
+          : ["Settle", "Kriya", "Open rest"];
+      enter();
+    }
+    function enter() {
+      left = minutes() * 60;
+      deadline = performance.now() + left * 1000;
+      paused = false;
+      paint();
+      clearInterval(timer);
+      if (!night && !stage) timer = setInterval(tick, 250);
+    }
+    function tick() {
+      if (paused) return;
+      left = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+      if (!left) next();
+      else $("#value").textContent = clock(left);
+    }
+    function clock(t) {
+      return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
+    }
+    function paint() {
+      $("#live").innerHTML =
+        '<button id="pad" onclick="tap()"><span>' +
+        steps[stage] +
+        '</span><h1 id="value">' +
+        (night
+          ? marks.length
+            ? marks.length + " marked"
+            : "Tap to mark"
+          : stage === 1
+            ? count + " / " + breaths()
+            : stage === 2
+              ? "Rest"
+              : clock(left)) +
+        "</h1><span>" +
+        (night
+          ? "Bookmark a moment"
+          : stage === 1
+            ? fade && count >= 6
+              ? ""
+              : "Tap each breath"
+            : stage === 2
+              ? "End when ready"
+              : paused
+                ? "Paused"
+                : "") +
+        '</span></button><div class="row">' +
+        (!night && stage === 0
+          ? '<button onclick="pauseSit()">' +
+            (paused ? "Resume" : "Pause") +
+            "</button>"
+          : "") +
+        (stage < steps.length - 1
+          ? '<button onclick="next()">Skip stage</button>'
+          : "") +
+        '<button onclick="askEnd()">End ' +
+        (night ? "night" : "sit") +
+        "</button></div>";
+    }
+    function pauseSit() {
+      paused = !paused;
+      if (!paused) deadline = performance.now() + left * 1000;
+      paint();
+    }
+    function tap() {
+      if (night) {
+        marks.push(new Date().toLocaleTimeString());
+        paint();
+      } else if (stage === 1) {
+        if (++count === breaths()) next();
+        else paint();
+      }
+    }
+    function next() {
+      clearInterval(timer);
+      if (++stage === steps.length) finish();
+      else enter();
+    }
+    function askEnd() {
+      sheet(
+        "End " + (night ? "night" : "sit") + "?",
+        row("Keep going", "›", "d.close()") +
+          row("Finish now", "›", "finish()"),
+      );
+    }
+    function finish() {
+      clearInterval(timer);
+      d.close();
+      $("#live").hidden = true;
+      $("main").hidden = false;
+      document.body.classList.remove("running");
+      entries.unshift({
+        title: night ? "Night" : names[sequence],
+        detail: night
+          ? marks.length + " bookmarks"
+          : count + " breaths counted",
+        times: marks.slice(),
+        note: "",
+      });
+      if (night) {
+        pending = entries[0];
+        draft = "";
+        recall();
+      } else
+        sheet(
+          "Sit closed",
+          "<p>" +
+            entries[0].detail +
+            "</p>" +
+            row("Open journal", "›", "journal()") +
+            row("Done", "✓", "d.close()"),
+        );
+    }
+    function recall() {
+      sheet(
+        "What remains?",
+        '<textarea aria-label="Recall" rows="5" oninput="pending.draft=draft=this.value"></textarea>' +
+          row(
+            "Save and see marks",
+            "›",
+            "pending.note=draft;pending.draft=null;draft='';detail(entries.indexOf(pending))",
+          ) +
+          row("Later", "Keep draft", "d.close()"),
+      );
+      $("textarea").value = draft;
+    }
+    function journal() {
+      sheet(
+        "Journal",
+        (draft ? row("Resume draft", "›", "recall()") : "") +
+          entries
+            .map((e, i) => row(e.title, e.detail, "detail(" + i + ")"))
+            .join("") +
+          row("Yesterday · Night", "Sample · 2 marks", "sample()") +
+          row(
+            "Yesterday · Kriya",
+            "Sample · 24 breaths",
+            "sheet('Kriya','<p>9 min timed · 24 breaths · 6 min rest</p>')",
+          ),
+      );
+    }
+    function detail(i) {
+      let e = entries[i];
+      sheet(
+        e.title,
+        '<p id="note"></p>' +
+          row(e.detail, "Demo") +
+          e.times.map((t) => row("Bookmark", t)).join("") +
+          row("Journal", "›", "journal()"),
+      );
+      $("#note").textContent = e.note || (e.draft ? "Draft · " + e.draft : "");
+    }
+    function sample() {
+      sheet(
+        "Yesterday",
+        "<p>“Rain on the window. A long blue corridor.”</p>" +
+          row("04:42 · Mark", "After cue", "contextView()") +
+          row(
+            "05:16 · Mark",
+            "No recent cue",
+            "sheet('05:16','<p>No cue in the preceding ten minutes. Sleep data unavailable.</p>')",
+          ) +
+          row("Back to journal", "‹", "journal()"),
+      );
+    }
+    function contextView() {
+      sheet(
+        "Before the mark",
+        row("04:30", "Movement · cue deferred") +
+          row("04:40", "Bowl played") +
+          row("04:42", "Bookmark") +
+          "<p>Sleep stage unknown. Timing alone cannot tell us what prompted the mark.</p>" +
+          row("Return", "‹", "sample()"),
+      );
+    }
+  </script>
+</html>

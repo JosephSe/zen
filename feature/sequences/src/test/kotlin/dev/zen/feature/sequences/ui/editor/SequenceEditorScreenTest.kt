@@ -416,7 +416,7 @@ class SequenceEditorScreenTest {
         showAtDoubleFont(actions)
 
         composeTestRule.onNodeWithTag("editor_start").assert(hasContentDescription("Start")).assert(hasText("Start").not())
-        composeTestRule.onNodeWithText("New sequence").assertIsDisplayed()
+        composeTestRule.onNodeWithText("New practice").assertIsDisplayed()
         composeTestRule.onNodeWithTag("editor_start").performClick()
         composeTestRule.onNodeWithTag("start_depth_sheet").assertIsDisplayed()
     }
@@ -501,11 +501,11 @@ class SequenceEditorScreenTest {
         composeTestRule.onNodeWithTag("editor_start").performClick()
         composeTestRule.onNodeWithTag("start_depth_sheet").assertIsDisplayed()
         composeTestRule.onNodeWithTag("depth_DAILY").assertIsSelected()
-        composeTestRule.onNodeWithTag("depth_total").assertTextEquals("10 min")
+        composeTestRule.onNodeWithTag("depth_total").assertTextEquals("10 min timed")
         assertThat(actions.started).isEmpty()
 
         composeTestRule.onNodeWithTag("depth_SHORT").performClick()
-        composeTestRule.onNodeWithTag("depth_total").assertTextEquals("6 min 30 s")
+        composeTestRule.onNodeWithTag("depth_total").assertTextEquals("6 min 30 s timed")
         composeTestRule.onNodeWithText("10:00 → 6:30").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("start_sheet_start").performClick()

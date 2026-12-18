@@ -1,5 +1,6 @@
 package dev.zen.app.ui.home
 
+import dev.zen.core.scheduling.ReliabilityFix
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -108,7 +109,53 @@ data class HubLiminalUi(
     val placement: PlacementMode = PlacementMode.MATTRESS_PILLOW,
 )
 
+enum class NightLevel { QUIET, ONE, STANDARD }
+
+/** A temporary ceiling on the saved plan. A silent preference always wins. */
+internal data class NightBudget(val level: NightLevel, val windows: Int, val pulses: Int, val conditioning: Boolean)
+
+internal fun nightBudget(level: NightLevel, captureOnly: Boolean, pulses: Int, conditioning: Boolean): NightBudget =
+    when {
+        captureOnly || level == NightLevel.QUIET -> NightBudget(NightLevel.QUIET, 0, 0, false)
+        level == NightLevel.ONE -> NightBudget(level, 1, 1, false)
+        else -> NightBudget(level, 3, pulses.coerceIn(1, 3), conditioning)
+    }
+
+internal fun quickNightConfig(
+    level: NightLevel,
+    settings: ZenSettings,
+    profile: AcousticProfile,
+    wristAllowed: Boolean,
+): LiminalConfig {
+    val budget = nightBudget(
+        level,
+        settings.captureOnly || settings.liminalWristCue != "OFF",
+        settings.nightPulses,
+        settings.nightConditioning,
+    )
+    val gate =
+        if (settings.liminalSilenceGateMinutes > 0) {
+            settings.liminalSilenceGateMinutes.minutes
+        } else {
+            LiminalConfig.DEFAULT_SILENCE_GATE
+        }
+    return LiminalConfig(
+        mode = LiminalMode.PASSIVE_TLR,
+        profile = profile,
+        silenceGate = gate,
+        placementMode = PlacementMode.MATTRESS_PILLOW,
+        voiceRecall = settings.liminalVoiceRecall,
+        glyphs = settings.silentGlyphs,
+        wristGate = wristAllowed && settings.liminalWristGate,
+        cueWindowCount = budget.windows.coerceAtLeast(1),
+        ladderPulsesPerWindow = budget.pulses.coerceAtLeast(1),
+        runBedtimeConditioning = budget.conditioning,
+        contract = SilenceContract(budget.level == NightLevel.QUIET, settings.cutoffMinute),
+    )
+}
+
 data class HomeUiState(
+    val practices: List<MeditationSequence> = emptyList(),
     val captureOnly: Boolean = false,
     val nightPulses: Int = 1,
     val nightConditioning: Boolean = true,
@@ -487,6 +534,7 @@ class HomeViewModel internal constructor(
                 sanctum = sanctum,
                 settings = settings,
                 primarySequence = primaryUi,
+                practices = sequences,
                 profile = profile,
             )
         }
@@ -584,6 +632,7 @@ class HomeViewModel internal constructor(
                 zeroPhotonVeil = core.settings.zeroPhotonVeil,
                 nightSafeLatched = core.settings.nightSafeLatched,
                 primarySequence = core.primarySequence,
+                practices = core.practices,
                 liminalSummary = liminalUi,
                 captureOnly = core.settings.captureOnly || core.settings.liminalWristCue != "OFF", nightPulses = core.settings.nightPulses, nightConditioning = core.settings.nightConditioning, cutoffMinute = core.settings.cutoffMinute,
                 sitExceptions = sitExceptions,
@@ -629,7 +678,7 @@ class HomeViewModel internal constructor(
      * Commits Tonight's night plan directly from Sanctum's 1.5 s hold (plan 0004 §2.1, §6.2).
      * Persists before confirming; failures stay in Night-safe with an explicit explanation.
      */
-    fun armTonight(onArmed: () -> Unit) {
+    fun armTonight(level: NightLevel, onArmed: () -> Unit) {
         val controller = liminalController ?: return
         val profile = latestProfile ?: return
         if (armingNight.value) return
@@ -644,30 +693,11 @@ class HomeViewModel internal constructor(
             return
         }
 
+        val config = quickNightConfig(level, latestSettings, profile, wristLink?.transportAvailable == true)
         armingNight.value = true
         armErrorMessage.value = null
         viewModelScope.launch {
             try {
-                val gate =
-                    if (latestSettings.liminalSilenceGateMinutes > 0) {
-                        latestSettings.liminalSilenceGateMinutes.minutes
-                    } else {
-                        LiminalConfig.DEFAULT_SILENCE_GATE
-                    }
-                val wristAllowed = wristLink?.transportAvailable == true
-                val config =
-                    LiminalConfig(
-                        mode = LiminalMode.PASSIVE_TLR,
-                        profile = profile,
-                        silenceGate = gate,
-                        placementMode = PlacementMode.MATTRESS_PILLOW,
-                        voiceRecall = latestSettings.liminalVoiceRecall,
-                        glyphs = latestSettings.silentGlyphs,
-                        wristGate = wristAllowed && latestSettings.liminalWristGate,
-                        ladderPulsesPerWindow = latestSettings.nightPulses.coerceIn(1, 3),
-                        runBedtimeConditioning = latestSettings.nightConditioning,
-                        contract = SilenceContract(latestSettings.captureOnly || latestSettings.liminalWristCue != "OFF", latestSettings.cutoffMinute),
-                    )
                 when (controller.start(config)) {
                     NightStartResult.STARTED -> {
                         haptics?.beadTick()
@@ -691,6 +721,8 @@ class HomeViewModel internal constructor(
     fun onHoldStart() = haptics?.holdRamp()
 
     fun onHoldCancel() = haptics?.cancel()
+
+    fun exactAlarmSettings() = reliabilityChecker?.fixIntent(ReliabilityFix.EXACT_ALARMS)
 
     fun refreshDiagnostics() {
         reliabilityChecker?.let { reliability.value = it.check() }
@@ -749,6 +781,7 @@ class HomeViewModel internal constructor(
         val sanctum: ActiveSanctumUi?,
         val settings: ZenSettings,
         val primarySequence: HubSequenceUi?,
+        val practices: List<MeditationSequence>,
         val profile: AcousticProfile?,
     )
 

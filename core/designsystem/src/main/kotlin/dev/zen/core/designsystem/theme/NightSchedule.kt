@@ -83,6 +83,7 @@ fun resolveEffectiveTheme(
     }
     return when (themeMode) {
         ThemeMode.CALM_DARK -> EffectiveTheme.CALM_DARK
+        ThemeMode.PAPER -> EffectiveTheme.CALM_LIGHT
         ThemeMode.NIGHT_AMBER -> EffectiveTheme.NIGHT_AMBER
         ThemeMode.SYSTEM -> if (systemDarkTheme) EffectiveTheme.CALM_DARK else EffectiveTheme.CALM_LIGHT
         ThemeMode.DYNAMIC -> if (systemDarkTheme) EffectiveTheme.DYNAMIC_DARK else EffectiveTheme.DYNAMIC_LIGHT

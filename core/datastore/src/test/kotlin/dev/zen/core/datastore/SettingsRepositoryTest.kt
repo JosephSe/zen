@@ -36,7 +36,7 @@ class SettingsRepositoryTest {
         assertThat(defaults.keepScreenOn).isTrue()
         assertThat(defaults.zeroPhotonVeil).isTrue()
         assertThat(defaults.dimAfterSeconds).isEqualTo(10)
-        assertThat(defaults.theme).isEqualTo(ThemeMode.CALM_DARK)
+        assertThat(defaults.theme).isEqualTo(ThemeMode.PAPER)
         assertThat(defaults.autoNightAmber).isTrue()
         assertThat(defaults.nightSafeLatched).isFalse()
         assertThat(defaults.defaultStageBell).isEqualTo("bowl_soft")
@@ -123,7 +123,7 @@ class SettingsRepositoryTest {
 
         val repo = SettingsRepositoryImpl(ds)
         val loaded = repo.settings.first()
-        assertThat(loaded.theme).isEqualTo(ThemeMode.CALM_DARK)
+        assertThat(loaded.theme).isEqualTo(ThemeMode.PAPER)
         assertThat(loaded.audioOutput).isEqualTo(AudioOutput.ALARM)
     }
 

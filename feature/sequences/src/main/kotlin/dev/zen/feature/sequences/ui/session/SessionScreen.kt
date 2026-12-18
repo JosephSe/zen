@@ -1,5 +1,10 @@
 package dev.zen.feature.sequences.ui.session
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.zen.core.designsystem.component.ActivePracticeTheme
+import dev.zen.core.designsystem.component.PracticeHeading
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.practiceDigits
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -138,6 +143,26 @@ fun SessionScreen(
     onHoldStart: () -> Unit = {},
     onHoldCancel: () -> Unit = {},
     mutedOutput: AudioOutput? = null,
+) {
+    ActivePracticeTheme {
+        ActiveSit(model, veilEnabled, dimAfterSeconds, onTogglePause, onSkip, onEnd, onCountTap,
+            modifier, onHoldStart, onHoldCancel, mutedOutput)
+    }
+}
+
+@Composable
+private fun ActiveSit(
+    model: SessionScreenModel,
+    veilEnabled: Boolean,
+    dimAfterSeconds: Int,
+    onTogglePause: () -> Unit,
+    onSkip: () -> Unit,
+    onEnd: () -> Unit,
+    onCountTap: () -> Unit,
+    modifier: Modifier,
+    onHoldStart: () -> Unit,
+    onHoldCancel: () -> Unit,
+    mutedOutput: AudioOutput?,
 ) {
     var veiled by remember { mutableStateOf(false) }
     var revealedFromVeil by remember { mutableStateOf(false) }
@@ -282,6 +307,7 @@ fun SessionScreen(
 
             SessionAperture(
                 spec = apertureSpec,
+                trackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = .25f),
                 dimmed = displayModel.isPaused,
                 // Shrinks (never grows) when 200% text leaves less height, so the controls stay on screen.
                 modifier =
@@ -300,7 +326,7 @@ fun SessionScreen(
                     if (displayModel.isRepeatStage) {
                         Text(
                             text = displayModel.repeatStepName.orEmpty(),
-                            style = ZenTheme.typographyTokens.sanctumTitle,
+                            style = PracticeHeading,
                             color = MaterialTheme.colorScheme.onBackground,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.testTag("session_repeat_step"),
@@ -315,7 +341,7 @@ fun SessionScreen(
                     }
                     FittedReadout(
                         text = readout.main,
-                        style = if (displayModel.phase == SessionPhase.COUNT) ZenTheme.typographyTokens.countReadout else ZenTheme.typographyTokens.timerHero,
+                        style = (if (displayModel.phase == SessionPhase.COUNT) ZenTheme.typographyTokens.countReadout else ZenTheme.typographyTokens.timerHero).practiceDigits(),
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.fillMaxWidth().testTag("session_readout"),
                     )
@@ -418,7 +444,7 @@ private fun SessionHeader(model: SessionScreenModel, mutedOutput: AudioOutput?) 
         }
         Text(
             text = model.sequenceName.ifBlank { stringResource(R.string.session_untitled) },
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
@@ -426,8 +452,8 @@ private fun SessionHeader(model: SessionScreenModel, mutedOutput: AudioOutput?) 
             val name = model.stageName.ifBlank { stringResource(R.string.session_stage_fallback, model.stageIndex + 1) }
             Text(
                 text = stringResource(R.string.session_stage_of, name, model.stageIndex + 1, model.stageCount),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = PracticeHeading,
+                color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
                 // Polite live region: TalkBack announces each stage transition without interrupting.
                 modifier =
@@ -461,16 +487,15 @@ private fun SessionControls(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedButton(
+            PracticeButton(
+                label = stringResource(if (isPaused) R.string.session_action_resume else R.string.session_action_pause),
                 onClick = onTogglePause,
-                modifier = Modifier.zenMinTouchTarget().testTag("session_pause"),
-            ) {
-                Text(stringResource(if (isPaused) R.string.session_action_resume else R.string.session_action_pause))
-            }
+                modifier = Modifier.weight(1f).testTag("session_pause"),
+            )
             if (showReturnToDarkness) {
                 OutlinedButton(
                     onClick = onReturnToDarkness,
-                    modifier = Modifier.zenMinTouchTarget().testTag("session_return_darkness"),
+                    modifier = Modifier.weight(1f).zenMinTouchTarget().testTag("session_return_darkness"),
                 ) {
                     Text(stringResource(R.string.session_return_darkness))
                 }
@@ -484,6 +509,7 @@ private fun SessionControls(
                 OutlinedButton(onClick = onSkip, modifier = Modifier.weight(1f).testTag("arrival_stop")) { Text("Stop pacing") }
             } else {
                 HoldToConfirmButton(
+                    shape = RoundedCornerShape(50),
                     label = stringResource(R.string.session_hold_skip),
                     onConfirm = onSkip,
                     enabled = holdsEnabled,
@@ -493,6 +519,7 @@ private fun SessionControls(
                 )
             }
             HoldToConfirmButton(
+                shape = RoundedCornerShape(50),
                 label = stringResource(R.string.session_hold_end),
                 onConfirm = onEnd,
                 enabled = holdsEnabled,
@@ -504,8 +531,8 @@ private fun SessionControls(
     }
 }
 
-private val RING_MAX_SIZE = 280.dp
-private const val READOUT_WIDTH_FRACTION = 0.74f
+private val RING_MAX_SIZE = 320.dp
+private const val READOUT_WIDTH_FRACTION = 0.86f
 
 private data class Readout(
     val main: String,

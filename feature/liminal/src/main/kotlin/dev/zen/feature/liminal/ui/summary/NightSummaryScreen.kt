@@ -52,7 +52,15 @@ import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.designsystem.component.DeletedRecordSnackbar
 import dev.zen.core.designsystem.component.InstrumentCard
 import dev.zen.core.designsystem.component.InstrumentIconSquare
-import dev.zen.core.designsystem.component.InstrumentPrimaryButton
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeHeading
+import dev.zen.core.designsystem.component.PracticeTitle
 import dev.zen.core.designsystem.component.TelemetryRow
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -162,7 +170,8 @@ fun NightSummaryScreen(
                 Modifier
                     .fillMaxSize()
                     .systemBarsPadding()
-                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .verticalScroll(key(state.surface) { rememberScrollState() })
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -180,7 +189,7 @@ fun NightSummaryScreen(
                 } else if (record != null) {
                     Text(
                         text = stringResource(outcomeTitle(record.outcome)),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = PracticeTitle,
                         modifier = Modifier.testTag("summary_title"),
                     )
                     Text(
@@ -194,6 +203,17 @@ fun NightSummaryScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Journal(record.tags, state.noteInput, onTagToggled, onNoteChange)
+                    if (record.recallStatus != RecallStatus.COMPLETE) {
+                        PracticeButton(
+                            label = stringResource(R.string.recall_commit),
+                            onClick = onSaveRecall,
+                            modifier = Modifier.fillMaxWidth().testTag("recall_commit"),
+                        )
+                    }
+                    VoiceMemoSection(state, clock, onToggleMemo, onSeekMemo, onDeleteMemo)
+                    BookmarkContext(record, clock)
+                    HorizontalDivider()
                     Stats(record, clock)
                     record.contract?.let { contract ->
                         val rows = record.events.filter { it.windowIndex != null && it.deliveryStatus != null }
@@ -206,7 +226,7 @@ fun NightSummaryScreen(
                         Text("Cutoff · ${cutoff.toLocalTime()} · ${contract.contract.zone}")
                     }
                     record.observation?.let { observation ->
-                        Text("Return anchor", style = MaterialTheme.typography.titleMedium)
+                        Text("Return anchor", style = PracticeHeading)
                         observation.lastInputWall?.let { Text("Last interaction ${clock(it)}") }
                         if (observation.automaticStart) Text("Observation started at bridge end.")
                         if (observation.fallback == "WAITING") Text("Bridge unfinished")
@@ -258,27 +278,17 @@ fun NightSummaryScreen(
                     }
                     WearableSection(state, clock, onSyncWearable, onOpenHealthConnect)
                     SweetSpotSection(state, clock, onAdopt)
-                    VoiceMemoSection(state, clock, onToggleMemo, onSeekMemo, onDeleteMemo)
                     if (state.trace == null) EventList(record, state.sweetSpots, clock)
-                    Journal(record.tags, state.noteInput, onTagToggled, onNoteChange)
-                    if (record.recallStatus != RecallStatus.COMPLETE) {
-                        OutlinedButton(
-                            onClick = onSaveRecall,
-                            modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("recall_commit"),
-                        ) {
-                            Text(stringResource(R.string.recall_commit))
-                        }
-                    }
                 } else if (!state.loading) {
                     Text(
                         text = stringResource(R.string.summary_unavailable),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = PracticeHeading,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (record == null || state.surface != JournalSurface.RECALL) {
-                    InstrumentPrimaryButton(
-                        text = stringResource(R.string.summary_done),
+                    PracticeButton(
+                        label = stringResource(R.string.summary_done),
                         onClick = onDone,
                         modifier = Modifier.fillMaxWidth().testTag("summary_done"),
                     )
@@ -325,7 +335,7 @@ private fun WearableSection(
         HealthAccess.GRANTED -> {
             val stages = state.sleepStages ?: return
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("summary_wearable")) {
-                Text(stringResource(R.string.summary_wearable_heading), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.summary_wearable_heading), style = PracticeHeading)
                 SleepProvenance(
                     trace = state.trace,
                     readAtWall = state.sleepReadAtWall,
@@ -358,7 +368,7 @@ private fun WearableSection(
 private fun SweetSpotSection(state: NightSummaryUiState, clock: (Long) -> String, onAdopt: (SweetSpot) -> Unit) {
     val record = state.record ?: return
     if (record.bookmarks.isEmpty()) return
-    Text(stringResource(R.string.summary_sweet_spot_heading), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.summary_sweet_spot_heading), style = PracticeHeading)
     if (state.sweetSpots.isEmpty()) {
         Text(
             text = stringResource(R.string.summary_sweet_spot_none),
@@ -419,7 +429,7 @@ private fun VoiceMemoSection(
     onDelete: (String) -> Unit,
 ) {
     if (state.memos.isEmpty()) return
-    Text(stringResource(R.string.summary_memos_heading), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.summary_memos_heading), style = PracticeHeading)
     Text(
         text = stringResource(R.string.summary_memos_hint),
         style = MaterialTheme.typography.bodyMedium,
@@ -499,12 +509,47 @@ private fun VoiceMemoRow(
     }
 }
 
+/** Historical records store wall timestamps only. Never infer delivery from missing rows. */
+internal fun precedingEvents(events: List<NightLogEvent>, mark: NightLogEvent): List<NightLogEvent> =
+    events.filter {
+        it.kind != NightEventKind.USER_BOOKMARK && it.atWall in (mark.atWall - 600_000L) until mark.atWall
+    }.sortedBy { it.atWall }
+
+@Composable
+private fun BookmarkContext(record: NightRecord, clock: (Long) -> String) {
+    val marks = remember(record.events) { record.events.filter { it.kind == NightEventKind.USER_BOOKMARK } }
+    if (marks.isEmpty()) return
+    var expanded by rememberSaveable(record.id) { mutableStateOf<Int?>(null) }
+    HorizontalDivider()
+    Text(stringResource(R.string.recall_before), style = PracticeHeading)
+    Text(stringResource(R.string.recall_window), style = MaterialTheme.typography.bodyMedium)
+    Column {
+        marks.forEachIndexed { index, mark ->
+            TextButton(
+                onClick = { expanded = if (expanded == index) null else index },
+                modifier = Modifier.fillMaxWidth().testTag("mark_context_$index"),
+            ) {
+                Text(clock(mark.atWall) + " · " + eventLabel(mark), Modifier.weight(1f))
+                Text(stringResource(if (expanded == index) R.string.recall_hide else R.string.recall_view))
+            }
+            if (expanded == index) {
+                val previous = remember(record.events, mark) { precedingEvents(record.events, mark) }
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).testTag("mark_history_$index"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (previous.isEmpty()) Text(stringResource(R.string.recall_no_events))
+                    previous.forEach { Text(clock(it.atWall) + " · " + eventLabel(it)) }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun EventList(record: NightRecord, spots: List<SweetSpot>, clock: (Long) -> String) {
     val events = record.events.filter { it.kind != NightEventKind.CONDITIONING_PULSE }
     if (events.isEmpty()) return
     val highlighted = spots.map { it.cue }.toSet()
-    Text(stringResource(R.string.summary_events_heading), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.summary_events_heading), style = PracticeHeading)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         events.forEachIndexed { i, event ->
             Text(
@@ -521,6 +566,7 @@ private fun EventList(record: NightRecord, spots: List<SweetSpot>, clock: (Long)
 private fun eventLabel(event: NightLogEvent): String {
     val level = event.levelDb
     if (event.deliveryStatus == "LEGACY_ATTEMPT") return "Earlier cue attempt · Delivery unknown"
+    if (event.deliveryStatus == "CLAIMED") return stringResource(R.string.recall_unconfirmed)
     if (event.deliveryStatus == "DELIVERY_UNCERTAIN") return "Cue attempted · Delivery uncertain"
     if (event.deliveryStatus == "SKIPPED") return "Cue skipped · ${event.suppressionReason?.lowercase()}"
     return when (event.kind) {
@@ -554,7 +600,7 @@ private fun Journal(
     onTagToggled: (NightTag) -> Unit,
     onNoteChange: (String) -> Unit,
 ) {
-    Text(stringResource(R.string.summary_journal_heading), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.summary_journal_heading), style = PracticeHeading)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NightTag.entries.forEach { tag ->
             FilterChip(

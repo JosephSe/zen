@@ -1,5 +1,9 @@
 package dev.zen.feature.liminal.ui.night
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.zen.core.designsystem.component.PracticeHeading
+import dev.zen.core.designsystem.component.PracticeTitle
+import dev.zen.core.designsystem.component.PracticeButton
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -373,6 +377,7 @@ private fun NightContent(
                         }
                     }
                     HoldToConfirmButton(
+                        shape = RoundedCornerShape(50),
                         label = stringResource(R.string.night_hold_end),
                         onConfirm = onEnd,
                         enabled = !blindState.awaitingReleaseAfterReveal,
@@ -392,8 +397,8 @@ private fun NightContent(
                     OutlinedButton(
                         onClick = { blindController.hideControls() },
                         border = BorderStroke(1.dp, NightSafeAccent),
-                        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black, contentColor = NightSafePrimaryText),
-                        modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("night_return_darkness"),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = NightSafePrimaryText, contentColor = Color.Black),
+                        modifier = Modifier.fillMaxWidth().zenMinTouchTarget(56.dp).testTag("night_return_darkness"),
                     ) {
                         Text(stringResource(R.string.night_return_darkness))
                     }
@@ -414,19 +419,27 @@ private fun NightStatusText(model: NightScreenModel) {
             phaseLabel(model.phase)
         },
     )
-    val text =
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = phase,
+            style = PracticeHeading,
+            color = NightSafePrimaryText,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.testTag("night_status"),
+        )
         if (model.bookmarks > 0 && !model.recordingMemo) {
-            phase + " · " + pluralStringResource(R.plurals.night_bookmarks, model.bookmarks, model.bookmarks)
-        } else {
-            phase
+            Text(
+                text = pluralStringResource(R.plurals.night_bookmarks, model.bookmarks, model.bookmarks),
+                style = PracticeTitle,
+                color = NightSafePrimaryText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("night_bookmark_total"),
+            )
         }
-    Text(
-        text = text,
-        style = ZenTheme.typographyTokens.labelMono,
-        color = NightSafePrimaryText,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.testTag("night_status"),
-    )
+    }
 }
 
 @Composable
@@ -438,18 +451,15 @@ private fun NightComplete(onOpenSummary: () -> Unit) {
     ) {
         Text(
             text = stringResource(R.string.night_phase_finished),
-            style = MaterialTheme.typography.titleMedium,
+            style = PracticeTitle,
             color = NightSafePrimaryText,
             modifier = Modifier.testTag("night_complete"),
         )
-        OutlinedButton(
+        PracticeButton(
+            label = stringResource(R.string.night_open_summary),
             onClick = onOpenSummary,
-            border = BorderStroke(1.dp, NightSafeAccent),
-            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Black, contentColor = NightSafePrimaryText),
-            modifier = Modifier.zenMinTouchTarget().testTag("night_open_summary"),
-        ) {
-            Text(stringResource(R.string.night_open_summary))
-        }
+            modifier = Modifier.fillMaxWidth().testTag("night_open_summary"),
+        )
     }
 }
 

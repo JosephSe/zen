@@ -1,5 +1,10 @@
 package dev.zen.feature.liminal.ui.conditioning
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.zen.core.designsystem.component.PracticeHeading
+import dev.zen.core.designsystem.component.practiceDigits
+import dev.zen.core.designsystem.component.SessionAperture
+import dev.zen.core.designsystem.component.ApertureSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -23,7 +28,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.zen.core.common.DurationFormatter
 import dev.zen.core.designsystem.component.HoldToConfirmButton
-import dev.zen.core.designsystem.component.TimerRing
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.ui.night.NightScreenModel
@@ -57,7 +61,7 @@ fun ConditioningContent(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = stringResource(R.string.conditioning_title),
-                style = MaterialTheme.typography.titleMedium,
+                style = PracticeHeading,
                 color = dim,
             )
             Text(
@@ -67,9 +71,8 @@ fun ConditioningContent(
                 textAlign = TextAlign.Center,
             )
         }
-        TimerRing(
-            progress = model.conditioningProgress,
-            breathing = true,
+        SessionAperture(
+            spec = ApertureSpec.Timed(progress = model.conditioningProgress, waveElevation = null),
             dimmed = true,
             modifier =
             Modifier
@@ -81,7 +84,7 @@ fun ConditioningContent(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = DurationFormatter.formatCountdown(model.conditioningRemainingMs),
-                    style = ZenTheme.typographyTokens.timerMedium,
+                    style = ZenTheme.typographyTokens.timerMedium.practiceDigits(),
                     color = dim,
                     modifier = Modifier.testTag("conditioning_countdown"),
                 )
@@ -102,6 +105,7 @@ fun ConditioningContent(
             )
             QuietAction(model, onQuiet)
             HoldToConfirmButton(
+                shape = RoundedCornerShape(50),
                 label = stringResource(R.string.night_hold_end),
                 onConfirm = onEnd,
                 onHoldStart = onHoldStart,

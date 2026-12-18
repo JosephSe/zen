@@ -632,18 +632,7 @@ fun TelemetryRow(
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
     leadingValue: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
+    val reading: @Composable () -> Unit = {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -654,6 +643,21 @@ fun TelemetryRow(
                 style = ZenTheme.typographyTokens.labelMono,
                 color = valueColor,
             )
+        }
+    }
+    val caption: @Composable (Modifier) -> Unit = { layout ->
+        Text(label, layout, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (isLargeFontScale()) {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            caption(Modifier)
+            reading()
+        }
+    } else {
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            caption(Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            reading()
         }
     }
 }

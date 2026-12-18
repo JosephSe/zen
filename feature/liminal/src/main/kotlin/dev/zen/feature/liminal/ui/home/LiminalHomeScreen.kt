@@ -1,38 +1,41 @@
 package dev.zen.feature.liminal.ui.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.audio.BellCatalog
-import dev.zen.core.designsystem.component.InstrumentCard
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeHeader
+import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.core.designsystem.theme.ZenDimens
-import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.AcousticProfile
@@ -83,30 +86,26 @@ fun LiminalHomeScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             if (!embeddedInShell) {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.liminal_feature_title)) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                PracticeHeader(
+                    title = stringResource(R.string.liminal_profiles_heading),
+                    backLabel = stringResource(R.string.cd_back),
+                    onBack = onBack,
                 )
             }
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
+        bottomBar = {
+            PracticeButton(
+                label = stringResource(R.string.liminal_new_profile),
                 onClick = onNewProfile,
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.liminal_new_profile)) },
-                modifier = Modifier.testTag("liminal_new_profile"),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding()
+                    .padding(horizontal = ZenDimens.ScreenPadding, vertical = 12.dp).testTag("liminal_new_profile"),
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).testTag("liminal_home_list"),
-            contentPadding = PaddingValues(start = ZenDimens.ScreenPadding, end = ZenDimens.ScreenPadding, top = 8.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = ZenDimens.ScreenPadding, end = ZenDimens.ScreenPadding, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(ZenDimens.CardSpacing),
         ) {
             item(key = "intro") {
@@ -116,61 +115,60 @@ fun LiminalHomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            items(items = state.profiles, key = { it.id }) { profile ->
+                ProfileCard(profile = profile, onClick = { onOpenProfile(profile.id) })
+            }
             item(key = "nights") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider()
+                Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.nightRunning) {
                         Button(
                             onClick = onOpenNight,
                             modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("liminal_return_night"),
                         ) { Text(stringResource(R.string.liminal_return_night)) }
                     } else {
-                        Button(
+                        OutlinedButton(
                             onClick = onPlanNight,
                             enabled = state.profiles.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("liminal_plan_night"),
                         ) { Text(stringResource(R.string.liminal_plan_night)) }
                     }
-                    OutlinedButton(
+                    TextButton(
                         onClick = onOpenHistory,
                         modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("liminal_history"),
                     ) { Text(stringResource(R.string.night_history_title)) }
-                    OutlinedButton(
+                    TextButton(
                         onClick = onOpenInsights,
                         modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("liminal_insights"),
                     ) { Text(stringResource(R.string.liminal_insights)) }
                 }
             }
-            item(key = "heading") {
-                Text(
-                    text = stringResource(R.string.liminal_profiles_heading),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-            items(items = state.profiles, key = { it.id }) { profile ->
-                ProfileCard(profile = profile, onClick = { onOpenProfile(profile.id) })
-            }
+
         }
     }
 }
 
 @Composable
 private fun ProfileCard(profile: AcousticProfile, onClick: () -> Unit) {
-    InstrumentCard(
-        onClick = onClick,
-        modifier = Modifier.testTag("liminal_profile_${profile.id}"),
+    HorizontalDivider()
+    Row(
+        Modifier.fillMaxWidth().testTag("liminal_profile_${profile.id}")
+            .clickable(role = Role.Button, onClick = onClick).padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = profile.name, style = MaterialTheme.typography.titleMedium)
-        Text(
-            text =
-            stringResource(
-                R.string.liminal_profile_summary,
-                BellCatalog.displayName(profile.totemSoundId),
-                formatDb(profile.whisperFloorDb),
-                formatDb(profile.cueLevelDb),
-            ),
-            style = ZenTheme.typographyTokens.labelMono,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(profile.name, style = PracticeHeading)
+            Text(
+                text = stringResource(
+                    R.string.liminal_profile_summary,
+                    BellCatalog.displayName(profile.totemSoundId),
+                    formatDb(profile.whisperFloorDb),
+                    formatDb(profile.cueLevelDb),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
     }
 }

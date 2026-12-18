@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,8 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -29,11 +32,13 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,8 +46,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,20 +57,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.audio.ResonanceCatalog
 import dev.zen.core.designsystem.component.BridgeAudition
 import dev.zen.core.designsystem.component.InstrumentAxis
-import dev.zen.core.designsystem.component.PrimaryAction
-import dev.zen.core.designsystem.component.SequenceScore
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeHeader
+import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.ZenDimens
@@ -77,15 +84,15 @@ import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SadhanaScaler
 import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SequenceRules
-import dev.zen.feature.sequences.domain.toScoreItems
 import dev.zen.feature.sequences.domain.toSessionPlan
 import dev.zen.feature.sequences.domain.truthfulSummaryLabel
+import dev.zen.feature.sequences.ui.list.DepthStops
 import dev.zen.feature.sequences.ui.start.LocalArrivalStart
 import dev.zen.feature.sequences.ui.start.StartDepthSheet
 import dev.zen.feature.sequences.ui.start.depthPreviews
+import java.time.Instant
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import java.time.Instant
 
 @Composable
 fun SequenceEditorRouteScreen(
@@ -134,19 +141,11 @@ fun SequenceEditorScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        stringResource(if (uiState.isUnsavedDraft) R.string.editor_title_new else R.string.editor_title_edit),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.zenMinTouchTarget()) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
+            PracticeHeader(
+                title = stringResource(if (uiState.isUnsavedDraft) R.string.editor_title_new else R.string.editor_title_edit),
+                backLabel = stringResource(R.string.cd_back),
+                onBack = onBack,
+                titleStyle = if (isLargeFontScale()) MaterialTheme.typography.titleMedium else PracticeHeading,
                 actions = {
                     IconButton(
                         onClick = actions::undo,
@@ -157,8 +156,12 @@ fun SequenceEditorScreen(
                     }
                     val startLabel = stringResource(R.string.sequences_start)
                     // At a large font the word would push the title out of the bar: the icon alone, labelled.
-                    val iconOnly = isLargeFontScale()
+                    val iconOnly = isLargeFontScale() || LocalConfiguration.current.screenWidthDp < 400
                     FilledTonalButton(
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.onBackground,
+                            contentColor = MaterialTheme.colorScheme.background,
+                        ),
                         onClick = { startSheetOpen = true },
                         enabled = uiState.isEditable,
                         modifier =
@@ -172,7 +175,6 @@ fun SequenceEditorScreen(
                         if (!iconOnly) Text(startLabel, modifier = Modifier.padding(start = 6.dp))
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -327,7 +329,7 @@ private fun EditorContent(
             )
         }
         item(key = "stages_header") {
-            SectionLabel(stringResource(R.string.editor_stages_header))
+            Text(stringResource(R.string.editor_stages_header), style = PracticeHeading)
         }
         itemsIndexed(uiState.stages, key = { _, item -> item.uiKey }) { index, editorStage ->
             ReorderableItem(reorderState, key = editorStage.uiKey) { isDragging ->
@@ -434,6 +436,8 @@ private fun EditorHeader(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = name,
+            shape = RoundedCornerShape(18.dp),
+            textStyle = PracticeHeading,
             onValueChange = {
                 name = it
                 onNameChange(it)
@@ -444,7 +448,7 @@ private fun EditorHeader(
             modifier = Modifier.fillMaxWidth().testTag("editor_name"),
         )
         Text(
-            text = scaledPreview.truthfulSummaryLabel(),
+            text = scaledPreview.truthfulSummaryLabel().replace(" + ", " · "),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("editor_summary"),
@@ -473,29 +477,9 @@ private fun EditorDepthPreviewBar(
     ) {
         InstrumentAxis()
         SectionLabel(stringResource(R.string.editor_preview_depth_label))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SadhanaDepth.entries.forEach { depth ->
-                val label =
-                    stringResource(
-                        when (depth) {
-                            SadhanaDepth.SHORT -> R.string.depth_short
-                            SadhanaDepth.DAILY -> R.string.depth_daily
-                            SadhanaDepth.DEEP -> R.string.depth_deep
-                        },
-                    )
-                FilterChip(
-                    selected = selectedDepth == depth,
-                    onClick = { onSelectDepth(depth) },
-                    label = { Text(label) },
-                    modifier = Modifier.zenMinTouchTarget().testTag("editor_preview_depth_${depth.name}"),
-                )
-            }
-        }
-        PrimaryAction(
-            text = stringResource(R.string.editor_begin_with_values),
+        DepthStops(selectedDepth, "editor_preview_depth", onSelectDepth)
+        PracticeButton(
+            label = stringResource(R.string.editor_begin_with_values),
             onClick = onBeginWithDepth,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().testTag("editor_begin_with_preview"),
@@ -528,16 +512,33 @@ private fun StageRow(
         colors =
         CardDefaults.cardColors(
             containerColor =
-            if (isDragging) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+            if (isDragging) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.background,
         ),
-        border =
-        BorderStroke(
-            width = 1.dp,
-            color = if (isDragging) MaterialTheme.colorScheme.primary else ZenTheme.colors.cardBorder,
-        ),
+        border = if (isDragging) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)) {
+        HorizontalDivider()
+        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            val large = isLargeFontScale()
+            val stageName: @Composable (Modifier) -> Unit = { field ->
+                TextField(
+                    value = name,
+                    textStyle = MaterialTheme.typography.titleMedium,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ),
+                    onValueChange = {
+                        name = it.replace('\n', ' ')
+                        onNameChange(name)
+                    },
+                    maxLines = 3,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    placeholder = { Text(placeholder) },
+                    modifier = field.testTag("stage_name_$index"),
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 dragHandle()
                 Text(
@@ -546,16 +547,7 @@ private fun StageRow(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(end = 8.dp),
                 )
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        onNameChange(it)
-                    },
-                    singleLine = true,
-                    placeholder = { Text(placeholder) },
-                    modifier = Modifier.weight(1f).testTag("stage_name_$index"),
-                )
+                if (large) Spacer(Modifier.weight(1f)) else stageName(Modifier.weight(1f))
                 IconButton(
                     onClick = onDelete,
                     enabled = canDelete,
@@ -567,18 +559,21 @@ private fun StageRow(
                     )
                 }
             }
+            if (large) stageName(Modifier.fillMaxWidth())
             FlowRow(
-                modifier = Modifier.padding(start = 52.dp, end = 8.dp),
+                modifier = Modifier.padding(start = if (large) 0.dp else 52.dp, end = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 AssistChip(
+                    shape = CircleShape,
                     onClick = onOpenSpec,
                     label = { Text(specChipLabel(editorStage.stage.spec)) },
                     modifier = Modifier.testTag("spec_chip_$index"),
                 )
                 AssistChip(
+                    shape = CircleShape,
                     onClick = onOpenBell,
                     label = { Text(bellLabel) },
                     leadingIcon = { Icon(Icons.Rounded.NotificationsNone, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -607,7 +602,7 @@ private fun SequenceSettingsSection(
     var expanded by rememberSaveable { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
     ) {
         Row(
             modifier =
@@ -619,7 +614,7 @@ private fun SequenceSettingsSection(
                 .testTag("editor_settings_toggle"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.editor_settings_header), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.editor_settings_header), style = PracticeHeading, modifier = Modifier.weight(1f))
             Icon(
                 if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                 contentDescription = stringResource(if (expanded) R.string.cd_collapse else R.string.cd_expand),
@@ -675,6 +670,7 @@ private fun SequenceSettingsSection(
                     FlowRow {
                         ResonanceCatalog.bowls.forEach { bowl ->
                             AssistChip(
+                    shape = CircleShape,
                                 onClick = { actions.setBridge(bowl.sourceSoundId) },
                                 label = { Text(ResonanceCatalog.pitch(bowl)) },
                             )
@@ -692,6 +688,7 @@ private fun SequenceSettingsSection(
                 }
                 SectionLabel(stringResource(R.string.editor_final_bell))
                 AssistChip(
+                    shape = CircleShape,
                     onClick = { onOpenBell(BellTarget.Final) },
                     label = { Text(bellChipLabel(uiState.finalBell)) },
                     modifier = Modifier.testTag("final_bell_chip"),
