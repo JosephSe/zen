@@ -158,6 +158,14 @@ constructor(
         }
     }
 
+    fun onPostBellAfterglowChanged(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.update { it.copy(postBellAfterglow = enabled) } }
+    }
+
+    fun onFeelMyPlaceChanged(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.update { it.copy(feelMyPlace = enabled) } }
+    }
+
     fun onKeepScreenOnChanged(keepScreenOn: Boolean) {
         viewModelScope.launch {
             settingsRepository.setKeepScreenOn(keepScreenOn)

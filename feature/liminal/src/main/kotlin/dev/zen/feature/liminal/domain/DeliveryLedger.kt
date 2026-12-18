@@ -22,13 +22,31 @@ data class LedgerRow(
 )
 
 object DeliveryLedgerMapper {
+    /**
+     * Playback rows that share a cue collapse to the strongest terminal status
+     * (`EMITTED` over `SKIPPED` over `UNCERTAIN`), independent of input order.
+     * Deferrals stay beside that outcome. Legacy rows keep their event id, or a
+     * list index when the database stored none, so equal timestamps do not merge.
+     */
     fun rows(events: List<NightLogEvent>): List<LedgerRow> {
-        val mapped = events.mapNotNull { event -> rowOf(event) }
-        val seenCues = HashSet<String>()
-        return mapped.filter { row ->
+        val playbackAt = HashMap<String, Int>()
+        val out = ArrayList<LedgerRow>(events.size)
+        events.forEachIndexed { index, event ->
+            val row = rowOf(event, index) ?: return@forEachIndexed
             val cue = row.cueUuid
-            if (cue.isNullOrBlank()) true else seenCues.add(cue)
-        }.distinctBy { it.id }
+            if (row.status == LedgerStatus.DEFERRED || cue == null) {
+                if (out.none { it.id == row.id }) out += row
+                return@forEachIndexed
+            }
+            val existing = playbackAt[cue]
+            if (existing == null) {
+                playbackAt[cue] = out.size
+                out += row.copy(id = cue)
+            } else if (rank(row.status) > rank(out[existing].status)) {
+                out[existing] = row.copy(id = cue)
+            }
+        }
+        return out
     }
 
     fun statusOf(deliveryStatus: String?): LedgerStatus = when (deliveryStatus) {
@@ -37,7 +55,14 @@ object DeliveryLedgerMapper {
         else -> LedgerStatus.UNCERTAIN
     }
 
-    private fun rowOf(event: NightLogEvent): LedgerRow? {
+    private fun rank(status: LedgerStatus): Int = when (status) {
+        LedgerStatus.EMITTED -> 3
+        LedgerStatus.SKIPPED -> 2
+        LedgerStatus.UNCERTAIN -> 1
+        LedgerStatus.DEFERRED -> 0
+    }
+
+    private fun rowOf(event: NightLogEvent, index: Int): LedgerRow? {
         val status = when (event.kind) {
             NightEventKind.GHOST_CUE_DEFERRED -> LedgerStatus.DEFERRED
 
@@ -53,8 +78,12 @@ object DeliveryLedgerMapper {
             else -> return null
         }
         val cue = event.cueUuid?.takeIf { it.isNotBlank() }
-        val id = cue ?: event.eventUuid?.takeIf { it.isNotBlank() }
-            ?: "legacy:${event.kind.name}:${event.atWall}:${event.windowIndex}:${event.pulseIndex}:$status"
+        val eventId = event.eventUuid?.takeIf { it.isNotBlank() }
+        val id = when {
+            status == LedgerStatus.DEFERRED -> eventId ?: "defer:$index:${cue ?: event.atWall}"
+            eventId != null -> eventId
+            else -> "legacy:${event.kind.name}:${event.atWall}:${event.windowIndex}:${event.pulseIndex}:${event.levelDb}:${event.audioMemo}:${event.eventDetail}:$status"
+        }
         return LedgerRow(id, event.atWall, status, cue)
     }
 }

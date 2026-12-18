@@ -68,6 +68,14 @@ class BlindInputController(
         onActionCallback = callback
     }
 
+    fun setShielded(on: Boolean) {
+        reducer.setShielded(on)
+    }
+
+    fun setWhisperEnabled(on: Boolean) {
+        reducer.whisperEnabled = on
+    }
+
     fun configure(mode: BlindInputMode, voiceEnabled: Boolean) {
         val action = reducer.configure(mode, voiceEnabled, lastUptimeMs)
         syncAndNotify(action)

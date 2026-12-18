@@ -233,8 +233,16 @@ constructor(
                 ) {
                     return NightStartResult.NEEDS_CALIBRATION
                 }
+                if (LiminalTimeline.scheduleBlocker(config, clock.elapsedRealtime(), clock.currentTimeMillis()) != null) {
+                    return NightStartResult.NOT_SCHEDULABLE
+                }
                 if (!coordinator.tryAcquire(ActivePracticeType.LIMINAL)) return@withLock false
-                val ok = commit(UUID.randomUUID().toString(), LiminalTimeline.start(config, clock.elapsedRealtime(), clock.currentTimeMillis()))
+                val ok = try {
+                    commit(UUID.randomUUID().toString(), LiminalTimeline.start(config, clock.elapsedRealtime(), clock.currentTimeMillis()))
+                } catch (thrown: Throwable) {
+                    coordinator.release(ActivePracticeType.LIMINAL)
+                    throw thrown
+                }
                 if (!ok) {
                     coordinator.release(ActivePracticeType.LIMINAL)
                     return@withLock false

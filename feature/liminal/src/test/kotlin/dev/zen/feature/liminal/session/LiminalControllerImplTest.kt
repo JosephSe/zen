@@ -38,6 +38,7 @@ import dev.zen.feature.liminal.data.BridgeStore
 import dev.zen.feature.liminal.data.VoiceMemoStore
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.CalibrationFingerprint
+import dev.zen.feature.liminal.domain.CueKind
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.LiminalTimeline
@@ -73,6 +74,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.Instant
+import java.time.ZoneOffset
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
@@ -380,6 +383,23 @@ class LiminalControllerImplTest {
         assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.LIMINAL)
         assertThat(serviceStarts).isEqualTo(1)
         assertThat(played()).isEmpty()
+    }
+
+    @Test
+    fun start_expiredSingleChimeReleasesNothingAndDoesNotThrow() = runTest {
+        val owner = controller()
+        val minute = Instant.ofEpochMilli(wall0).atZone(ZoneOffset.UTC).let { it.hour * 60 + it.minute + 1 }
+        val plan = config().copy(
+            runBedtimeConditioning = false,
+            silenceGate = 2.hours,
+            singleChimeSlot = 2,
+            contract = SilenceContract(cutoffMinute = minute, zone = "UTC"),
+        )
+        assertThat(LiminalTimeline.scheduleBlocker(plan, t0, wall0)).isNotNull()
+        assertThat(LiminalTimeline.start(plan, t0, wall0).pendingCues.none { it.kind == CueKind.GHOST }).isTrue()
+        assertThat(owner.start(plan)).isEqualTo(NightStartResult.NOT_SCHEDULABLE)
+        assertThat(coordinator.activePractice.value).isEqualTo(ActivePracticeType.NONE)
+        assertThat(owner.night.value).isNull()
     }
 
     @Test

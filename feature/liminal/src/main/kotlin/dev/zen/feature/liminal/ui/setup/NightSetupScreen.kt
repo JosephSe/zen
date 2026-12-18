@@ -236,6 +236,7 @@ fun NightSetupScreen(
             }
             OutputContract(choices, onContract)
             if (state.rejected) Text("Sound unavailable. Check Floor Finder and the current route, or select Capture only.")
+            state.scheduleNote?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("setup_schedule_note")) }
 
             if (!state.choices.captureOnly) {
                 PracticeSection("Sound check") {

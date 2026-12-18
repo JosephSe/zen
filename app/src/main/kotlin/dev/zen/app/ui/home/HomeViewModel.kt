@@ -39,8 +39,10 @@ import dev.zen.feature.liminal.domain.CalibrationFingerprintMatcher
 import dev.zen.feature.liminal.domain.CalibrationMatch
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
+import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightPhase
+import dev.zen.feature.liminal.domain.NightPlans
 import dev.zen.feature.liminal.domain.NightPlayback
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.SilenceContract
@@ -116,10 +118,10 @@ enum class NightLevel { QUIET, ONE, STANDARD }
 /** A temporary ceiling on the saved plan. A silent preference always wins. */
 internal data class NightBudget(val level: NightLevel, val windows: Int, val pulses: Int, val conditioning: Boolean)
 
-internal fun nightBudget(level: NightLevel, captureOnly: Boolean, pulses: Int, conditioning: Boolean): NightBudget = when {
+internal fun nightBudget(level: NightLevel, captureOnly: Boolean, pulses: Int, conditioning: Boolean, windows: Int = 3): NightBudget = when {
     captureOnly || level == NightLevel.QUIET -> NightBudget(NightLevel.QUIET, 0, 0, false)
     level == NightLevel.ONE -> NightBudget(level, 1, 1, false)
-    else -> NightBudget(level, 3, pulses.coerceIn(1, 3), conditioning)
+    else -> NightBudget(level, windows.coerceIn(1, 3), pulses.coerceIn(1, 3), conditioning)
 }
 
 internal fun quickNightConfig(
@@ -141,19 +143,26 @@ internal fun quickNightConfig(
         } else {
             LiminalConfig.DEFAULT_SILENCE_GATE
         }
-    return LiminalConfig(
+    val cue = runCatching { WristCueMode.valueOf(settings.liminalWristCue) }.getOrDefault(WristCueMode.OFF)
+    val placement = PlacementMode.entries.find { it.name == settings.liminalPlacement }
+        ?: profile.calibratedPlacement
+    return NightPlans.build(
         mode = LiminalMode.PASSIVE_TLR,
         profile = profile,
+        placement = placement,
         silenceGate = gate,
-        placementMode = profile.calibratedPlacement,
         voiceRecall = settings.liminalVoiceRecall,
+        micGranted = true,
         glyphs = settings.silentGlyphs,
-        wristGate = wristAllowed && settings.liminalWristGate,
-        cueWindowCount = budget.windows.coerceAtLeast(1),
-        ladderPulsesPerWindow = budget.pulses.coerceAtLeast(1),
-        runBedtimeConditioning = budget.conditioning,
-        contract = SilenceContract(budget.level == NightLevel.QUIET, settings.cutoffMinute),
-        singleChimeSlot = if (budget.level == NightLevel.ONE) chimeSlot.coerceIn(0, 2) else null,
+        wristGate = settings.liminalWristGate,
+        wristAllowed = wristAllowed,
+        wristCue = cue,
+        pulses = settings.nightPulses,
+        conditioning = settings.nightConditioning,
+        captureOnly = settings.captureOnly || budget.level == NightLevel.QUIET,
+        cutoffMinute = settings.cutoffMinute,
+        windows = if (budget.level == NightLevel.ONE) 1 else settings.nightWindows.coerceIn(1, 3),
+        chimeSlot = if (budget.level == NightLevel.ONE) chimeSlot.coerceIn(0, 2) else null,
     )
 }
 
@@ -184,6 +193,8 @@ data class HomeUiState(
     val armErrorMessage: String? = null,
     /** Night whose recall is still unanswered. Null hides the Sanctum line. */
     val unfinishedRecallNightId: Long? = null,
+    val chimeSlot: Int = 0,
+    val nightWindows: Int = 3,
 ) {
     val canStartSit: Boolean
         get() = activePractice == ActivePracticeType.NONE && primarySequence != null
@@ -652,6 +663,8 @@ class HomeViewModel internal constructor(
                 liminalSummary = liminalUi,
                 nightPlan = profile?.let { quickNightConfig(NightLevel.STANDARD, core.settings, it, wristLink?.transportAvailable == true) },
                 captureOnly = core.settings.captureOnly || core.settings.liminalWristCue != "OFF", nightPulses = core.settings.nightPulses, nightConditioning = core.settings.nightConditioning, cutoffMinute = core.settings.cutoffMinute,
+                chimeSlot = core.settings.singleChimeSlot.coerceIn(0, 2),
+                nightWindows = core.settings.nightWindows.coerceIn(1, 3),
                 sitExceptions = sitExceptions,
                 tonightExceptions = tonightExceptions,
                 watchReachable = aux.watch,
@@ -711,7 +724,16 @@ class HomeViewModel internal constructor(
             return
         }
 
-        val config = quickNightConfig(level, latestSettings, profile, wristLink?.transportAvailable == true)
+        val slot = latestSettings.singleChimeSlot.coerceIn(0, 2)
+        val config = quickNightConfig(level, latestSettings, profile, wristLink?.transportAvailable == true, slot)
+        val elapsed = clock?.elapsedRealtime()
+        val wall = clock?.currentTimeMillis()
+        if (elapsed != null && wall != null) {
+            LiminalTimeline.scheduleBlocker(config, elapsed, wall)?.let { reason ->
+                armErrorMessage.value = reason
+                return
+            }
+        }
         stopTotemPreview()
         armingNight.value = true
         armErrorMessage.value = null
@@ -728,6 +750,10 @@ class HomeViewModel internal constructor(
                     NightStartResult.BUSY -> {
                         armErrorMessage.value = "Another practice is already running."
                     }
+
+                    NightStartResult.NOT_SCHEDULABLE -> {
+                        armErrorMessage.value = "That chime does not fit before the cutoff."
+                    }
                 }
             } catch (_: Exception) {
                 armErrorMessage.value = "Could not save tonight's plan. Nothing was armed."
@@ -735,6 +761,19 @@ class HomeViewModel internal constructor(
                 armingNight.value = false
             }
         }
+    }
+
+    fun rememberNightLevel(level: NightLevel) {
+        if (level == NightLevel.QUIET) return
+        val repo = settingsRepository ?: return
+        val windows = if (level == NightLevel.ONE) 1 else 3
+        viewModelScope.launch { repo.update { it.copy(nightWindows = windows) } }
+    }
+
+    fun selectChimeSlot(slot: Int) {
+        val repo = settingsRepository ?: return
+        val chosen = slot.coerceIn(0, 2)
+        viewModelScope.launch { repo.update { it.copy(singleChimeSlot = chosen) } }
     }
 
     fun onHoldStart() = haptics?.holdRamp()

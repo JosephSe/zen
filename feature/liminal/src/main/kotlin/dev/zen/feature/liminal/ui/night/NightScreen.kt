@@ -54,6 +54,7 @@ import dev.zen.core.common.BlindInputAction
 import dev.zen.core.common.BlindInputMode
 import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.common.ThemeMode
+import dev.zen.core.designsystem.component.FaceDownEffect
 import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.ImmersiveModeEffect
 import dev.zen.core.designsystem.component.KeepScreenOnEffect
@@ -198,6 +199,7 @@ private fun NightContent(
                 -> Unit
             }
         }
+    FaceDownEffect(active = true) { blindController.setShielded(it) }
     val blindState = blindController.state
     // Stop the current candidate on reveal. Spend another block only once an action is
     // selected or the user has put the controls away.

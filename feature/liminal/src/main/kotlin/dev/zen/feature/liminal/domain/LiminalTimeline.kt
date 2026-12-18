@@ -121,15 +121,15 @@ object LiminalTimeline {
                 val gateEnd = sleepStart + config.silenceGate.inWholeMilliseconds
                 val chosen = config.singleChimeSlot
                 laterCues = if (chosen != null) {
-                    val starts = LateRemSlots.starts(gateEnd, outputs.cutoffElapsed, STILLNESS_LEAD_MS)
-                    val at = starts.getOrNull(chosen.coerceIn(0, 2))
-                    if (at == null || at >= outputs.cutoffElapsed) emptyList() else ghostWindows(config, listOf(at))
+                    val at = LateRemSlots.candidates(gateEnd, outputs.cutoffElapsed, STILLNESS_LEAD_MS)
+                        .getOrNull(chosen.coerceIn(0, 2))
+                    if (at == null) emptyList() else ghostWindows(config, listOf(at))
                 } else {
                     val count = config.cueWindowCount.coerceIn(1, 3)
                     val slot = config.remWindowSpan.inWholeMilliseconds / count
                     ghostWindows(config, (0 until count).map { gateEnd + it * slot })
                 }
-                endsAt = laterCues.maxOf { it.atElapsed } + AFTERGLOW_MS
+                endsAt = laterCues.maxOfOrNull { it.atElapsed }?.plus(AFTERGLOW_MS) ?: outputs.cutoffElapsed
                 boundaries += NightBoundary(NightBoundaryKind.SILENCE_GATE_END, gateEnd)
                 boundaries += NightBoundary(NightBoundaryKind.NIGHT_END, endsAt)
             }
@@ -207,6 +207,32 @@ object LiminalTimeline {
                 stillnessSampling = false,
             )
         return NightTransition(withStillnessSample(deferred), null)
+    }
+
+    /**
+     * Why this passive plan cannot be armed, or null when it can.
+     * Empty and expired single-chime spans are a blocker, not a crash.
+     */
+    fun scheduleBlocker(config: LiminalConfig, nowElapsed: Long, nowWall: Long): String? {
+        if (config.contract.captureOnly || config.mode != LiminalMode.PASSIVE_TLR) return null
+        val cutoffElapsed = nowElapsed + (config.contract.cutoff(nowWall) - nowWall)
+        val gateEnd = gateEndElapsed(config, nowElapsed)
+        if (gateEnd >= cutoffElapsed) return "No chime fits before the cutoff. Move the cutoff later."
+        val slot = config.singleChimeSlot ?: return null
+        val at = LateRemSlots.candidates(gateEnd, cutoffElapsed, STILLNESS_LEAD_MS).getOrNull(slot.coerceIn(0, 2))
+        return if (at == null) "That slot is after the cutoff. Choose another, or move the cutoff later." else null
+    }
+
+    /** Elapsed starts for First, Middle and Last. Null means that slot is past the cutoff. */
+    fun chimeSlots(config: LiminalConfig, nowElapsed: Long, nowWall: Long): List<Long?> {
+        val cutoffElapsed = nowElapsed + (config.contract.cutoff(nowWall) - nowWall)
+        val gateEnd = gateEndElapsed(config, nowElapsed)
+        return LateRemSlots.candidates(gateEnd, cutoffElapsed, STILLNESS_LEAD_MS)
+    }
+
+    private fun gateEndElapsed(config: LiminalConfig, nowElapsed: Long): Long {
+        val sleepStart = if (config.runBedtimeConditioning) nowElapsed + CONDITIONING_MS else nowElapsed
+        return sleepStart + config.silenceGate.inWholeMilliseconds
     }
 
     /** The next exact alarm, or `null` once finished. */

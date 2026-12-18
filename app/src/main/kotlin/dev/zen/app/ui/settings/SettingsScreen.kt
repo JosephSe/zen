@@ -108,6 +108,8 @@ fun SettingsRouteScreen(
         onAudioOutputChanged = viewModel::onAudioOutputChanged,
         onVibrateWithBellChanged = viewModel::onVibrateWithBellChanged,
         onKeepScreenOnChanged = viewModel::onKeepScreenOnChanged,
+        onPostBellAfterglowChanged = viewModel::onPostBellAfterglowChanged,
+        onFeelMyPlaceChanged = viewModel::onFeelMyPlaceChanged,
         onZeroPhotonVeilChanged = viewModel::onZeroPhotonVeilChanged,
         onDimAfterSecondsChanged = viewModel::onDimAfterSecondsChanged,
         onShowCompletionNotificationChanged = viewModel::onShowCompletionNotificationChanged,
@@ -130,6 +132,8 @@ fun SettingsScreen(
     onAudioOutputChanged: (AudioOutput) -> Unit,
     onVibrateWithBellChanged: (Boolean) -> Unit,
     onKeepScreenOnChanged: (Boolean) -> Unit,
+    onPostBellAfterglowChanged: (Boolean) -> Unit = {},
+    onFeelMyPlaceChanged: (Boolean) -> Unit = {},
     onZeroPhotonVeilChanged: (Boolean) -> Unit,
     onDimAfterSecondsChanged: (Int) -> Unit,
     onShowCompletionNotificationChanged: (Boolean) -> Unit,
@@ -343,6 +347,20 @@ fun SettingsScreen(
                         checked = settings.zeroPhotonVeil,
                         onCheckedChange = onZeroPhotonVeilChanged,
                         switchTestTag = "zero_photon_veil_switch",
+                    )
+                    SettingsSwitchRow(
+                        title = "Sit inside the closing bell",
+                        subtitle = "Keep the screen black until the bowl reaches silence, plus a short breath. Off until you turn it on.",
+                        checked = settings.postBellAfterglow,
+                        onCheckedChange = onPostBellAfterglowChanged,
+                        switchTestTag = "post_bell_afterglow_switch",
+                    )
+                    SettingsSwitchRow(
+                        title = "Feel my place",
+                        subtitle = "A half-second hold on a counted sit answers with soft pulses and leaves the screen black.",
+                        checked = settings.feelMyPlace,
+                        onCheckedChange = onFeelMyPlaceChanged,
+                        switchTestTag = "feel_my_place_switch",
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(

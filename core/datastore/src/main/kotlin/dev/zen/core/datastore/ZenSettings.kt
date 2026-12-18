@@ -54,9 +54,17 @@ data class ZenSettings(
      * physical T60 listen confirms the decay, then Instrument can turn it on.
      */
     val postBellAfterglow: Boolean = false,
+    /** Zero-photon quarter readback on a manual Count stage. Off until the person opts in. */
+    val feelMyPlace: Boolean = false,
     val nightPulses: Int = 1,
     val cutoffMinute: Int = 480,
     val nightConditioning: Boolean = true,
+    /** Saved First / Middle / Last index for a one-chime night. */
+    val singleChimeSlot: Int = 0,
+    /** Ghost-chime windows. `1` with [singleChimeSlot] is the late-REM one-chime plan. */
+    val nightWindows: Int = 3,
+    /** Empty uses the profile's calibrated placement. */
+    val liminalPlacement: String = "",
 ) {
     val nightWindowSchedule: NightWindowSchedule
         get() = NightWindowSchedule(nightWindowStartMinutes, nightWindowEndMinutes)

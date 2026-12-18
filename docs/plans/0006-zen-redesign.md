@@ -216,9 +216,11 @@ Observe five returning practitioners without coaching. All five must predict ton
 
 ## Implementation status (18 December 2026)
 
-- [x] Slice 0 delivery ledger shared by trace, feedback, and sweet spots. Solid marks require player-confirmed `EMITTED`.
-- [x] Slice 1 vertical night stave and direct 1.5 s arm. The home review dialog is removed. The stave does not poll.
-- [x] Slice 2 afterglow, shield, whisper, cadence pack, and fit-rounds are in the domain and covered by JVM tests. Afterglow stays off until a physical listen.
-- [x] Slice 3 Room v14 fragment tables, harmonic lock, and `.zencapsule` seal/open.
-- [x] Slice 4 late-REM slot, bed-turn verdicts, and band-RMS advice.
-- [ ] Physical Pixel, Watch, mattress, and listening checks. See [0006-deviations.md](0006-deviations.md).
+Checked items are in the running app. Domain-only work stays unchecked. See [0006-deviations.md](0006-deviations.md).
+
+- [x] Slice 0 delivery ledger. Solid marks require player-confirmed `EMITTED`. A later receipt replaces an earlier claim. Deferrals stay. Legacy rows do not merge on timestamp alone.
+- [x] Slice 1 vertical night stave and direct 1.5 s arm. First, Middle, and Last share one plan with Night Setup. An expired slot explains the blocker and does not keep the practice claim.
+- [ ] Slice 2 afterglow, shield, and whisper have Instrument or foreground entry points. Cadence packing and fit-rounds stay domain-only. Afterglow stays off until a physical listen.
+- [ ] Slice 3 Room v14 fragment tables and harmonic lock exist. `.zencapsule` seal/open is version 2 and tested. SAF restore and the dream arranger are not on a screen.
+- [ ] Slice 4 late-REM slot is armed from the stave. Bed-turn sampling and acoustic-horizon capture are not on a screen.
+- [ ] Physical Pixel, Watch, mattress, and listening checks.

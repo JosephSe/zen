@@ -60,6 +60,7 @@ import dev.zen.core.common.BlindInputReducer
 import dev.zen.core.common.DurationFormatter
 import dev.zen.core.designsystem.component.ActivePracticeTheme
 import dev.zen.core.designsystem.component.ApertureSpec
+import dev.zen.core.designsystem.component.FaceDownEffect
 import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.ImmersiveModeEffect
 import dev.zen.core.designsystem.component.KeepScreenOnEffect
@@ -112,6 +113,8 @@ fun SessionRouteScreen(
             onSkip = if (model.arriving) viewModel::stopArrival else viewModel::skip,
             onEnd = viewModel::end,
             onCountTap = viewModel::countTap,
+            onWhisper = viewModel::onWhisper,
+            feelMyPlace = state.feelMyPlace,
             onHoldStart = viewModel::onHoldStart,
             onHoldCancel = viewModel::onHoldCancel,
             mutedOutput = state.mutedOutput,
@@ -143,11 +146,13 @@ fun SessionScreen(
     onHoldStart: () -> Unit = {},
     onHoldCancel: () -> Unit = {},
     mutedOutput: AudioOutput? = null,
+    onWhisper: () -> Unit = {},
+    feelMyPlace: Boolean = false,
 ) {
     ActivePracticeTheme {
         ActiveSit(
             model, veilEnabled, dimAfterSeconds, onTogglePause, onSkip, onEnd, onCountTap,
-            modifier, onHoldStart, onHoldCancel, mutedOutput,
+            modifier, onHoldStart, onHoldCancel, mutedOutput, onWhisper, feelMyPlace,
         )
     }
 }
@@ -165,6 +170,8 @@ private fun ActiveSit(
     onHoldStart: () -> Unit,
     onHoldCancel: () -> Unit,
     mutedOutput: AudioOutput?,
+    onWhisper: () -> Unit,
+    feelMyPlace: Boolean,
 ) {
     var veiled by remember { mutableStateOf(false) }
     var revealedFromVeil by remember { mutableStateOf(false) }
@@ -175,6 +182,7 @@ private fun ActiveSit(
     val delayMs = veilDelayMs(model.phase, dimAfterSeconds)
 
     val currentOnCountTap by rememberUpdatedState(onCountTap)
+    val currentOnWhisper by rememberUpdatedState(onWhisper)
     lateinit var veilBlindController: dev.zen.core.designsystem.component.BlindInputController
     val revealFromVeil: () -> Unit = {
         revealedFromVeil = true
@@ -187,10 +195,13 @@ private fun ActiveSit(
         rememberBlindInputController(mode = veilMode) { action ->
             when (action) {
                 BlindInputAction.COUNT_TAP -> currentOnCountTap()
+                BlindInputAction.WHISPER -> currentOnWhisper()
                 BlindInputAction.REVEAL_CONTROLS -> currentRevealFromVeil()
                 else -> Unit
             }
         }
+    LaunchedEffect(feelMyPlace) { veilBlindController.setWhisperEnabled(feelMyPlace && model.acceptsCountTaps) }
+    FaceDownEffect(active = true) { veilBlindController.setShielded(it) }
     val awaitingReleaseAfterReveal = veilBlindController.state.awaitingReleaseAfterReveal
 
     LaunchedEffect(veiled) {

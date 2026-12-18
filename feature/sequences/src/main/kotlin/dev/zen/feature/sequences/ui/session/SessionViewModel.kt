@@ -7,6 +7,7 @@ import dev.zen.core.audio.BellPlayer
 import dev.zen.core.audio.HapticCuePlayer
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.Clock
+import dev.zen.core.common.MalaWhisper
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.ZenSettings
 import dev.zen.feature.sequences.domain.InputAuthority
@@ -36,6 +37,7 @@ data class SessionUiState(
     val veilEnabled: Boolean = true,
     val dimAfterSeconds: Int = 10,
     val keepScreenOn: Boolean = true,
+    val feelMyPlace: Boolean = false,
     /** The bells' stream is at volume 0: this sit's bells are silent. */
     val mutedOutput: AudioOutput? = null,
 )
@@ -108,6 +110,12 @@ constructor(
         viewModelScope.launch { controller.recordCountTap() }
     }
 
+    fun onWhisper() {
+        val model = uiState.value.model ?: return
+        val pulses = MalaWhisper.pulses(model.currentCount, model.targetCount)
+        if (pulses > 0) haptics.whisper(pulses)
+    }
+
     fun onHoldStart() = haptics.holdRamp()
 
     fun onHoldCancel() = haptics.cancel()
@@ -133,6 +141,7 @@ constructor(
         veilEnabled = settings.zeroPhotonVeil,
         dimAfterSeconds = settings.dimAfterSeconds,
         keepScreenOn = settings.keepScreenOn,
+        feelMyPlace = settings.feelMyPlace,
     )
 
     private fun countStageRunning(active: ActiveSession?): Boolean {

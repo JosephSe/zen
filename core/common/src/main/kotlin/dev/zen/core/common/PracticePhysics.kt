@@ -100,14 +100,20 @@ object LateRemSlots {
         return minOf(spanMs / 4, floor)
     }
 
-    fun starts(gateEndMs: Long, cutoffMs: Long, stillnessMs: Long): List<Long> {
+    /** First, Middle, Last. A null entry is past the cutoff or the span has already closed. */
+    fun candidates(gateEndMs: Long, cutoffMs: Long, stillnessMs: Long): List<Long?> {
         val span = cutoffMs - gateEndMs
-        if (span <= 0) return emptyList()
+        if (span <= 0) return listOf(null, null, null)
         val usableEnd = cutoffMs - marginMs(span, stillnessMs)
         val usable = usableEnd - gateEndMs
-        if (usable < 0) return emptyList()
-        return (0..2).map { i -> gateEndMs + (i * usable) / 2 }.filter { it < cutoffMs }
+        if (usable < 0) return listOf(null, null, null)
+        return (0..2).map { i ->
+            val at = gateEndMs + (i * usable) / 2
+            if (at < cutoffMs) at else null
+        }
     }
+
+    fun starts(gateEndMs: Long, cutoffMs: Long, stillnessMs: Long): List<Long> = candidates(gateEndMs, cutoffMs, stillnessMs).filterNotNull()
 }
 
 /** Eyes-shut bed coupling check (plan 0006 D). Times are milliseconds from the start of the check. */
@@ -177,65 +183,110 @@ object AcousticHorizon {
     }
 }
 
-/** Passphrase-sealed archive bytes (plan 0006 Core M). No network and no storage permission. */
+/**
+ * Version 2 passphrase archive (plan 0006 Core M).
+ *
+ * `ZENC | version=2 | salt(16) | iv(12) | AES-256-GCM(manifest)`.
+ * The manifest is a big-endian stream: entry count as `u32`, then each name (`u16` length),
+ * body length (`u32`), SHA-256, and body. Lengths are bounded. The plaintext must be consumed
+ * exactly. Version 1 counted entries in one byte and is rejected.
+ */
 object ZenCapsule {
+    const val VERSION: Int = 2
+    const val MAX_ENTRIES = 4_096
+    const val MAX_NAME_BYTES = 1_024
+    const val MAX_ENTRY_BYTES = 32 * 1024 * 1024
     private val magic = byteArrayOf('Z'.code.toByte(), 'E'.code.toByte(), 'N'.code.toByte(), 'C'.code.toByte())
 
-    fun seal(passphrase: CharArray, entries: Map<String, ByteArray>): ByteArray {
-        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
-        val iv = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+    fun seal(passphrase: CharArray, entries: Map<String, ByteArray>): ByteArray = sealNamed(passphrase, entries.map { it.key to it.value })
+
+    fun sealNamed(passphrase: CharArray, entries: List<Pair<String, ByteArray>>): ByteArray {
+        require(entries.size <= MAX_ENTRIES) { "too many entries" }
+        require(entries.map { it.first }.distinct().size == entries.size) { "duplicate name" }
         val plain = pack(entries)
-        val cipher = encrypt(passphrase, salt, iv, plain)
-        plain.fill(0)
-        return magic + byteArrayOf(1) + salt + iv + cipher
+        return encryptFramed(passphrase, plain).also { plain.fill(0) }
+    }
+
+    fun sealTo(passphrase: CharArray, entries: Map<String, ByteArray>, out: java.io.OutputStream) {
+        val sealed = seal(passphrase, entries)
+        out.write(sealed)
+        sealed.fill(0)
     }
 
     fun open(passphrase: CharArray, sealed: ByteArray): Map<String, ByteArray> {
         require(sealed.size > 4 + 1 + 16 + 12) { "truncated" }
         require(sealed.copyOfRange(0, 4).contentEquals(magic)) { "not a capsule" }
+        val version = sealed[4].toInt() and 0xFF
+        require(version == VERSION) { "unsupported version $version" }
         val salt = sealed.copyOfRange(5, 21)
         val iv = sealed.copyOfRange(21, 33)
         val body = sealed.copyOfRange(33, sealed.size)
-        val plain = encrypt(passphrase, salt, iv, body, decrypt = true)
+        val plain = crypt(passphrase, salt, iv, body, decrypt = true)
         return unpack(plain).also { plain.fill(0) }
     }
 
-    private fun pack(entries: Map<String, ByteArray>): ByteArray {
-        val names = entries.keys.sorted()
+    fun openFully(passphrase: CharArray, input: java.io.InputStream): Map<String, ByteArray> {
+        val sealed = input.readBytes()
+        require(input.read() == -1) { "trailing input" }
+        return open(passphrase, sealed)
+    }
+
+    private fun pack(entries: List<Pair<String, ByteArray>>): ByteArray {
+        val ordered = entries.sortedBy { it.first.encodeToByteArray().decodeToString() }
         val out = java.io.ByteArrayOutputStream()
-        out.write(names.size)
-        for (name in names) {
+        val data = java.io.DataOutputStream(out)
+        data.writeInt(ordered.size)
+        for ((name, body) in ordered) {
             val bytes = name.encodeToByteArray()
-            out.write(bytes.size)
-            out.write(bytes)
-            val body = entries.getValue(name)
-            out.write((body.size ushr 24) and 0xFF)
-            out.write((body.size ushr 16) and 0xFF)
-            out.write((body.size ushr 8) and 0xFF)
-            out.write(body.size and 0xFF)
-            out.write(body)
+            require(bytes.isNotEmpty() && bytes.size <= MAX_NAME_BYTES) { "bad name" }
+            require(body.size <= MAX_ENTRY_BYTES) { "entry too large" }
+            data.writeShort(bytes.size)
+            data.write(bytes)
+            data.writeInt(body.size)
+            data.write(sha256(body))
+            data.write(body)
         }
+        data.flush()
         return out.toByteArray()
     }
 
-    private fun unpack(plain: ByteArray): Map<String, ByteArray> {
-        val input = java.io.ByteArrayInputStream(plain)
-        val count = input.read()
-        require(count >= 0) { "truncated" }
-        val out = LinkedHashMap<String, ByteArray>()
+    internal fun unpack(plain: ByteArray): Map<String, ByteArray> {
+        val input = java.io.DataInputStream(java.io.ByteArrayInputStream(plain))
+        val count = input.readInt()
+        require(count in 0..MAX_ENTRIES) { "bad count" }
+        val out = LinkedHashMap<String, ByteArray>(count)
+        var seen = 0
         repeat(count) {
-            val nameLen = input.read()
-            require(nameLen > 0) { "truncated" }
-            val name = ByteArray(nameLen).also { require(input.read(it) == nameLen) }
-            val size = (input.read() shl 24) or (input.read() shl 16) or (input.read() shl 8) or input.read()
-            require(size >= 0) { "truncated" }
-            val body = ByteArray(size).also { require(input.read(it) == size) }
-            out[name.decodeToString()] = body
+            val nameLen = input.readUnsignedShort()
+            require(nameLen in 1..MAX_NAME_BYTES) { "bad name" }
+            val nameBytes = ByteArray(nameLen)
+            input.readFully(nameBytes)
+            val size = input.readInt()
+            require(size in 0..MAX_ENTRY_BYTES) { "bad length" }
+            val digest = ByteArray(32)
+            input.readFully(digest)
+            val body = ByteArray(size)
+            input.readFully(body)
+            require(digest.contentEquals(sha256(body))) { "manifest mismatch" }
+            val name = nameBytes.decodeToString()
+            require(out.put(name, body) == null) { "duplicate name" }
+            seen++
         }
+        require(seen == count) { "truncated" }
+        require(input.read() == -1) { "trailing manifest" }
         return out
     }
 
-    private fun encrypt(passphrase: CharArray, salt: ByteArray, iv: ByteArray, body: ByteArray, decrypt: Boolean = false): ByteArray {
+    private fun encryptFramed(passphrase: CharArray, plain: ByteArray): ByteArray {
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val iv = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+        val cipher = crypt(passphrase, salt, iv, plain, decrypt = false)
+        return magic + byteArrayOf(VERSION.toByte()) + salt + iv + cipher
+    }
+
+    private fun sha256(body: ByteArray): ByteArray = java.security.MessageDigest.getInstance("SHA-256").digest(body)
+
+    private fun crypt(passphrase: CharArray, salt: ByteArray, iv: ByteArray, body: ByteArray, decrypt: Boolean): ByteArray {
         val spec = javax.crypto.spec.PBEKeySpec(passphrase, salt, 600_000, 256)
         val key = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec)
         spec.clearPassword()

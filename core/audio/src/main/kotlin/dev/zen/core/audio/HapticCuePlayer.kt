@@ -46,6 +46,9 @@ interface HapticCuePlayer {
     /** H9: Slow rise for `HoldToConfirmButton` progress. */
     fun holdRamp()
 
+    /** Zero-photon mala quarter: 160 ms lead, then [pulses] soft ticks. Does not count a bead. */
+    fun whisper(pulses: Int) = Unit
+
     /** Gentle 250 ms pulse with a bell strike. */
     fun bellPulse()
 
@@ -137,6 +140,19 @@ constructor(
             HapticPatterns.pausedFallback.toEffect()
         },
     )
+
+    override fun whisper(pulses: Int) {
+        if (pulses !in 1..4 || !supportsLowTick) return
+        val composition = VibrationEffect.startComposition()
+        repeat(pulses) { index ->
+            composition.addPrimitive(
+                VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                0.26f,
+                if (index == 0) 160 else 180,
+            )
+        }
+        vibrateTouch(composition.compose())
+    }
 
     override fun holdRamp() = vibrateTouch(
         if (supportsSlowRise) {

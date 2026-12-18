@@ -68,18 +68,26 @@ fun NightScore(config: LiminalConfig, now: Long = System.currentTimeMillis(), on
         }
         Text(label, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, color = ink)
         val names = listOf("First", "Middle", "Last")
+        val one = config.singleChimeSlot != null
+        val slots: List<Pair<Int, Long?>> = if (one) {
+            LiminalTimeline.chimeSlots(config, 0L, now).mapIndexed { index, at -> index to at?.let { now + it } }
+        } else {
+            plan.cueWalls.mapIndexed { index, at -> index to at }
+        }
         Column(Modifier.fillMaxWidth().testTag("night_stave"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Arm", style = mono, color = ink)
-            plan.cueWalls.forEachIndexed { index, at ->
-                val sounded = at < plan.cutoffWall && !quiet
-                val chosen = config.singleChimeSlot == null || config.singleChimeSlot == index
+            slots.forEach { (index, at) ->
+                val enabled = one && at != null && at < plan.cutoffWall && !quiet
+                val sounded = at != null && at < plan.cutoffWall && !quiet && (!one || config.singleChimeSlot == index)
+                val chosen = !one || config.singleChimeSlot == index
+                val label = if (at == null) "after cutoff" else time(at)
                 Text(
-                    "${if (sounded && chosen) "●" else "○"}  ${names.getOrElse(index) { "Slot" }}  ${time(at)}",
+                    "${if (sounded) "●" else "○"}  ${names.getOrElse(index) { "Slot" }}  $label",
                     style = mono,
-                    color = ink,
+                    color = if (at == null) ink.copy(alpha = 0.45f) else ink,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
-                        .clickable(enabled = config.singleChimeSlot != null || plan.cueWalls.size > 1) { onSlot(index) }
-                        .semantics { selected = chosen }
+                        .clickable(enabled = enabled) { onSlot(index) }
+                        .semantics { selected = chosen && sounded }
                         .testTag("night_slot_$index"),
                 )
             }

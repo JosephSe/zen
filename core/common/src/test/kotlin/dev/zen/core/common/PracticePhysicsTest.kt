@@ -92,6 +92,42 @@ class PracticePhysicsTest {
     }
 
     @Test
+    fun capsuleHoldsPastAByteCountUnicodeNamesAndRejectsBadInput() {
+        val pass = "a long passphrase".toCharArray()
+        val entries = LinkedHashMap<String, ByteArray>()
+        repeat(1_000) { index -> entries["n$index"] = byteArrayOf((index and 0xFF).toByte()) }
+        entries["名前.m4a"] = ByteArray(64 * 1024) { 9 }
+        val sealed = ZenCapsule.seal(pass, entries)
+        val opened = ZenCapsule.open(pass, sealed)
+        assertThat(opened).hasSize(1_001)
+        assertThat(opened.getValue("名前.m4a")).hasLength(64 * 1024)
+        assertThat(opened.getValue("n256")).hasLength(1)
+        for (count in listOf(255, 256, 257)) {
+            assertThat(opened.keys.count { it.startsWith("n") && it.removePrefix("n").toInt() < count }).isEqualTo(count)
+        }
+        assertThat(runCatching { ZenCapsule.open("wrong".toCharArray(), sealed) }.isFailure).isTrue()
+        assertThat(runCatching { ZenCapsule.open(pass, sealed.copyOf(sealed.size - 1)) }.isFailure).isTrue()
+        val other = sealed.copyOf()
+        other[4] = 9
+        assertThat(runCatching { ZenCapsule.open(pass, other) }.isFailure).isTrue()
+        assertThat(
+            runCatching { ZenCapsule.sealNamed(pass, listOf("a" to byteArrayOf(1), "a" to byteArrayOf(2))) }.isFailure,
+        ).isTrue()
+        val raw = java.io.ByteArrayOutputStream()
+        val data = java.io.DataOutputStream(raw)
+        data.writeInt(1)
+        data.writeShort(1)
+        data.write("a".encodeToByteArray())
+        data.writeInt(1)
+        data.write(ByteArray(32))
+        data.write(1)
+        data.write(99)
+        assertThat(runCatching { ZenCapsule.unpack(raw.toByteArray()) }.isFailure).isTrue()
+        val stream = java.io.ByteArrayInputStream(sealed)
+        assertThat(ZenCapsule.openFully(pass, stream)).hasSize(1_001)
+    }
+
+    @Test
     fun capsuleRoundTripsAndRejectsTampering() {
         val pass = "a long passphrase".toCharArray()
         val sealed = ZenCapsule.seal(pass, mapOf("manifest.json" to """{"schema":14}""".encodeToByteArray(), "a.m4a" to byteArrayOf(1, 2, 3, 4)))

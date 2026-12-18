@@ -135,6 +135,8 @@ fun HomeRouteScreen(
         onOpenNightSetup = onOpenNightSetup,
         onPreviewNight = viewModel::previewTotem,
         onArmTonight = { viewModel.armTonight(it, onArmed = onOpenNight) },
+        onChimeSlot = viewModel::selectChimeSlot,
+        onNightLevel = viewModel::rememberNightLevel,
         onHoldStart = viewModel::onHoldStart,
         onHoldCancel = viewModel::onHoldCancel,
         onOpenCalibration = onOpenCalibration,
@@ -190,6 +192,8 @@ fun SanctumScreen(
     onOpenJournal: () -> Unit,
     onOpenNightSetup: () -> Unit,
     onArmTonight: (NightLevel) -> Unit,
+    onChimeSlot: (Int) -> Unit = {},
+    onNightLevel: (NightLevel) -> Unit = {},
     onHoldStart: () -> Unit,
     onHoldCancel: () -> Unit,
     onOpenCalibration: (Long) -> Unit,
@@ -224,9 +228,17 @@ fun SanctumScreen(
     }
     var depth by rememberSaveable { mutableStateOf(SadhanaDepth.DAILY) }
     var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var level by rememberSaveable(uiState.captureOnly) { mutableStateOf(NightLevel.STANDARD) }
+    var level by rememberSaveable(uiState.captureOnly, uiState.nightWindows) {
+        mutableStateOf(
+            when {
+                uiState.captureOnly -> NightLevel.QUIET
+                uiState.nightWindows <= 1 -> NightLevel.ONE
+                else -> NightLevel.STANDARD
+            },
+        )
+    }
     val sequence = uiState.practices.find { it.id.value == selectedId } ?: uiState.primarySequence?.sequence
-    val budget = nightBudget(level, uiState.captureOnly, uiState.nightPulses, uiState.nightConditioning)
+    val budget = nightBudget(level, uiState.captureOnly, uiState.nightPulses, uiState.nightConditioning, uiState.nightWindows)
     val index = if (night) budget.level.ordinal else depth.ordinal
     val exceptions = when {
         !night -> uiState.sitExceptions
@@ -320,7 +332,10 @@ fun SanctumScreen(
                         }
                         if (night) {
                             NightActions(
-                                uiState, budget, { level = it }, { onArmTonight(budget.level) },
+                                uiState, budget, {
+                                    level = it
+                                    onNightLevel(it)
+                                }, { onArmTonight(budget.level) }, onChimeSlot,
                                 onHoldStart, onHoldCancel, onOpenNightSetup, onPreviewNight, onOpenCalibration,
                             )
                             uiState.lastNight?.let { previous ->
@@ -511,6 +526,7 @@ private fun NightActions(
     budget: NightBudget,
     select: (NightLevel) -> Unit,
     arm: () -> Unit,
+    onSlot: (Int) -> Unit,
     hold: () -> Unit,
     cancel: () -> Unit,
     review: () -> Unit,
@@ -532,15 +548,17 @@ private fun NightActions(
     }
     val quiet = budget.level == NightLevel.QUIET
     val profile = state.liminalSummary
+    val one = budget.level == NightLevel.ONE
     val plan = state.nightPlan?.let {
         it.copy(
             contract = it.contract.copy(captureOnly = quiet),
-            runBedtimeConditioning = budget.conditioning,
-            cueWindowCount = budget.windows.coerceAtLeast(1),
-            ladderPulsesPerWindow = budget.pulses.coerceAtLeast(1),
+            runBedtimeConditioning = if (one) false else budget.conditioning,
+            cueWindowCount = if (one) 1 else state.nightWindows.coerceIn(1, 3),
+            ladderPulsesPerWindow = if (one) 1 else budget.pulses.coerceAtLeast(1),
+            singleChimeSlot = if (one) state.chimeSlot.coerceIn(0, 2) else null,
         )
     }
-    val fits = if (plan != null) NightScore(plan) else true
+    val fits = if (plan != null) NightScore(plan, onSlot = onSlot) else true
     val matched = profile.calibrationMatch == CalibrationMatch.Matched
     if (state.captureOnly) {
         StartPill("Set up chimes", review, Modifier.testTag("night_enable_sound"))

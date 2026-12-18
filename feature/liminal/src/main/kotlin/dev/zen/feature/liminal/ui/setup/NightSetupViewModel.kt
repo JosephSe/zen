@@ -22,7 +22,9 @@ import dev.zen.feature.liminal.data.TotemAudition
 import dev.zen.feature.liminal.domain.AcousticProfile
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
+import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightBridgeSelection
+import dev.zen.feature.liminal.domain.NightPlans
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.ReturnAnchorPolicy
 import dev.zen.feature.liminal.domain.SilenceContract
@@ -65,6 +67,8 @@ data class NightChoices(
     val captureOnly: Boolean = false,
     val pulses: Int = 1,
     val cutoffMinute: Int = 480,
+    val windows: Int = 3,
+    val chimeSlot: Int? = null,
 )
 
 /** Wall-clock preview of tonight's plan if started now. */
@@ -98,6 +102,7 @@ data class NightSetupUiState(
     val sensorAvailable: Boolean = false,
     val options: BridgeOptions = BridgeOptions(),
     val rejected: Boolean = false,
+    val scheduleNote: String? = null,
 ) {
     val phoneEvidenceAvailable get() = !power.isCharging && sensorAvailable
 
@@ -230,6 +235,7 @@ class NightSetupViewModel private constructor(
                         power = powerState,
                         busy = flag.busy,
                         rejected = flag.rejected,
+                        scheduleNote = flag.scheduleNote,
                         starting = flag.starting,
                         micGranted = env.micGranted,
                         micDenied = flag.micDenied,
@@ -249,6 +255,7 @@ class NightSetupViewModel private constructor(
             val list = profiles.observeProfiles().first()
             val last = history.observeNights().first().firstOrNull()
             val saved = settings.settings.first()
+            val savedPlacement = PlacementMode.entries.find { it.name == saved.liminalPlacement }
             val remembered =
                 NightChoices(
                     voiceRecall = saved.liminalVoiceRecall,
@@ -258,17 +265,20 @@ class NightSetupViewModel private constructor(
                     }.getOrDefault(ReturnAnchorPolicy()),
                     silenceGateMinutes = saved.liminalSilenceGateMinutes,
                     wristGate = saved.liminalWristGate,
+                    wristCue = runCatching { WristCueMode.valueOf(saved.liminalWristCue) }.getOrDefault(WristCueMode.OFF),
                     captureOnly = saved.captureOnly || saved.liminalWristCue != "OFF",
                     pulses = saved.nightPulses.coerceIn(1, 3), cutoffMinute = saved.cutoffMinute.coerceIn(0, 1439),
                     conditioning = saved.nightConditioning,
+                    windows = saved.nightWindows.coerceIn(1, 3),
+                    chimeSlot = if (saved.nightWindows <= 1) saved.singleChimeSlot.coerceIn(0, 2) else null,
                 )
             choices.value =
                 if (last == null) {
-                    remembered.copy(profileId = list.firstOrNull()?.id)
+                    remembered.copy(profileId = list.firstOrNull()?.id, placement = savedPlacement ?: remembered.placement)
                 } else {
                     remembered.copy(
                         mode = last.mode,
-                        placement = last.placementMode,
+                        placement = savedPlacement ?: last.placementMode,
                         profileId = (list.firstOrNull { it.name == last.profileName } ?: list.firstOrNull())?.id,
                     )
                 }
@@ -295,7 +305,10 @@ class NightSetupViewModel private constructor(
         }
     }
 
-    fun onPlacementSelected(placement: PlacementMode) = edit { it.copy(placement = placement) }
+    fun onPlacementSelected(placement: PlacementMode) {
+        edit { it.copy(placement = placement) }
+        viewModelScope.launch { settings.update { it.copy(liminalPlacement = placement.name) } }
+    }
 
     fun onProfileSelected(id: Long) = edit { choice ->
         val sound = uiState.value.profiles.firstOrNull { it.id == id }
@@ -387,10 +400,33 @@ class NightSetupViewModel private constructor(
         flags.value = Flags(starting = true)
         viewModelScope.launch {
             val choice = state.choices
-            val result = controller.start(config(choice, profile, mic.granted()).copy(bridge = bridge.takeUnless { choice.captureOnly }))
-            if (result == NightStartResult.STARTED) settings.update { it.copy(captureOnly = choice.captureOnly, nightPulses = choice.pulses, cutoffMinute = choice.cutoffMinute, nightConditioning = choice.conditioning, liminalWristCue = "OFF") }
+            val armed = config(choice, profile, mic.granted(), wrist.transportAvailable).copy(bridge = bridge.takeUnless { choice.captureOnly })
+            val blocked = LiminalTimeline.scheduleBlocker(armed, clock.elapsedRealtime(), clock.currentTimeMillis())
+            if (blocked != null) {
+                flags.value = Flags(scheduleNote = blocked)
+                return@launch
+            }
+            val result = controller.start(armed)
+            if (result == NightStartResult.STARTED) {
+                settings.update {
+                    it.copy(
+                        captureOnly = choice.captureOnly,
+                        nightPulses = choice.pulses,
+                        cutoffMinute = choice.cutoffMinute,
+                        nightConditioning = choice.conditioning,
+                        liminalWristCue = "OFF",
+                        nightWindows = choice.windows,
+                        singleChimeSlot = choice.chimeSlot ?: it.singleChimeSlot,
+                        liminalPlacement = choice.placement.name,
+                    )
+                }
+            }
             val ownNightRunning = controller.night.value?.runtime?.isFinished == false
-            flags.value = Flags(busy = result == NightStartResult.BUSY && !ownNightRunning, rejected = result == NightStartResult.NEEDS_CALIBRATION)
+            flags.value = Flags(
+                busy = result == NightStartResult.BUSY && !ownNightRunning,
+                rejected = result == NightStartResult.NEEDS_CALIBRATION,
+                scheduleNote = if (result == NightStartResult.NOT_SCHEDULABLE) "That chime does not fit before the cutoff." else null,
+            )
             if (result == NightStartResult.STARTED || ownNightRunning) onStarted()
         }
     }
@@ -406,6 +442,7 @@ class NightSetupViewModel private constructor(
     private data class Flags(
         val busy: Boolean = false,
         val rejected: Boolean = false,
+        val scheduleNote: String? = null,
         val starting: Boolean = false,
         val micDenied: Boolean = false,
     )
@@ -419,19 +456,29 @@ class NightSetupViewModel private constructor(
 
     companion object {
         /** Voice recall only reaches the night when the microphone is allowed right now. */
-        fun config(choices: NightChoices, profile: AcousticProfile, micGranted: Boolean) = LiminalConfig(
+        fun config(
+            choices: NightChoices,
+            profile: AcousticProfile,
+            micGranted: Boolean,
+            wristAllowed: Boolean = true,
+        ) = NightPlans.build(
             mode = choices.mode,
-            returnPolicy = if (choices.mode == LiminalMode.WBTB_CANWILD) choices.returnPolicy else ReturnAnchorPolicy(),
             profile = profile,
-            runBedtimeConditioning = choices.conditioning,
-            placementMode = choices.placement,
-            voiceRecall = choices.voiceRecall && micGranted,
+            placement = choices.placement,
+            silenceGate = NightPlans.gate(choices.silenceGateMinutes),
+            voiceRecall = choices.voiceRecall,
+            micGranted = micGranted,
             glyphs = choices.glyphs,
-            silenceGate = choices.silenceGateMinutes.takeIf { it > 0 }?.minutes ?: LiminalConfig.DEFAULT_SILENCE_GATE,
             wristGate = choices.wristGate,
-            wristCue = WristCueMode.OFF,
-            ladderPulsesPerWindow = choices.pulses,
-            contract = SilenceContract(choices.captureOnly, choices.cutoffMinute),
+            wristAllowed = wristAllowed,
+            wristCue = choices.wristCue,
+            pulses = choices.pulses,
+            conditioning = choices.conditioning,
+            captureOnly = choices.captureOnly,
+            cutoffMinute = choices.cutoffMinute,
+            windows = choices.windows,
+            chimeSlot = choices.chimeSlot,
+            returnPolicy = choices.returnPolicy,
         )
     }
 }

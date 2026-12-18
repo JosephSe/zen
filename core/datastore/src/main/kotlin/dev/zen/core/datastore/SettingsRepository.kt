@@ -108,6 +108,10 @@ constructor(
             prefs[KEY_NIGHT_PULSES] = updated.nightPulses
             prefs[KEY_CAPTURE_ONLY] = updated.captureOnly
             prefs[KEY_POST_BELL_AFTERGLOW] = updated.postBellAfterglow
+            prefs[KEY_FEEL_MY_PLACE] = updated.feelMyPlace
+            prefs[KEY_SINGLE_CHIME_SLOT] = updated.singleChimeSlot.coerceIn(0, 2)
+            prefs[KEY_NIGHT_WINDOWS] = updated.nightWindows.coerceIn(1, 3)
+            if (updated.liminalPlacement.isBlank()) prefs.remove(KEY_LIMINAL_PLACEMENT) else prefs[KEY_LIMINAL_PLACEMENT] = updated.liminalPlacement
         }
     }
 
@@ -220,6 +224,10 @@ constructor(
             nightPulses = this[KEY_NIGHT_PULSES] ?: defaults.nightPulses,
             captureOnly = this[KEY_CAPTURE_ONLY] ?: defaults.captureOnly,
             postBellAfterglow = this[KEY_POST_BELL_AFTERGLOW] ?: defaults.postBellAfterglow,
+            feelMyPlace = this[KEY_FEEL_MY_PLACE] ?: defaults.feelMyPlace,
+            singleChimeSlot = (this[KEY_SINGLE_CHIME_SLOT] ?: defaults.singleChimeSlot).coerceIn(0, 2),
+            nightWindows = (this[KEY_NIGHT_WINDOWS] ?: defaults.nightWindows).coerceIn(1, 3),
+            liminalPlacement = this[KEY_LIMINAL_PLACEMENT].orEmpty(),
         )
     }
 
@@ -273,5 +281,9 @@ constructor(
         val KEY_NIGHT_PULSES = intPreferencesKey("night_pulses")
         val KEY_CAPTURE_ONLY = booleanPreferencesKey("capture_only")
         val KEY_POST_BELL_AFTERGLOW = booleanPreferencesKey("post_bell_afterglow")
+        val KEY_FEEL_MY_PLACE = booleanPreferencesKey("feel_my_place")
+        val KEY_SINGLE_CHIME_SLOT = intPreferencesKey("single_chime_slot")
+        val KEY_NIGHT_WINDOWS = intPreferencesKey("night_windows")
+        val KEY_LIMINAL_PLACEMENT = stringPreferencesKey("liminal_placement")
     }
 }
