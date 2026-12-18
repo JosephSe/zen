@@ -196,6 +196,29 @@ object NightTraceBuilder {
     }
 }
 
+/** Same-valued facts stay distinct. [List.indexOf] would return the first equal row. */
+fun evidenceIndex(facts: List<TraceFact>, fact: TraceFact): Int = facts.indexOfFirst { it === fact }
+
+fun factsInWindow(facts: List<TraceFact>, start: Long, end: Long): List<TraceFact> = facts.filter { it.atWall in start..end }
+
+/** Spoken outcome. Emission is not audibility. */
+fun evidenceDescription(fact: TraceFact): String = when (fact) {
+    is TraceFact.Output -> when (fact.kind) {
+        OutputKind.EMITTED -> "Player-confirmed emitted"
+        OutputKind.DEFERRED -> "Deferred"
+        OutputKind.SKIPPED -> "Skipped"
+        OutputKind.UNCERTAIN -> "Uncertain or unconfirmed"
+    }
+
+    is TraceFact.Recall -> if (fact.hasMemo) "Bookmark with audio" else "Bookmark"
+
+    is TraceFact.Gap -> "Unknown interval"
+
+    is TraceFact.Sleep -> "Sleep"
+
+    is TraceFact.Practice -> "Practice"
+}
+
 /** Index of the fact whose anchor is within [slopPx] of [tapXPx], or null when none is that close. */
 fun nearestFactIndex(
     facts: List<TraceFact>,

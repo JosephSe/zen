@@ -9,8 +9,51 @@ object FaceDownShield {
 
     fun next(shielded: Boolean, gz: Float, conditionHeldMs: Long): Boolean = when {
         !shielded && gz < INVERT_MPS2 && conditionHeldMs >= ENGAGE_MS -> true
-        shielded && gz > LIFT_MPS2 && conditionHeldMs >= RELEASE_MS -> false
+
+        // Release on the sample that clears the lift line. At 5 Hz that sample is within 250 ms.
+        shielded && gz > LIFT_MPS2 -> false
+
         else -> shielded
+    }
+}
+
+/**
+ * Low-pass gravity for the face-down shield. Engage needs 1.5 s below −8.5 m/s².
+ * A lift above −5.5 m/s² releases on the next sample so a 5 Hz stream stays inside 250 ms.
+ */
+class FaceDownTracker(private val alpha: Float = 0.85f) {
+    var shielded: Boolean = false
+        private set
+    private var invertSince: Long? = null
+    private var filtered = 0f
+    private var primed = false
+
+    fun reset() {
+        shielded = false
+        invertSince = null
+        primed = false
+    }
+
+    fun sample(rawGz: Float, atMs: Long): Boolean {
+        filtered = if (!primed) {
+            primed = true
+            rawGz
+        } else {
+            filtered + alpha * (rawGz - filtered)
+        }
+        val gz = filtered
+        if (!shielded) {
+            if (gz < FaceDownShield.INVERT_MPS2) {
+                val since = invertSince ?: atMs.also { invertSince = it }
+                if (atMs - since >= FaceDownShield.ENGAGE_MS) shielded = true
+            } else {
+                invertSince = null
+            }
+        } else if (gz > FaceDownShield.LIFT_MPS2) {
+            shielded = false
+            invertSince = null
+        }
+        return shielded
     }
 }
 
@@ -162,6 +205,20 @@ object AcousticHorizon {
         deltaDb > 6.0 -> Advice.MASKED
         deltaDb < -8.0 -> Advice.STARTLE
         else -> Advice.UNCHANGED
+    }
+
+    sealed class RoomReading {
+        data object Unavailable : RoomReading()
+
+        data class NeedsBaseline(val nowDb: Double) : RoomReading()
+
+        data class Compared(val deltaDb: Double, val advice: Advice) : RoomReading()
+    }
+
+    fun reading(nowDb: Double?, calibratedDb: Double?): RoomReading = when {
+        nowDb == null -> RoomReading.Unavailable
+        calibratedDb == null -> RoomReading.NeedsBaseline(nowDb)
+        else -> RoomReading.Compared(nowDb - calibratedDb, advice(nowDb - calibratedDb))
     }
 
     /**

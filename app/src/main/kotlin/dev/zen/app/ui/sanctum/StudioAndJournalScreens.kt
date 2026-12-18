@@ -71,13 +71,35 @@ data class JournalData(
     val sits: List<SessionRecord> = emptyList(),
     val nights: List<NightRecord> = emptyList(),
     val loading: Boolean = false,
+    val pendingSitDelete: SessionRecord? = null,
+    val pendingNightDelete: NightRecord? = null,
+    val onDeleteSit: (Long) -> Unit = {},
+    val onUndoSit: (Long) -> Unit = {},
+    val onCommitSit: (Long) -> Unit = {},
+    val onDeleteNight: (Long) -> Unit = {},
+    val onUndoNight: (Long) -> Unit = {},
+    val onCommitNight: (Long) -> Unit = {},
 )
 
 @Composable
 fun journalData(): JournalData {
-    val sits by hiltViewModel<HistoryViewModel>().uiState.collectAsStateWithLifecycle()
-    val nights by hiltViewModel<NightHistoryViewModel>().uiState.collectAsStateWithLifecycle()
-    return JournalData(sits.records, nights.nights, sits.loading || nights.loading)
+    val sitsModel = hiltViewModel<HistoryViewModel>()
+    val nightsModel = hiltViewModel<NightHistoryViewModel>()
+    val sits by sitsModel.uiState.collectAsStateWithLifecycle()
+    val nights by nightsModel.uiState.collectAsStateWithLifecycle()
+    return JournalData(
+        sits = sits.records,
+        nights = nights.nights,
+        loading = sits.loading || nights.loading,
+        pendingSitDelete = sits.pendingDelete,
+        pendingNightDelete = nights.pendingDelete,
+        onDeleteSit = sitsModel::delete,
+        onUndoSit = sitsModel::undoDelete,
+        onCommitSit = sitsModel::commitDelete,
+        onDeleteNight = nightsModel::delete,
+        onUndoNight = nightsModel::undoDelete,
+        onCommitNight = nightsModel::commitDelete,
+    )
 }
 
 private enum class Filter(val label: Int) {
@@ -109,6 +131,14 @@ fun JournalRouteScreen(
     onOpenInsights: () -> Unit,
     onOpenComparison: () -> Unit,
     onOpenSequence: (SequenceId) -> Unit = {},
+    pendingSitDelete: SessionRecord? = null,
+    pendingNightDelete: NightRecord? = null,
+    onDeleteSit: (Long) -> Unit = {},
+    onUndoSit: (Long) -> Unit = {},
+    onCommitSit: (Long) -> Unit = {},
+    onDeleteNight: (Long) -> Unit = {},
+    onUndoNight: (Long) -> Unit = {},
+    onCommitNight: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
@@ -122,9 +152,24 @@ fun JournalRouteScreen(
         }.sortedByDescending { it.wall }
     }
     val colors = MaterialTheme.colorScheme
+    val snackbarHostState = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
+    val pending = pendingNightDelete?.let { it.id to it.profileName.ifBlank { "Night" } }
+        ?: pendingSitDelete?.let { it.id to it.sequenceName.ifBlank { "Sit" } }
+    dev.zen.core.designsystem.component.DeletedRecordSnackbar(
+        key = pending?.first,
+        name = pending?.second.orEmpty(),
+        hostState = snackbarHostState,
+        onUndo = { id ->
+            if (pendingNightDelete?.id == id) onUndoNight(id) else onUndoSit(id)
+        },
+        onTimeout = { id ->
+            if (pendingNightDelete?.id == id) onCommitNight(id) else onCommitSit(id)
+        },
+    )
     Scaffold(
         modifier = modifier.fillMaxSize().testTag("journal_screen"),
         containerColor = colors.background,
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         topBar = {
             PracticeHeader(
                 title = stringResource(R.string.door_journal),
@@ -214,6 +259,7 @@ fun JournalRouteScreen(
                                 item.record.sequenceName.ifBlank { stringResource(R.string.sanctum_face_sit) },
                                 timestamp + " · " + DurationFormatter.formatCountUp(item.record.meditatedMs),
                                 "journal_${item.key}",
+                                onDelete = { onDeleteSit(item.record.id) },
                             ) { detailId = item.record.id }
 
                             is Entry.Night -> JournalRow(
@@ -230,6 +276,7 @@ fun JournalRouteScreen(
                                     )
                                 },
                                 "journal_${item.key}",
+                                onDelete = { onDeleteNight(item.record.id) },
                             ) { onOpenNight(item.record.id) }
                         }
                     }
@@ -281,7 +328,13 @@ fun JournalRouteScreen(
 }
 
 @Composable
-private fun JournalRow(title: String, subtitle: String, tag: String, onClick: () -> Unit) {
+private fun JournalRow(
+    title: String,
+    subtitle: String,
+    tag: String,
+    onDelete: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     HorizontalDivider()
     Row(
         Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).testTag(tag)
@@ -293,5 +346,8 @@ private fun JournalRow(title: String, subtitle: String, tag: String, onClick: ()
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+        if (onDelete != null) {
+            androidx.compose.material3.TextButton(onDelete, Modifier.testTag("${tag}_delete")) { Text("Delete") }
+        }
     }
 }

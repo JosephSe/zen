@@ -172,16 +172,14 @@
     <string name="home_standard">3 windows</string>
     <string name="home_silent">Bookmarks only · No scheduled sounds</string>
     <plurals name="home_budget">
-        <item quantity="one">Up to %1$d cue · %2$s · %3$s cutoff</item>
-        <item quantity="other">Up to %1$d cues · %2$s · %3$s cutoff</item>
+        <item quantity="one">Up to %1$d sound · %2$s cutoff</item>
+        <item quantity="other">Up to %1$d sounds · %2$s cutoff</item>
     </plurals>
     <string name="home_quiet_end">Quiet until %1$s</string>
     <string name="home_review_night">Review night</string>
     <string name="home_gate">%1$s · %2$d min silence gate</string>
     <string name="home_bedside">Mattress placement · Unplug before placing on bedding.</string>
     <string name="home_cannot_arm">Check the warning on Tonight or return to your active practice.</string>
-    <string name="home_conditioning">4 conditioning sounds</string>
-    <string name="home_unconditioned">No conditioning</string>
     <string name="home_setup">Set up a bedside sound profile</string>
     <string name="home_passive">%1$s</string>
     <string name="home_edit">Edit original</string>

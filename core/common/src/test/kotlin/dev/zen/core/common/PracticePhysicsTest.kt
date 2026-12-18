@@ -9,8 +9,23 @@ class PracticePhysicsTest {
         assertThat(FaceDownShield.next(false, -9f, 1_499L)).isFalse()
         assertThat(FaceDownShield.next(false, -9f, 1_500L)).isTrue()
         assertThat(FaceDownShield.next(true, -9f, 5_000L)).isTrue()
-        assertThat(FaceDownShield.next(true, -5f, 249L)).isTrue()
-        assertThat(FaceDownShield.next(true, -5f, 250L)).isFalse()
+        assertThat(FaceDownShield.next(true, -7f, 5_000L)).isTrue()
+        assertThat(FaceDownShield.next(true, -5f, 0L)).isFalse()
+    }
+
+    @Test
+    fun shieldAtFiveHertzReleasesInsideTwoHundredFiftyMilliseconds() {
+        val tracker = FaceDownTracker()
+        var time = 0L
+        repeat(8) {
+            assertThat(tracker.sample(-9.2f, time)).isFalse()
+            time += 200L
+        }
+        assertThat(tracker.sample(-9.2f, 1_500L)).isTrue()
+        assertThat(tracker.sample(-7.2f, 1_700L)).isTrue()
+        assertThat(tracker.sample(-4.0f, 1_900L)).isFalse()
+        tracker.reset()
+        assertThat(tracker.shielded).isFalse()
     }
 
     @Test

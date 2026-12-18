@@ -74,9 +74,21 @@ fun CalibrationRouteScreen(
     onDone: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     VolumeKeysAdjust(state.profile?.audioOutput)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onStop() }
-    LaunchedEffect(state.phase) { if (state.phase == CalibrationPhase.Saved) onDone() }
+    LaunchedEffect(state.phase) {
+        if (state.phase != CalibrationPhase.Saved) return@LaunchedEffect
+        val profile = state.profile
+        if (profile != null) {
+            val band = dev.zen.core.common.AcousticHorizon.bandHz(
+                dev.zen.core.audio.BellCatalog.fundamentalHz(profile.totemSoundId),
+            )
+            val level = dev.zen.feature.liminal.ui.bedside.measureRoom(context, band.first, band.second)
+            if (level != null) viewModel.storeBand(level)
+        }
+        onDone()
+    }
     // Back during the ladder stops it first; a second Back leaves.
     BackHandler(enabled = state.running) { viewModel.reset() }
     CalibrationScreen(

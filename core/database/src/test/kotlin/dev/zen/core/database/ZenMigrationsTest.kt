@@ -18,6 +18,84 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ZenMigrationsTest {
+    @Test fun populatedThirteenToFourteenKeepsRowsAndOpensTheArchivedFile() = runTest {
+        val created = helper.createDatabase(DB_NAME, 13)
+        created.use { db ->
+            db.execSQL(
+                "INSERT INTO sequences (id, name, prep_seconds, sort_order, created_at, updated_at, harmonic_progression, final_bell_sound, final_bell_strikes) " +
+                    "VALUES (7, 'Kriya', 10, 0, 1, 1, 0, 'gong_temple', 3)",
+            )
+            db.execSQL(
+                "INSERT INTO stages (id, sequence_id, position, name, spec_type, target_count, bell_sound, bell_strikes) " +
+                    "VALUES (11, 7, 0, 'Mala', 'COUNT', 24, 'bowl_soft', 1)",
+            )
+            db.execSQL(
+                "INSERT INTO session_log (id, sequence_id, sequence_name, started_at, ended_at, planned_seconds, meditated_seconds, stages_planned, stages_completed, outcome, stages_json) " +
+                    "VALUES (3, 7, 'Kriya', 100, 200, 60, 60, 1, 1, 'COMPLETED', '[]')",
+            )
+            db.execSQL(
+                "INSERT INTO liminal_profiles (id, name, totem_sound_id, whisper_floor_db, cue_boost_db, calibrated_stream_step, audio_output, updated_at) " +
+                    "VALUES (4, 'Bed', 'totem_distant_bowl', -42, 2, 1, 'ALARM', 50)",
+            )
+            db.execSQL(
+                "INSERT INTO liminal_sessions (id, mode, placement_mode, profile_name, totem_sound_id, started_at, ended_at, conditioning_completed, cues_fired, cues_deferred, bookmarks_count, outcome, notes) " +
+                    "VALUES (5, 'PASSIVE_TLR', 'MATTRESS_PILLOW', 'Bed', 'totem_distant_bowl', 1000, 9000, 1, 1, 1, 2, 'COMPLETED', 'water')",
+            )
+            db.execSQL(
+                "INSERT INTO liminal_events (id, session_id, kind, at_wall, delivery_status, cue_uuid, audio_memo_path) " +
+                    "VALUES (21, 5, 'GHOST_CUE_FIRED', 5000, 'EMITTED', 'cue-1', NULL)",
+            )
+            db.execSQL(
+                "INSERT INTO liminal_events (id, session_id, kind, at_wall, delivery_status) " +
+                    "VALUES (22, 5, 'GHOST_CUE_FIRED', 5000, 'LEGACY_ATTEMPT')",
+            )
+            db.execSQL(
+                "INSERT INTO liminal_events (id, session_id, kind, at_wall, audio_memo_path, event_detail) " +
+                    "VALUES (23, 5, 'USER_BOOKMARK', 6000, 'night_5.m4a', 'stairs')",
+            )
+            db.execSQL(
+                "INSERT INTO liminal_events (id, session_id, kind, at_wall, audio_memo_path) " +
+                    "VALUES (24, 5, 'USER_BOOKMARK', 6000, NULL)",
+            )
+        }
+        val archived = ApplicationProvider.getApplicationContext<Context>().getDatabasePath(DB_NAME).readBytes()
+        val sealed = dev.zen.core.common.ZenCapsule.seal("phrase".toCharArray(), mapOf("zen.db" to archived, "manifest.json" to """{"schema":13}""".toByteArray()))
+        val opened = dev.zen.core.common.ZenCapsule.open("phrase".toCharArray(), sealed)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val restored = context.getDatabasePath("zen-v13-archive.db")
+        restored.parentFile?.mkdirs()
+        restored.writeBytes(opened.getValue("zen.db"))
+        val room = Room.databaseBuilder(context, ZenDatabase::class.java, restored.name)
+            .addMigrations(*ZenMigrations.ALL)
+            .allowMainThreadQueries()
+            .build()
+        helper.closeWhenFinished(room)
+        val night = room.liminalDao().observeSession(5).first()
+        assertThat(night?.notes).isEqualTo("water")
+        val events = room.liminalDao().eventsFor(5)
+        assertThat(events.map { it.id }).containsExactly(21L, 22L, 23L, 24L).inOrder()
+        assertThat(events[0].deliveryStatus).isEqualTo("EMITTED")
+        assertThat(events[1].deliveryStatus).isEqualTo("LEGACY_ATTEMPT")
+        assertThat(events[1].atWall).isEqualTo(events[0].atWall)
+        assertThat(events[2].audioMemoPath).isEqualTo("night_5.m4a")
+        assertThat(events[3].audioMemoPath).isNull()
+        val profile = room.liminalDao().getProfile(4)
+        assertThat(profile?.whisperFloorDb).isEqualTo(-42f)
+        assertThat(profile?.calibratedBandRms).isNull()
+        room.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { assertThat(it.moveToFirst()).isFalse() }
+        room.openHelper.writableDatabase.query("SELECT wave_harmonic_lock FROM stages WHERE id = 11").use {
+            assertThat(it.moveToFirst()).isTrue()
+            assertThat(it.getInt(0)).isEqualTo(0)
+        }
+        room.openHelper.writableDatabase.query("SELECT cadence_deciseconds FROM session_log WHERE id = 3").use {
+            assertThat(it.moveToFirst()).isTrue()
+            assertThat(it.isNull(0)).isTrue()
+        }
+        val group = room.liminalDao().saveFragmentGroup(5, null, "Water", listOf(23, 24))
+        assertThat(room.liminalDao().fragmentMembers(group).map { it.eventId }).containsExactly(23L, 24L).inOrder()
+        restored.delete()
+    }
+
     @Test fun thirteenToFourteenAddsCadenceFragmentsAndHarmonicLock() {
         helper.createDatabase(DB_NAME, 13).close()
         helper.runMigrationsAndValidate(DB_NAME, 14, true, ZenMigrations.MIGRATION_13_14).use { db ->

@@ -6,6 +6,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +31,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.ZenTheme
@@ -38,6 +42,9 @@ import dev.zen.feature.liminal.domain.NightTrace
 import dev.zen.feature.liminal.domain.OutputKind
 import dev.zen.feature.liminal.domain.SleepBandKind
 import dev.zen.feature.liminal.domain.TraceFact
+import dev.zen.feature.liminal.domain.evidenceDescription
+import dev.zen.feature.liminal.domain.evidenceIndex
+import dev.zen.feature.liminal.domain.factsInWindow
 import dev.zen.feature.liminal.domain.nearestFactIndex
 import kotlin.math.abs
 
@@ -142,24 +149,6 @@ internal fun NightTracePanel(
                 modifier = Modifier.testTag("trace_uncertain"),
             )
         }
-        trace.facts.sortedBy { it.atWall }.forEach { fact ->
-            val mark = when (fact) {
-                is TraceFact.Output -> when (fact.kind) {
-                    OutputKind.EMITTED -> "●"
-                    OutputKind.DEFERRED, OutputKind.SKIPPED -> "○"
-                    OutputKind.UNCERTAIN -> "◌"
-                }
-
-                is TraceFact.Recall -> if (fact.hasMemo) "◈" else "◆"
-
-                else -> "·"
-            }
-            Text(
-                "$mark  ${clock(fact.atWall)}",
-                style = ZenTheme.typographyTokens.labelMono,
-                modifier = Modifier.testTag("evidence_fact"),
-            )
-        }
         EvidenceStave(
             trace = trace,
             viewStart = viewStart,
@@ -199,14 +188,6 @@ internal fun NightTracePanel(
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.testTag("trace_selected"),
             )
-        }
-        trace.facts.forEachIndexed { index, fact ->
-            TextButton(
-                onClick = { selected = index },
-                modifier = Modifier.fillMaxWidth().zenMinTouchTarget().testTag("trace_fact_$index"),
-            ) {
-                Text(timedFact(fact, clock, unknownLabel, gapLabel))
-            }
         }
         TextButton(
             onClick = onCompare,
@@ -254,37 +235,48 @@ private fun EvidenceStave(
     onSelect: (Int) -> Unit,
     clock: (Long) -> String,
 ) {
-    val shown = trace.facts.filter { it.atWall in viewStart..viewEnd }
+    val shown = factsInWindow(trace.facts, viewStart, viewEnd)
+    val span = (viewEnd - viewStart).coerceAtLeast(1L)
+    var previous = 0f
     Column(Modifier.fillMaxWidth().testTag("evidence_stave"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         shown.forEach { fact ->
-            val index = trace.facts.indexOf(fact)
-            val mark = when (fact) {
-                is TraceFact.Output -> when (fact.kind) {
-                    OutputKind.EMITTED -> "●"
-                    OutputKind.DEFERRED -> "○"
-                    OutputKind.SKIPPED -> "✕"
-                    OutputKind.UNCERTAIN -> "◌"
-                }
-
-                is TraceFact.Recall -> if (fact.hasMemo) "◈" else "◆"
-
-                is TraceFact.Sleep -> "∼"
-
-                is TraceFact.Practice -> "│"
-
-                is TraceFact.Gap -> "·"
-            }
+            val index = evidenceIndex(trace.facts, fact)
+            val fraction = (fact.atWall - viewStart).coerceIn(0L, span).toFloat() / span
+            val gap = (fraction - previous).coerceAtLeast(0f)
+            previous = fraction
+            if (gap > 0.04f) Spacer(Modifier.height((gap * 96f).dp.coerceIn(8.dp, 48.dp)))
+            val mark = evidenceMark(fact)
+            val spoken = evidenceDescription(fact)
             TextButton(
-                onClick = { onSelect(index) },
-                modifier = Modifier.fillMaxWidth().testTag("evidence_row_$index"),
+                onClick = { if (index >= 0) onSelect(index) },
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = spoken }
+                    .testTag("evidence_row_$index"),
             ) {
                 Text(
-                    "$mark  ${clock(fact.atWall)}",
+                    "$mark  ${clock(fact.atWall)}  $spoken",
                     color = if (selected == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
     }
+}
+
+private fun evidenceMark(fact: TraceFact): String = when (fact) {
+    is TraceFact.Output -> when (fact.kind) {
+        OutputKind.EMITTED -> "●"
+        OutputKind.DEFERRED -> "○"
+        OutputKind.SKIPPED -> "✕"
+        OutputKind.UNCERTAIN -> "◌"
+    }
+
+    is TraceFact.Recall -> if (fact.hasMemo) "◈" else "◆"
+
+    is TraceFact.Sleep -> "∼"
+
+    is TraceFact.Practice -> "│"
+
+    is TraceFact.Gap -> "·"
 }
 
 @Composable

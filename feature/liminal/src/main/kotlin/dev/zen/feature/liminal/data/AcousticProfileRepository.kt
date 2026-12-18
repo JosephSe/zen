@@ -60,6 +60,7 @@ constructor(
                 whisperFloorDb = AcousticLevels.clampFloor(whisperFloorDb),
                 calibrationFingerprintJson = fingerprint,
                 calibratedStreamStep = streamStep.coerceAtLeast(0),
+                calibratedBandRms = null,
                 updatedAt = clock.currentTimeMillis(),
             ),
         )

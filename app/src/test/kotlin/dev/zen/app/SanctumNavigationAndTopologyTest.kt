@@ -339,7 +339,7 @@ class SanctumNavigationAndTopologyTest {
         composeTestRule.onNodeWithTag("sanctum_tonight_calibration_status").assertTextContains("Needs calibration", substring = true)
         composeTestRule.onNodeWithTag("sanctum_readiness_exception").assertIsDisplayed()
         composeTestRule.onNodeWithTag("night_ONE").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("night_budget").assertTextContains("Up to 1 cue ·", substring = true)
+        composeTestRule.onNodeWithTag("night_budget").assertTextContains("Up to 1 sound", substring = true)
         composeTestRule.onNodeWithTag("sanctum_arm_tonight").assertIsDisplayed().assertIsNotEnabled()
     }
 

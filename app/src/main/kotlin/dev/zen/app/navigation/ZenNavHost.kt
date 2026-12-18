@@ -107,8 +107,17 @@ fun ZenNavHost(
         }
 
         composable<JournalRoute> {
+            val data = journalDataProvider()
             JournalRouteScreen(
-                data = journalDataProvider(),
+                data = data,
+                pendingSitDelete = data.pendingSitDelete,
+                pendingNightDelete = data.pendingNightDelete,
+                onDeleteSit = data.onDeleteSit,
+                onUndoSit = data.onUndoSit,
+                onCommitSit = data.onCommitSit,
+                onDeleteNight = data.onDeleteNight,
+                onUndoNight = data.onUndoNight,
+                onCommitNight = data.onCommitNight,
                 onOpenNight = { navController.navigate(NightSummaryRoute(it)) },
                 onBack = { navController.popBackStack() },
                 onOpenSitHistory = { navController.navigate(HistoryRoute) },

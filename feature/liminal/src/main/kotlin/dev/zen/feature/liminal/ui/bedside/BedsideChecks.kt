@@ -175,7 +175,7 @@ fun AcousticHorizonPanel(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var reading by remember { mutableStateOf<AcousticHorizon.RoomReading?>(null) }
     var latest by remember { mutableStateOf<Double?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, job) {
@@ -195,35 +195,28 @@ fun AcousticHorizonPanel(
             Text("Microphone is off. Zen does not ask for it here. Voice Recall is the grant.")
             return@Column
         }
-        Text("Check room listens for 2 seconds and keeps nothing.")
-        message?.let { Text(it, Modifier.testTag("acoustic_horizon_message")) }
+        Text("Floor Finder stores the room. Check room listens for 2 seconds and keeps nothing.")
+        val current = reading
+        if (current != null) {
+            Text(roomCopy(current), Modifier.testTag("acoustic_horizon_message"))
+        }
         TextButton({
             job?.cancel()
             job = scope.launch {
                 val level = measureRoom(context, lowHz, highHz)
                 latest = level
-                message = if (level == null) {
-                    "Check unavailable"
-                } else if (calibratedDb == null) {
-                    "Room measured. Save it before comparing."
-                } else {
-                    val delta = level - calibratedDb
-                    when (AcousticHorizon.advice(delta)) {
-                        AcousticHorizon.Advice.MASKED -> "Room is louder than calibration (${formatDelta(delta)} dB). The chime may be masked."
-                        AcousticHorizon.Advice.STARTLE -> "Room is much quieter than calibration (${formatDelta(delta)} dB)."
-                        AcousticHorizon.Advice.UNCHANGED -> "Room is close to calibration (${formatDelta(delta)} dB)."
-                    }
-                }
+                reading = AcousticHorizon.reading(level, calibratedDb)
             }
         }, Modifier.testTag("acoustic_horizon_check")) { Text("Check room") }
-        if (latest != null && calibratedDb == null) {
-            TextButton({ onSave(latest!!) }, Modifier.testTag("acoustic_horizon_save")) { Text("Save this room") }
+        val measured = latest
+        if (current is AcousticHorizon.RoomReading.NeedsBaseline && measured != null) {
+            TextButton({ onSave(measured) }, Modifier.testTag("acoustic_horizon_save")) { Text("Save this room") }
         }
-        if (message?.contains("masked") == true) {
+        if (current is AcousticHorizon.RoomReading.Compared && current.advice == AcousticHorizon.Advice.MASKED) {
             TextButton(onRecalibrate, Modifier.testTag("acoustic_horizon_recalibrate")) { Text("Recalibrate") }
             TextButton(onArmUnchanged, Modifier.testTag("acoustic_horizon_arm_unchanged")) { Text("Arm unchanged") }
         }
-        if (message?.contains("quieter") == true) {
+        if (current is AcousticHorizon.RoomReading.Compared && current.advice == AcousticHorizon.Advice.STARTLE) {
             trimChoices.forEach { (db, label) ->
                 TextButton({ onTrim(db) }, Modifier.testTag("acoustic_horizon_trim_${-db}")) { Text(label) }
             }
@@ -231,6 +224,18 @@ fun AcousticHorizonPanel(
                 Text("This calibration is already at the quiet limit.")
             }
         }
+    }
+}
+
+private fun roomCopy(reading: AcousticHorizon.RoomReading): String = when (reading) {
+    AcousticHorizon.RoomReading.Unavailable -> "Check unavailable"
+
+    is AcousticHorizon.RoomReading.NeedsBaseline -> "Room measured. Floor Finder stores the next baseline."
+
+    is AcousticHorizon.RoomReading.Compared -> when (reading.advice) {
+        AcousticHorizon.Advice.MASKED -> "Room is louder than calibration (${formatDelta(reading.deltaDb)} dB). The chime may be masked."
+        AcousticHorizon.Advice.STARTLE -> "Room is much quieter than calibration (${formatDelta(reading.deltaDb)} dB)."
+        AcousticHorizon.Advice.UNCHANGED -> "Room is close to calibration (${formatDelta(reading.deltaDb)} dB)."
     }
 }
 

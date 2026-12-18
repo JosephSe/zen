@@ -27,6 +27,7 @@ import dev.zen.feature.liminal.domain.CueKind
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.LiminalTimeline
+import dev.zen.feature.liminal.domain.SoundBudget
 import java.util.Date
 
 /** Same wall clock, conditioning and window spacing as the armed plan. */
@@ -51,6 +52,7 @@ fun NightScore(config: LiminalConfig, now: Long = System.currentTimeMillis(), on
     val quiet = config.contract.captureOnly
     val wake = config.mode == LiminalMode.WBTB_CANWILD
     val audible = plan.cueWalls.filter { it < plan.cutoffWall }
+    val sounds = SoundBudget.maximum(config, 0L, now)
     val filter = context.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter
     val dnd = !quiet && filter != null && filter != NotificationManager.INTERRUPTION_FILTER_ALL
     val ink = MaterialTheme.colorScheme.primary
@@ -62,10 +64,8 @@ fun NightScore(config: LiminalConfig, now: Long = System.currentTimeMillis(), on
     ) {
         val label = when {
             quiet -> "No scheduled sounds"
-            audible.isEmpty() -> "No window before cutoff"
-            wake -> "Wake bowl · " + time(audible.first())
-            config.singleChimeSlot != null -> time(audible.first())
-            else -> "${audible.size} sounds"
+            sounds == 0 && audible.isEmpty() -> "No window before cutoff"
+            else -> SoundBudget.sentence(sounds)
         }
         Text(label, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, color = ink)
         val names = listOf("First", "Middle", "Last")

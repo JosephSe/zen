@@ -708,9 +708,9 @@ private fun NightBody(
     }
     var rig by rememberSaveable { mutableStateOf(false) }
     val place = profile.placement.name.lowercase().replace('_', ' ')
-    val sounds = if (quiet) 0 else budget.windows * budget.pulses
+    val sounds = scheduledSounds(plan, quiet, one, budget)
     TextButton({ rig = !rig }, Modifier.testTag("tonight_rig")) {
-        Text("${if (quiet) "Quiet" else "Passive"} · $place · ${profile.totemName} · $sounds sounds")
+        Text("${if (quiet) "Quiet" else "Passive"} · $place · ${profile.totemName} · ${dev.zen.feature.liminal.domain.SoundBudget.sentence(sounds)}")
     }
     if (rig) {
         Column(Modifier.fillMaxWidth().testTag("tonight_rig_drawer"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -752,10 +752,9 @@ private fun NightBody(
     state.armNote?.let { Text(it, Modifier.testTag("tonight_arm_note")) }
     if (!quiet && !state.captureOnly) {
         val cutoff = "%02d:%02d".format(state.cutoffMinute / 60, state.cutoffMinute % 60)
-        val conditioning = stringResource(if (budget.conditioning) R.string.home_conditioning else R.string.home_unconditioned)
-        val cues = budget.windows * budget.pulses
+        val sounds = scheduledSounds(plan, quiet, one, budget)
         Subtitle(
-            androidx.compose.ui.res.pluralStringResource(R.plurals.home_budget, cues, cues, conditioning, cutoff),
+            androidx.compose.ui.res.pluralStringResource(R.plurals.home_budget, sounds, sounds, cutoff),
             Modifier.testTag("night_budget"),
         )
     }
@@ -768,6 +767,13 @@ private fun NightBody(
     } else {
         Text("Quiet is on. No chimes are scheduled.", Modifier.testTag("night_budget"))
     }
+}
+
+private fun scheduledSounds(plan: dev.zen.feature.liminal.domain.LiminalConfig?, quiet: Boolean, one: Boolean, budget: NightBudget): Int = when {
+    quiet -> 0
+    plan != null -> dev.zen.feature.liminal.domain.SoundBudget.maximum(plan)
+    one -> 1
+    else -> budget.windows * budget.pulses + if (budget.conditioning) dev.zen.feature.liminal.domain.LiminalTimeline.CONDITIONING_OFFSETS_MS.size else 0
 }
 
 @Composable

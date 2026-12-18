@@ -52,6 +52,7 @@ data class DreamArrangerState(
     val saved: Boolean = false,
     val showClock: Boolean = false,
     val message: String? = null,
+    val canUndo: Boolean = false,
 )
 
 @HiltViewModel
@@ -62,6 +63,7 @@ class DreamArrangerViewModel @Inject constructor(
     private val _state = MutableStateFlow(DreamArrangerState())
     val state = _state.asStateFlow()
     private var nightId: Long = 0L
+    private var removed: Pair<String, List<Long>>? = null
 
     fun load(nightId: Long) {
         this.nightId = nightId
@@ -150,11 +152,30 @@ class DreamArrangerViewModel @Inject constructor(
     }
 
     fun delete() {
-        val id = _state.value.groupId ?: return
+        val now = _state.value
+        val id = now.groupId ?: return
+        removed = now.title to now.order
         viewModelScope.launch {
             dao.deleteFragmentGroup(id)
             publish(nightId, null)
-            _state.value = _state.value.copy(message = "That arrangement was removed. The night's marks are unchanged.")
+            _state.value = _state.value.copy(
+                message = "That arrangement was removed. The night's marks are unchanged.",
+                canUndo = true,
+            )
+        }
+    }
+
+    fun undoDelete() {
+        val (title, order) = removed ?: return
+        removed = null
+        viewModelScope.launch {
+            val id = runCatching { dao.saveFragmentGroup(nightId, null, title, order) }.getOrNull()
+            publish(nightId, id)
+            _state.value = _state.value.copy(
+                message = if (id == null) "Could not restore that arrangement." else "Restored.",
+                canUndo = false,
+                saved = id != null,
+            )
         }
     }
 
@@ -230,6 +251,9 @@ fun DreamArranger(nightId: Long, onClose: () -> Unit, modifier: Modifier = Modif
         TextButton(model::save, Modifier.testTag("dream_save")) { Text("Save order") }
         if (state.groupId != null) {
             TextButton(model::delete, Modifier.testTag("dream_delete")) { Text("Delete this group") }
+            if (state.canUndo) {
+                TextButton(model::undoDelete, Modifier.testTag("dream_undo")) { Text("Undo") }
+            }
         }
         TextButton(onClose, Modifier.testTag("dream_close")) { Text("Close") }
     }

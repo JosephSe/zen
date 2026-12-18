@@ -1,17 +1,21 @@
 package dev.zen.core.designsystem.component
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import dev.zen.core.common.FaceDownShield
+import dev.zen.core.common.FaceDownTracker
 
 /**
  * Samples gravity at 5 Hz while the practice surface is resumed and the screen is on.
@@ -27,12 +31,14 @@ fun FaceDownEffect(active: Boolean, onShielded: (Boolean) -> Unit) {
             return@DisposableEffect onDispose {}
         }
         var resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        var screenOn = context.getSystemService(PowerManager::class.java)?.isInteractive != false
         var registration: SensorRegistration? = null
         fun sync() {
-            val next = if (resumed) SensorRegistration.start(context, onShielded) else null
+            val listen = resumed && screenOn
+            val next = if (listen) SensorRegistration.start(context, onShielded) else null
             if (next == null) registration?.stop()
             registration = next
-            if (!resumed) onShielded(false)
+            if (!listen) onShielded(false)
         }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -49,10 +55,25 @@ fun FaceDownEffect(active: Boolean, onShielded: (Boolean) -> Unit) {
                 else -> Unit
             }
         }
+        val screen = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context, intent: Intent) {
+                screenOn = intent.action != Intent.ACTION_SCREEN_OFF
+                sync()
+            }
+        }
         lifecycle.addObserver(observer)
+        context.registerReceiver(
+            screen,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            },
+            Context.RECEIVER_NOT_EXPORTED,
+        )
         sync()
         onDispose {
             lifecycle.removeObserver(observer)
+            runCatching { context.unregisterReceiver(screen) }
             registration?.stop()
             onShielded(false)
         }
@@ -70,27 +91,18 @@ private class SensorRegistration(
     companion object {
         fun start(context: Context, onShielded: (Boolean) -> Unit): SensorRegistration? {
             val manager = context.getSystemService(SensorManager::class.java) ?: return null
-            val sensor = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return null
-            var shielded = false
-            var condition = false
-            var sinceNs = 0L
+            val sensor = manager.getDefaultSensor(Sensor.TYPE_GRAVITY)
+                ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                ?: return null
+            val tracker = FaceDownTracker()
+            var announced = false
             val listener = object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
                     val gz = event.values.getOrNull(2) ?: return
-                    val inverted = gz < FaceDownShield.INVERT_MPS2
-                    val lifted = gz > FaceDownShield.LIFT_MPS2
-                    val now = event.timestamp
-                    val watching = if (shielded) lifted else inverted
-                    if (watching != condition) {
-                        condition = watching
-                        sinceNs = now
-                    }
-                    val heldMs = (now - sinceNs) / 1_000_000L
-                    val next = FaceDownShield.next(shielded, gz, heldMs)
-                    if (next != shielded) {
-                        shielded = next
-                        condition = false
-                        sinceNs = now
+                    val atMs = event.timestamp / 1_000_000L
+                    val next = tracker.sample(gz, atMs)
+                    if (next != announced) {
+                        announced = next
                         onShielded(next)
                     }
                 }
