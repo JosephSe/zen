@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -94,20 +95,15 @@ internal fun Landscape(index: Int, amber: Boolean) {
     }
 }
 
-internal enum class Glyph { Zen, Book, Settings, Sun, Moon, Tune, Down, Arrow }
+internal enum class Glyph { Book, Settings, Sun, Moon, Tune, Down, Arrow }
 
 @Composable
 private fun Mark(glyph: Glyph, color: Color = MaterialTheme.colorScheme.onBackground) {
-    Canvas(Modifier.size(if (glyph == Glyph.Zen) 34.dp else 20.dp)) {
+    Canvas(Modifier.size(20.dp)) {
         scale(size.width / 24f, pivot = Offset.Zero) {
             fun line(x: Float, y: Float, u: Float, v: Float) = drawLine(color, Offset(x, y), Offset(u, v), 1.65f, StrokeCap.Round)
             val ring = Stroke(1.6f)
             when (glyph) {
-                Glyph.Zen -> {
-                    drawArc(color, -50f, 335f, false, Offset(3f, 3f), Size(18f, 18f), style = Stroke(3.4f, cap = StrokeCap.Round))
-                    drawArc(color, 20f, 290f, false, Offset(1f, 1f), Size(21f, 21f), style = Stroke(.8f))
-                }
-
                 Glyph.Book -> {
                     drawRoundRect(color, Offset(4f, 3f), Size(16f, 18f), androidx.compose.ui.geometry.CornerRadius(2f), style = ring)
                     line(9f, 3f, 9f, 21f)
@@ -170,7 +166,13 @@ internal fun HomeHeader(studio: () -> Unit, journal: () -> Unit, settings: () ->
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Mark(Glyph.Zen)
+            // The launcher's transparent safe margins extend outside the header's 34 dp slot.
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_monochrome),
+                contentDescription = null,
+                modifier = Modifier.size(34.dp).requiredSize(64.dp),
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
+            )
             Text(studioLabel, fontFamily = FontFamily.Serif, fontSize = if (large) 18.sp else 26.sp)
         }
         Row(
