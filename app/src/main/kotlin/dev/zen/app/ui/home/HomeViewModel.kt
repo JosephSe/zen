@@ -105,6 +105,7 @@ data class HubLiminalUi(
     val profileId: Long,
     val profileName: String,
     val whisperFloorDb: Float,
+    val cueBoostDb: Float = 0f,
     val cueLevelDb: Float,
     val totemSoundId: String,
     val totemName: String,
@@ -135,6 +136,7 @@ internal fun quickNightConfig(
     profile: AcousticProfile,
     wristAllowed: Boolean,
     chimeSlot: Int = 0,
+    micGranted: Boolean = false,
 ): LiminalConfig {
     val budget = nightBudget(
         level,
@@ -157,7 +159,7 @@ internal fun quickNightConfig(
         placement = placement,
         silenceGate = gate,
         voiceRecall = settings.liminalVoiceRecall,
-        micGranted = true,
+        micGranted = micGranted,
         glyphs = settings.silentGlyphs,
         wristGate = settings.liminalWristGate,
         wristAllowed = wristAllowed,
@@ -200,6 +202,8 @@ data class HomeUiState(
     val unfinishedRecallNightId: Long? = null,
     val chimeSlot: Int = 0,
     val nightWindows: Int = 3,
+    val whisperTrimDb: Int = 0,
+    val armNote: String? = null,
 ) {
     val canStartSit: Boolean
         get() = activePractice == ActivePracticeType.NONE && primarySequence != null
@@ -234,6 +238,7 @@ class HomeViewModel internal constructor(
     private val zonedDateTimeProvider: () -> ZonedDateTime,
     private val recallDrafts: RecallDraftStore? = null,
     history: NightHistoryRepository? = null,
+    private val mic: dev.zen.feature.liminal.data.MicPermission? = null,
 ) : ViewModel() {
     @Inject
     constructor(
@@ -256,6 +261,7 @@ class HomeViewModel internal constructor(
         sensory: SensoryArbiter,
         recallDrafts: RecallDraftStore,
         history: NightHistoryRepository,
+        mic: dev.zen.feature.liminal.data.MicPermission,
     ) : this(
         activePracticeCoordinator = activePracticeCoordinator,
         settingsRepository = settingsRepository,
@@ -277,6 +283,7 @@ class HomeViewModel internal constructor(
         zonedDateTimeProvider = { ZonedDateTime.now() },
         recallDrafts = recallDrafts,
         history = history,
+        mic = mic,
     )
 
     /** 11-argument constructor preserved for existing MainAndHomeViewModelTest. */
@@ -339,6 +346,8 @@ class HomeViewModel internal constructor(
     private val previewingTotem = MutableStateFlow(false)
     private val armingNight = MutableStateFlow(false)
     private val armErrorMessage = MutableStateFlow<String?>(null)
+    private val whisperTrim = MutableStateFlow(0)
+    private val armNote = MutableStateFlow<String?>(null)
 
     /**
      * Open Sanctum face state (plan 0004 §2.2, U2.1):
@@ -572,9 +581,11 @@ class HomeViewModel internal constructor(
             watchReachable,
             healthAccess,
             previewingTotem,
-            combine(armingNight, armErrorMessage) { arming, err -> arming to err },
-        ) { face, watch, health, previewing, (arming, err) ->
-            AuxiliaryState(face, watch, health, previewing, arming, err)
+            combine(armingNight, armErrorMessage, whisperTrim, armNote) { arming, err, trim, note ->
+                Quad(arming, err, trim, note)
+            },
+        ) { face, watch, health, previewing, extra ->
+            AuxiliaryState(face, watch, health, previewing, extra.first, extra.second, extra.third, extra.fourth)
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -615,7 +626,7 @@ class HomeViewModel internal constructor(
                         profile = profile,
                         currentRoute = env.route,
                         currentStreamStep = env.nightStep?.current ?: 0,
-                        currentPlacement = profile.calibratedPlacement,
+                        currentPlacement = effectivePlacement(core.settings.liminalPlacement, profile.calibratedPlacement),
                     )
                 } else {
                     CalibrationMatch.UnverifiedLegacy
@@ -633,14 +644,15 @@ class HomeViewModel internal constructor(
                         profileId = p.id,
                         profileName = p.name,
                         whisperFloorDb = p.whisperFloorDb,
-                        cueLevelDb = p.cueLevelDb,
+                        cueBoostDb = p.cueBoostDb,
+                        cueLevelDb = p.withRunTrim(aux.trim).cueLevelDb,
                         totemSoundId = p.totemSoundId,
                         totemName = BellCatalog.displayName(p.totemSoundId),
                         audioOutput = p.audioOutput,
                         silenceGateMinutes = gateMinutes,
                         wristGateEnabled = core.settings.liminalWristGate,
                         routeLabel = env.route.label,
-                        placement = p.calibratedPlacement,
+                        placement = effectivePlacement(core.settings.liminalPlacement, p.calibratedPlacement),
                         calibrationMatch = calibrationMatch,
                         bandRms = p.calibratedBandRms,
                     )
@@ -656,7 +668,9 @@ class HomeViewModel internal constructor(
                     exactAlarmsAllowed = exactAlarmsAllowed,
                     mutedStreamLabel = nightStreamMutedLabel,
                     calibrationMismatchReason = (calibrationMatch as? CalibrationMatch.Mismatch)?.reason,
-                    chargingOnBedding = profile?.calibratedPlacement == PlacementMode.MATTRESS_PILLOW && env.power.isCharging,
+                    chargingOnBedding = profile?.let {
+                        effectivePlacement(core.settings.liminalPlacement, it.calibratedPlacement) == PlacementMode.MATTRESS_PILLOW
+                    } == true && env.power.isCharging,
                 )
 
             HomeUiState(
@@ -670,7 +684,15 @@ class HomeViewModel internal constructor(
                 primarySequence = core.primarySequence,
                 practices = core.practices,
                 liminalSummary = liminalUi,
-                nightPlan = profile?.let { quickNightConfig(NightLevel.STANDARD, core.settings, it, wristLink?.transportAvailable == true) },
+                nightPlan = profile?.let {
+                    quickNightConfig(
+                        NightLevel.STANDARD,
+                        core.settings,
+                        it,
+                        wristLink?.transportAvailable == true,
+                        micGranted = mic?.granted() == true,
+                    )
+                },
                 captureOnly = core.settings.captureOnly || core.settings.liminalWristCue != "OFF", nightPulses = core.settings.nightPulses, nightConditioning = core.settings.nightConditioning, cutoffMinute = core.settings.cutoffMinute,
                 chimeSlot = core.settings.singleChimeSlot.coerceIn(0, 2),
                 nightWindows = core.settings.nightWindows.coerceIn(1, 3),
@@ -682,6 +704,8 @@ class HomeViewModel internal constructor(
                 previewingTotem = aux.previewing,
                 armingNight = aux.arming,
                 armErrorMessage = aux.armError,
+                whisperTrimDb = aux.trim,
+                armNote = aux.note,
                 unfinishedRecallNightId = recallNightId,
                 lastNight = previous,
             )
@@ -718,13 +742,36 @@ class HomeViewModel internal constructor(
      * Commits Tonight's night plan directly from Sanctum's 1.5 s hold (plan 0004 §2.1, §6.2).
      * Persists before confirming; failures stay in Night-safe with an explicit explanation.
      */
-    private var whisperTrim: Int = 0
-
     fun setWhisperTrim(db: Int) {
-        whisperTrim = db.coerceIn(-6, 0)
+        val profile = latestProfile
+        val achieved = if (profile == null) {
+            0
+        } else {
+            dev.zen.feature.liminal.domain.AcousticLevels.achievedTrimDb(
+                profile.whisperFloorDb,
+                profile.cueBoostDb,
+                db,
+            )
+        }
+        whisperTrim.value = achieved
+        armNote.value = when {
+            db < 0 && achieved == 0 -> "This calibration is already at the quiet limit."
+            db < achieved -> "The quietest this calibration allows is $achieved dB."
+            achieved < 0 -> "Tonight's chime is $achieved dB for this arm only."
+            else -> null
+        }
     }
 
-    fun armTonight(level: NightLevel, onArmed: () -> Unit, trimDb: Int = whisperTrim) {
+    fun clearWhisperTrim() {
+        whisperTrim.value = 0
+    }
+
+    fun armUnchanged() {
+        whisperTrim.value = 0
+        armNote.value = "Hold to arm the saved level."
+    }
+
+    fun armTonight(level: NightLevel, onArmed: () -> Unit, trimDb: Int = whisperTrim.value) {
         val controller = liminalController ?: return
         val profile = latestProfile ?: return
         if (armingNight.value) return
@@ -740,8 +787,15 @@ class HomeViewModel internal constructor(
         }
 
         val slot = latestSettings.singleChimeSlot.coerceIn(0, 2)
-        val trimmed = if (trimDb >= 0) profile else profile.copy(cueBoostDb = dev.zen.feature.liminal.domain.AcousticLevels.clampBoost(profile.cueBoostDb + trimDb))
-        val config = quickNightConfig(level, latestSettings, trimmed, wristLink?.transportAvailable == true, slot)
+        val trimmed = profile.withRunTrim(trimDb)
+        val config = quickNightConfig(
+            level,
+            latestSettings,
+            trimmed,
+            wristLink?.transportAvailable == true,
+            slot,
+            micGranted = mic?.granted() == true,
+        )
         val elapsed = clock?.elapsedRealtime()
         val wall = clock?.currentTimeMillis()
         if (elapsed != null && wall != null) {
@@ -775,6 +829,7 @@ class HomeViewModel internal constructor(
                 armErrorMessage.value = "Could not save tonight's plan. Nothing was armed."
             } finally {
                 armingNight.value = false
+                whisperTrim.value = 0
             }
         }
     }
@@ -794,11 +849,23 @@ class HomeViewModel internal constructor(
 
     fun onHoldStart() = feel(SensoryPriority.USER_STOP) { it.covenantRise() }
 
-    fun onHoldCancel() = feel(SensoryPriority.USER_STOP) { it.covenantRelease() }
+    fun onHoldCancel() {
+        clearWhisperTrim()
+        armNote.value = null
+        feel(SensoryPriority.USER_STOP) { it.covenantRelease() }
+    }
 
-    fun previewCrossingBell() {
+    fun previewCrossingBell(soundId: String) {
         val player = bellPlayer ?: return
-        player.launch(BellCue("bowl_soft"), BellPlaybackSettings(volumePct = latestSettings.bellVolumePct, output = latestSettings.audioOutput))
+        player.launch(BellCue(soundId), BellPlaybackSettings(volumePct = latestSettings.bellVolumePct, output = latestSettings.audioOutput))
+    }
+
+    fun playBedPing() {
+        val player = bellPlayer ?: return
+        player.launch(
+            BellCue(dev.zen.core.audio.BellCatalog.CHIME_WOOD),
+            BellPlaybackSettings(volumePct = latestSettings.bellVolumePct, output = latestSettings.audioOutput, attenuationDb = -18f),
+        )
     }
 
     fun stopCrossingBell() = bellPlayer?.stop()
@@ -891,7 +958,11 @@ class HomeViewModel internal constructor(
         val previewing: Boolean,
         val arming: Boolean,
         val armError: String?,
+        val trim: Int = 0,
+        val note: String? = null,
     )
 }
+
+internal fun effectivePlacement(saved: String, calibrated: PlacementMode): PlacementMode = PlacementMode.entries.find { it.name == saved } ?: calibrated
 
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

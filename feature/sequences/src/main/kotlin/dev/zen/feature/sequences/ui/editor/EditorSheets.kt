@@ -110,6 +110,7 @@ internal fun bellChipLabel(bell: Bell): String = stringResource(R.string.bell_ch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun StageSpecSheet(
+    sequenceId: Long = 0L,
     spec: StageSpec,
     onKindChange: (StageKind) -> Unit,
     onSpecChange: (StageSpec) -> Unit,
@@ -205,6 +206,7 @@ internal fun StageSpecSheet(
 
             if (spec is StageSpec.Timed || spec is StageSpec.Count) {
                 PranicWaveEditor(
+                    sequenceId = sequenceId,
                     spec = spec,
                     onWaveEnabledChange = onWaveEnabledChange,
                     onWaveChange = onWaveChange,
@@ -673,6 +675,7 @@ private fun OpenHorizonSpecEditor(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PranicWaveEditor(
+    sequenceId: Long,
     spec: StageSpec,
     onWaveEnabledChange: (Boolean) -> Unit,
     onWaveChange: (PranicWaveConfig) -> Unit,
@@ -708,13 +711,13 @@ private fun PranicWaveEditor(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val transferred = dev.zen.feature.sequences.domain.CadenceTransfer.peek()
+        val transferred = dev.zen.feature.sequences.domain.CadenceTransfer.peek(sequenceId)
         if (transferred != null) {
             TextButton(
                 onClick = {
                     val half = transferred.coerceIn(PranicWaveRules.BREATH_MS_MIN, PranicWaveRules.BREATH_MS_MAX)
                     onWaveChange(wave.copy(inhaleMs = half / 2, exhaleMs = half / 2, crownHoldMs = 0L, rootHoldMs = 0L))
-                    dev.zen.feature.sequences.domain.CadenceTransfer.clear()
+                    dev.zen.feature.sequences.domain.CadenceTransfer.clear(sequenceId)
                 },
                 modifier = Modifier.testTag("wave_use_cadence"),
             ) { Text("Use final rhythm") }

@@ -84,7 +84,7 @@ constructor(
             onResult("Archive is unavailable.")
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val message = runCatching {
                 archive.export(passphrase, destination)
                 "Sealed."
@@ -101,13 +101,16 @@ constructor(
             onResult("Archive is unavailable.")
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val restored = runCatching {
                 archive.restore(passphrase, source)
                 true
             }.getOrElse { false }
-            if (!restored) {
+            if (!restored && !archive.requiresRelaunch) {
                 onResult("The archive was not applied. Nothing live was replaced.")
+            } else if (!restored) {
+                onResult("The archive was not applied. Zen will reopen the previous copy.")
+                archive.reopen()
             } else {
                 onResult("Restored. Zen will reopen.")
                 archive.reopen()

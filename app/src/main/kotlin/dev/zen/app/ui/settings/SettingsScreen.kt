@@ -42,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -85,30 +86,60 @@ fun SettingsRouteScreen(
     modifier: Modifier = Modifier,
     onOpenWatchSetup: () -> Unit = {},
 ) {
-    var mode by rememberSaveable { mutableStateOf<String?>(null) }
-    var phrase by rememberSaveable { mutableStateOf("") }
+    var mode by remember { mutableStateOf<String?>(null) }
+    var phrase by remember { mutableStateOf("") }
+    var confirmed by remember { mutableStateOf(false) }
     var note by rememberSaveable { mutableStateOf<String?>(null) }
     val createArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
-        val secret = phrase
+        val secret = phrase.toCharArray()
         phrase = ""
-        if (uri != null && secret.isNotEmpty()) viewModel.exportCapsule(secret.toCharArray(), uri) { note = it }
         mode = null
+        confirmed = false
+        if (uri != null && secret.isNotEmpty()) viewModel.exportCapsule(secret, uri) { note = it } else secret.fill('\u0000')
     }
     val openArchive = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        val secret = phrase
+        val secret = phrase.toCharArray()
         phrase = ""
-        if (uri != null && secret.isNotEmpty()) viewModel.importCapsule(secret.toCharArray(), uri) { note = it }
         mode = null
+        confirmed = false
+        if (uri != null && secret.isNotEmpty()) viewModel.importCapsule(secret, uri) { note = it } else secret.fill('\u0000')
     }
-    if (mode != null) {
+    if (mode == "restore" && !confirmed) {
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = { mode = null },
+            onDismissRequest = {
+                phrase = ""
+                mode = null
+            },
+            title = { Text("Replace everything on this device?") },
+            text = { Text("Restore replaces the practices, nights, and recordings on this phone. The previous copy is kept only if the restore fails.") },
+            confirmButton = {
+                TextButton({ confirmed = true }, Modifier.testTag("capsule_replace_confirm")) { Text("Replace") }
+            },
+            dismissButton = {
+                TextButton({
+                    phrase = ""
+                    mode = null
+                }) { Text("Cancel") }
+            },
+        )
+    } else if (mode != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {
+                phrase = ""
+                mode = null
+                confirmed = false
+            },
             title = { Text(if (mode == "seal") "Seal local archive" else "Restore from archive") },
             text = {
                 androidx.compose.material3.OutlinedTextField(
                     value = phrase,
                     onValueChange = { phrase = it },
                     label = { Text("Passphrase") },
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                        autoCorrectEnabled = false,
+                    ),
                     modifier = Modifier.testTag("capsule_passphrase"),
                 )
             },
@@ -117,7 +148,13 @@ fun SettingsRouteScreen(
                     if (mode == "seal") createArchive.launch("zen.zencapsule") else openArchive.launch(arrayOf("*/*"))
                 }, Modifier.testTag("capsule_confirm")) { Text("Continue") }
             },
-            dismissButton = { TextButton({ mode = null }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton({
+                    phrase = ""
+                    mode = null
+                    confirmed = false
+                }) { Text("Cancel") }
+            },
         )
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()

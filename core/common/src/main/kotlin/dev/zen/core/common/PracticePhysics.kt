@@ -128,6 +128,14 @@ object BedTurnCheck {
 
     enum class Verdict { MOVEMENT_REGISTERED, MOVEMENT_WHILE_STILL, NO_TURN, UNAVAILABLE }
 
+    fun guidance(atMs: Long): String = when {
+        atMs < STILL_A_START -> "Lie down and settle"
+        atMs < PING -> "Stay still"
+        atMs < TURN_START -> "Turn once now"
+        atMs < TURN_END -> "Roll once, then be still"
+        else -> "Stay still again"
+    }
+
     fun evaluate(samples: List<Pair<Long, Float>>, threshold: Float): Verdict {
         if (samples.size < 2) return Verdict.UNAVAILABLE
         val gaps = samples.zipWithNext { a, b -> b.first - a.first }
@@ -181,6 +189,13 @@ object AcousticHorizon {
     fun wipe(buffer: ShortArray) {
         buffer.fill(0)
     }
+
+    /** Partial band around a totem fundamental. Energy below 80 Hz is left out. */
+    fun bandHz(fundamentalHz: Double): Pair<Double, Double> {
+        val low = fundamentalHz.coerceAtLeast(80.0)
+        val high = (fundamentalHz * (792.0 / 174.0)).coerceAtLeast(low + 1.0)
+        return low to high
+    }
 }
 
 /**
@@ -211,6 +226,110 @@ object ZenCapsule {
         val sealed = seal(passphrase, entries)
         out.write(sealed)
         sealed.fill(0)
+    }
+
+    /**
+     * Encrypts named files without holding their bytes in one array.
+     * The plaintext layout matches [seal], so [open] can read the result.
+     */
+    fun sealFiles(passphrase: CharArray, files: List<Pair<String, java.io.File>>, out: java.io.OutputStream) {
+        require(files.size <= MAX_ENTRIES) { "too many entries" }
+        require(files.map { it.first }.distinct().size == files.size) { "duplicate name" }
+        val ordered = files.sortedBy { it.first.encodeToByteArray().decodeToString() }
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val iv = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+        out.write(magic)
+        out.write(VERSION)
+        out.write(salt)
+        out.write(iv)
+        val cipher = newCipher(passphrase, salt, iv, decrypt = false)
+        val chunk = ByteArray(64 * 1024)
+        fun emit(bytes: ByteArray, length: Int = bytes.size) {
+            val encoded = cipher.update(bytes, 0, length)
+            if (encoded != null && encoded.isNotEmpty()) out.write(encoded)
+        }
+        emit(intBytes(ordered.size))
+        for ((name, file) in ordered) {
+            val nameBytes = name.encodeToByteArray()
+            require(nameBytes.isNotEmpty() && nameBytes.size <= MAX_NAME_BYTES) { "bad name" }
+            val size = file.length()
+            require(size in 0..MAX_ENTRY_BYTES.toLong()) { "entry too large" }
+            emit(shortBytes(nameBytes.size))
+            emit(nameBytes)
+            emit(intBytes(size.toInt()))
+            emit(sha256(file))
+            file.inputStream().use { input ->
+                while (true) {
+                    val read = input.read(chunk)
+                    if (read < 0) break
+                    emit(chunk, read)
+                }
+            }
+        }
+        val tail = cipher.doFinal()
+        if (tail != null && tail.isNotEmpty()) out.write(tail)
+        salt.fill(0)
+        iv.fill(0)
+    }
+
+    /** Decrypts a capsule onto [plain] in chunks. The caller deletes [plain]. */
+    fun decryptTo(passphrase: CharArray, input: java.io.InputStream, plain: java.io.OutputStream) {
+        val header = ByteArray(33)
+        readFully(input, header)
+        require(header.copyOfRange(0, 4).contentEquals(magic)) { "not a capsule" }
+        require((header[4].toInt() and 0xFF) == VERSION) { "unsupported version" }
+        val salt = header.copyOfRange(5, 21)
+        val iv = header.copyOfRange(21, 33)
+        val cipher = newCipher(passphrase, salt, iv, decrypt = true)
+        val chunk = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(chunk)
+            if (read < 0) break
+            val decoded = cipher.update(chunk, 0, read)
+            if (decoded != null && decoded.isNotEmpty()) plain.write(decoded)
+        }
+        val tail = cipher.doFinal()
+        if (tail != null && tail.isNotEmpty()) plain.write(tail)
+        salt.fill(0)
+        iv.fill(0)
+    }
+
+    /**
+     * Writes each unpacked entry through [openEntry]. The stream is closed by this function.
+     * A hash mismatch throws before the next entry starts.
+     */
+    fun unpackTo(plain: java.io.File, openEntry: (String) -> java.io.OutputStream) {
+        java.io.DataInputStream(plain.inputStream().buffered()).use { input ->
+            val count = input.readInt()
+            require(count in 0..MAX_ENTRIES) { "bad count" }
+            val seen = HashSet<String>(count)
+            repeat(count) {
+                val nameLen = input.readUnsignedShort()
+                require(nameLen in 1..MAX_NAME_BYTES) { "bad name" }
+                val nameBytes = ByteArray(nameLen)
+                input.readFully(nameBytes)
+                val size = input.readInt()
+                require(size in 0..MAX_ENTRY_BYTES) { "bad length" }
+                val digest = ByteArray(32)
+                input.readFully(digest)
+                val name = nameBytes.decodeToString()
+                require(seen.add(name)) { "duplicate name" }
+                val hash = java.security.MessageDigest.getInstance("SHA-256")
+                openEntry(name).use { output ->
+                    val chunk = ByteArray(64 * 1024)
+                    var left = size
+                    while (left > 0) {
+                        val read = input.read(chunk, 0, minOf(chunk.size, left))
+                        require(read > 0) { "truncated" }
+                        hash.update(chunk, 0, read)
+                        output.write(chunk, 0, read)
+                        left -= read
+                    }
+                }
+                require(digest.contentEquals(hash.digest())) { "manifest mismatch" }
+            }
+            require(input.read() == -1) { "trailing manifest" }
+        }
     }
 
     fun open(passphrase: CharArray, sealed: ByteArray): Map<String, ByteArray> {
@@ -286,13 +405,51 @@ object ZenCapsule {
 
     private fun sha256(body: ByteArray): ByteArray = java.security.MessageDigest.getInstance("SHA-256").digest(body)
 
-    private fun crypt(passphrase: CharArray, salt: ByteArray, iv: ByteArray, body: ByteArray, decrypt: Boolean): ByteArray {
+    private fun sha256(file: java.io.File): ByteArray {
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+        val chunk = ByteArray(64 * 1024)
+        file.inputStream().use { input ->
+            while (true) {
+                val read = input.read(chunk)
+                if (read < 0) break
+                hash.update(chunk, 0, read)
+            }
+        }
+        return hash.digest()
+    }
+
+    private fun intBytes(value: Int): ByteArray = byteArrayOf(
+        (value ushr 24).toByte(),
+        (value ushr 16).toByte(),
+        (value ushr 8).toByte(),
+        value.toByte(),
+    )
+
+    private fun shortBytes(value: Int): ByteArray = byteArrayOf((value ushr 8).toByte(), value.toByte())
+
+    private fun readFully(input: java.io.InputStream, buffer: ByteArray) {
+        var offset = 0
+        while (offset < buffer.size) {
+            val read = input.read(buffer, offset, buffer.size - offset)
+            require(read > 0) { "truncated" }
+            offset += read
+        }
+    }
+
+    private fun newCipher(passphrase: CharArray, salt: ByteArray, iv: ByteArray, decrypt: Boolean): javax.crypto.Cipher {
         val spec = javax.crypto.spec.PBEKeySpec(passphrase, salt, 600_000, 256)
         val key = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec)
         spec.clearPassword()
         val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
         val secret = javax.crypto.spec.SecretKeySpec(key.encoded, "AES")
-        cipher.init(if (decrypt) javax.crypto.Cipher.DECRYPT_MODE else javax.crypto.Cipher.ENCRYPT_MODE, secret, javax.crypto.spec.GCMParameterSpec(128, iv))
-        return cipher.doFinal(body)
+        key.encoded?.fill(0)
+        cipher.init(
+            if (decrypt) javax.crypto.Cipher.DECRYPT_MODE else javax.crypto.Cipher.ENCRYPT_MODE,
+            secret,
+            javax.crypto.spec.GCMParameterSpec(128, iv),
+        )
+        return cipher
     }
+
+    private fun crypt(passphrase: CharArray, salt: ByteArray, iv: ByteArray, body: ByteArray, decrypt: Boolean): ByteArray = newCipher(passphrase, salt, iv, decrypt).doFinal(body)
 }

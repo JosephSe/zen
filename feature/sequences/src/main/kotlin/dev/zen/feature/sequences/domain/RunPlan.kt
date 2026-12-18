@@ -4,18 +4,38 @@ import dev.zen.core.common.FitRounds
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
+/** The rounds approved for one sequence. Another sequence cannot take them. */
+data class ApprovedFit(
+    val sequenceId: Long,
+    val stageId: Long,
+    val rounds: Int,
+    val saved: Int,
+    val usedMs: Long,
+    val spareMs: Long,
+)
+
 /**
- * One approved fit for the next sit only. [take] clears it, including when the start is refused,
- * so a failed arm cannot reuse a plan the person did not approve again.
+ * One approved fit for the next sit of [ApprovedFit.sequenceId].
+ * [take] leaves the fit in place when a different sequence starts.
  */
 object RunPlan {
-    private val caps = AtomicReference<Map<Long, Int>>(emptyMap())
+    private val approved = AtomicReference<ApprovedFit?>(null)
 
-    fun arm(roundsByStageId: Map<Long, Int>) {
-        caps.set(roundsByStageId.filterValues { it >= 1 })
+    fun arm(fit: ApprovedFit) {
+        approved.set(fit.takeIf { it.rounds >= 1 && it.sequenceId > 0L })
     }
 
-    fun take(): Map<Long, Int> = caps.getAndSet(emptyMap())
+    fun peek(sequenceId: Long): ApprovedFit? = approved.get()?.takeIf { it.sequenceId == sequenceId }
+
+    fun clear() {
+        approved.set(null)
+    }
+
+    fun take(sequenceId: Long): Map<Long, Int> {
+        val current = approved.get() ?: return emptyMap()
+        if (current.sequenceId != sequenceId) return emptyMap()
+        return if (approved.compareAndSet(current, null)) mapOf(current.stageId to current.rounds) else emptyMap()
+    }
 }
 
 /** Whole rounds that fit a budget after depth scaling. The saved sequence is not changed. */
@@ -26,7 +46,7 @@ object SitFit {
         if (blocks.size != 1) return null
         val block = blocks.single()
         val others = scaled.stages.map { it.spec }.filter { it !is StageSpec.Rounds }
-        if (others.any { it is StageSpec.Count || it is StageSpec.OpenHorizon }) return null
+        if (others.any { it !is StageSpec.Timed } || block.steps.isEmpty()) return null
         val fixed = scaled.prepDuration + others.filterIsInstance<StageSpec.Timed>().fold(Duration.ZERO) { acc, spec -> acc + spec.duration }
         return FitRounds.select(
             fixedMs = fixed.inWholeMilliseconds,
@@ -38,18 +58,21 @@ object SitFit {
     }
 }
 
-/** Remembered inter-bead quartile offered to WaveSculptor. Cleared when applied. */
+/** Remembered inter-bead quartile offered to one sequence's WaveSculptor. */
 object CadenceTransfer {
-    @Volatile var finalQuarterMs: Long? = null
-        private set
+    data class Offer(val sequenceId: Long, val finalQuarterMs: Long)
 
-    fun offer(ms: Long) {
-        finalQuarterMs = ms.coerceAtLeast(0L)
+    private val offer = AtomicReference<Offer?>(null)
+
+    fun offer(sequenceId: Long, ms: Long) {
+        if (sequenceId <= 0L) return
+        offer.set(Offer(sequenceId, ms.coerceAtLeast(0L)))
     }
 
-    fun peek(): Long? = finalQuarterMs
+    fun peek(sequenceId: Long): Long? = offer.get()?.takeIf { it.sequenceId == sequenceId }?.finalQuarterMs
 
-    fun clear() {
-        finalQuarterMs = null
+    fun clear(sequenceId: Long) {
+        val current = offer.get() ?: return
+        if (current.sequenceId == sequenceId) offer.compareAndSet(current, null)
     }
 }

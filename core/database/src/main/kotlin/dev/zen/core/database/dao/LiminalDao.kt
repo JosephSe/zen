@@ -99,6 +99,50 @@ interface LiminalDao {
     @Query("DELETE FROM dream_fragment_groups WHERE id = :id")
     suspend fun deleteFragmentGroup(id: Long)
 
+    @Query("UPDATE dream_fragment_groups SET title = :title, sort_order = :sortOrder WHERE id = :id")
+    suspend fun updateFragmentGroup(id: Long, title: String, sortOrder: Int)
+
+    @Query("DELETE FROM dream_fragment_members WHERE group_id = :groupId")
+    suspend fun clearFragmentMembers(groupId: Long)
+
+    /**
+     * Replaces one group's membership. Other groups on the night stay.
+     * A failed check throws and the transaction keeps the previous arrangement.
+     * Events and recordings are not rewritten.
+     */
+    @Transaction
+    suspend fun saveFragmentGroup(nightId: Long, groupId: Long?, title: String, eventIds: List<Long>): Long {
+        val trimmed = title.trim()
+        require(trimmed.isNotEmpty()) { "title" }
+        require(eventIds.isNotEmpty()) { "empty" }
+        require(eventIds.distinct().size == eventIds.size) { "duplicate" }
+        val owned = eventsFor(nightId).map { it.id }.toSet()
+        require(eventIds.all { it in owned }) { "other night" }
+        val groups = fragmentGroups(nightId)
+        val existing = groupId?.let { id -> groups.firstOrNull { it.id == id } }
+        require(groupId == null || existing != null) { "missing group" }
+        for (other in groups) {
+            if (other.id == existing?.id) continue
+            val taken = fragmentMembers(other.id).map { it.eventId }.toSet()
+            require(eventIds.none { it in taken }) { "already arranged" }
+        }
+        val id = if (existing == null) {
+            insertFragmentGroup(
+                DreamFragmentGroupEntity(nightId = nightId, title = trimmed, sortOrder = groups.size),
+            )
+        } else {
+            updateFragmentGroup(existing.id, trimmed, existing.sortOrder)
+            clearFragmentMembers(existing.id)
+            existing.id
+        }
+        insertFragmentMembers(
+            eventIds.mapIndexed { index, eventId ->
+                DreamFragmentMemberEntity(groupId = id, eventId = eventId, sortOrder = index)
+            },
+        )
+        return id
+    }
+
     /** Writes a finished night and its events idempotently by `practice_token`; returns the session ID. */
     @Transaction
     suspend fun insertSessionWithEvents(session: LiminalSessionEntity, events: List<LiminalEventEntity>, observation: NightAnchorObservation? = null): Long {

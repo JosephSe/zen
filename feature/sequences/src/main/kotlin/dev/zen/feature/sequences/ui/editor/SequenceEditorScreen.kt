@@ -203,6 +203,7 @@ fun SequenceEditorScreen(
     val specStage = uiState.stages.firstOrNull { it.uiKey == specSheetKey }
     if (specStage != null) {
         StageSpecSheet(
+            sequenceId = uiState.sequenceId.value,
             spec = specStage.stage.spec,
             onKindChange = { actions.setStageKind(specStage.uiKey, it) },
             onSpecChange = { actions.setStageSpec(specStage.uiKey, it) },

@@ -115,6 +115,7 @@ fun ZenNavHost(
                 onOpenNightHistory = { navController.navigate(NightHistoryRoute) },
                 onOpenInsights = { navController.navigate(LiminalInsightsRoute) },
                 onOpenComparison = { navController.navigate(CompareQuestionRoute) { launchSingleTop = true } },
+                onOpenSequence = { id -> navController.navigate(SequenceEditorRoute(id.value)) },
             )
         }
 

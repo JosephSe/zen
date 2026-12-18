@@ -1,5 +1,6 @@
 package dev.zen.core.designsystem.component
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -118,46 +119,63 @@ fun SequenceScore(
     val accentColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Column(
-        modifier = modifier.fillMaxWidth().testTag("sequence_score"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        order.forEach { index ->
-            if (index < 0) {
-                val hidden = items.size - 3
-                Text(
-                    "⋮  +$hidden inner stages",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clickable { unfolded = true }
-                        .padding(start = 32.dp, top = 8.dp, bottom = 8.dp)
-                        .semantics { contentDescription = "$hidden inner stages folded. Show them." }
-                        .testTag("stave_bookend"),
-                )
-                return@forEach
-            }
-            val item = items[index]
-            val clickHandler: (() -> Unit)? =
-                when {
-                    item is ScoreItem.Repeat && onToggleRepeat != null -> ({ onToggleRepeat(item.id) })
-                    onItemClick != null -> ({ onItemClick(item.id) })
-                    else -> null
-                }
-            val isRepeatExpanded = item is ScoreItem.Repeat && item.id in expandedRepeatIds
-            ScoreRow(
-                item = item,
-                index = index,
-                maxTimedSeconds = maxTimedSeconds,
-                largeFont = largeFont,
-                axisColor = axisColor,
-                accentColor = accentColor,
-                secondaryColor = secondaryColor,
-                isRepeatExpanded = isRepeatExpanded,
-                onClick = clickHandler,
+    val reduced = dev.zen.core.designsystem.theme.isReducedMotionEnabled()
+    Box(modifier.fillMaxWidth().testTag("sequence_score")) {
+        Canvas(Modifier.matchParentSize()) {
+            val x = 24.dp.toPx()
+            drawLine(
+                color = axisColor,
+                start = Offset(x, 0f),
+                end = Offset(x, size.height),
+                strokeWidth = 1.dp.toPx(),
             )
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(start = 12.dp).then(
+                if (reduced) {
+                    Modifier
+                } else {
+                    Modifier.animateContentSize(androidx.compose.animation.core.tween(140))
+                },
+            ),
+        ) {
+            order.forEach { index ->
+                if (index < 0) {
+                    val hidden = items.size - 3
+                    Text(
+                        "⋮  +$hidden inner stages",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable { unfolded = true }
+                            .padding(start = 32.dp, top = 8.dp, bottom = 8.dp)
+                            .semantics { contentDescription = "$hidden inner stages folded. Show them." }
+                            .testTag("stave_bookend"),
+                    )
+                    return@forEach
+                }
+                val item = items[index]
+                val clickHandler: (() -> Unit)? =
+                    when {
+                        item is ScoreItem.Repeat && onToggleRepeat != null -> ({ onToggleRepeat(item.id) })
+                        onItemClick != null -> ({ onItemClick(item.id) })
+                        else -> null
+                    }
+                val isRepeatExpanded = item is ScoreItem.Repeat && item.id in expandedRepeatIds
+                ScoreRow(
+                    item = item,
+                    index = index,
+                    maxTimedSeconds = maxTimedSeconds,
+                    largeFont = largeFont,
+                    axisColor = axisColor,
+                    accentColor = accentColor,
+                    secondaryColor = secondaryColor,
+                    isRepeatExpanded = isRepeatExpanded,
+                    onClick = clickHandler,
+                )
+            }
         }
     }
 }
@@ -439,7 +457,7 @@ private fun ScoreGlyph(
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier.clearAndSetSemantics {}) {
-        val cx = size.width * 0.4f
+        val cx = size.width / 2f
         val strokePx = 2.dp.toPx()
         val hairlinePx = 1f
         when (item) {

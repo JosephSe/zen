@@ -60,6 +60,7 @@ import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.RecallStatus
 import dev.zen.feature.liminal.ui.history.NightHistoryViewModel
 import dev.zen.feature.sequences.domain.CadenceTransfer
+import dev.zen.feature.sequences.domain.SequenceId
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionRecord
 import dev.zen.feature.sequences.ui.history.HistoryViewModel
@@ -107,6 +108,7 @@ fun JournalRouteScreen(
     onOpenNight: (Long) -> Unit,
     onOpenInsights: () -> Unit,
     onOpenComparison: () -> Unit,
+    onOpenSequence: (SequenceId) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
@@ -262,8 +264,12 @@ fun JournalRouteScreen(
                         val finalMs = CadenceDrift.quartiles(gaps)?.finalMedianMs
                         if (finalMs != null) {
                             TextButton({
-                                CadenceTransfer.offer(finalMs)
-                                detailId = null
+                                val id = sit.sequenceId
+                                if (id != null) {
+                                    CadenceTransfer.offer(id.value, finalMs)
+                                    detailId = null
+                                    onOpenSequence(id)
+                                }
                             }, Modifier.testTag("journal_use_cadence")) { Text("Use final rhythm in WaveSculptor") }
                         }
                     }

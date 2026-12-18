@@ -237,12 +237,12 @@ class SanctumNavigationAndTopologyTest {
         composeTestRule.onNodeWithTag("sanctum_readiness_exception").assertDoesNotExist()
         composeTestRule.onNodeWithTag("sanctum_truthful_summary").assertTextContains("breaths", substring = true)
         composeTestRule.onNodeWithTag("sanctum_depth_DEEP").performClick()
-        composeTestRule.onNodeWithTag("sanctum_begin").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sanctum_begin").assertIsDisplayed().performClick()
 
         composeTestRule.onNodeWithTag("sanctum_pinned_title").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("practice_2").performClick()
         composeTestRule.onNodeWithTag("sanctum_pinned_title").assertTextContains("Evening")
-        composeTestRule.onNodeWithTag("sanctum_begin").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sanctum_begin").assertIsDisplayed().performClick()
         assertThat(started).containsExactly(SequenceId(1L) to SadhanaDepth.DEEP, SequenceId(2L) to SadhanaDepth.DEEP)
         assertThat((kriya.sequence.stages.first().spec as StageSpec.Timed).duration).isEqualTo(originalFirstDuration)
     }
@@ -280,7 +280,7 @@ class SanctumNavigationAndTopologyTest {
         }
 
         composeTestRule.onNodeWithTag("active_practice_banner").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("sanctum_begin").performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("sanctum_begin").assertIsDisplayed().assertIsNotEnabled()
     }
 
     @Test
@@ -340,7 +340,7 @@ class SanctumNavigationAndTopologyTest {
         composeTestRule.onNodeWithTag("sanctum_readiness_exception").assertIsDisplayed()
         composeTestRule.onNodeWithTag("night_ONE").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("night_budget").assertTextContains("Up to 1 cue ·", substring = true)
-        composeTestRule.onNodeWithTag("sanctum_arm_tonight").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("sanctum_arm_tonight").assertIsDisplayed().assertIsNotEnabled()
     }
 
     @Test

@@ -45,6 +45,19 @@ data class AcousticProfile(
 
     /** Default Ghost Chime level. */
     val cueLevelDb: Float get() = AcousticLevels.cueLevelDb(whisperFloorDb, cueBoostDb)
+
+    /**
+     * A copy whose cue is quieter by the achievable trim. The saved calibration is not this copy.
+     */
+    fun withRunTrim(trimDb: Int): AcousticProfile {
+        val achieved = AcousticLevels.achievedTrimDb(whisperFloorDb, cueBoostDb, trimDb)
+        if (achieved == 0) return this
+        val target = cueLevelDb + achieved
+        val floor = AcousticLevels.clampFloor(target - cueBoostDb)
+        val lowered = copy(whisperFloorDb = floor)
+        if (lowered.cueLevelDb <= target + 0.05f) return lowered
+        return lowered.copy(cueBoostDb = AcousticLevels.clampBoost(target - lowered.whisperFloorDb))
+    }
 }
 
 /** Everything one night needs (plan 0002 §4.1); consumed by `LiminalTimeline` from L2. */

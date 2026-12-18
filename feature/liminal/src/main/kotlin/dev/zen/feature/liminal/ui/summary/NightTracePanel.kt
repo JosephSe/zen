@@ -111,7 +111,6 @@ internal fun NightTracePanel(
     var viewStart by remember(fullStart, fullEnd) { mutableLongStateOf(fullStart) }
     var viewEnd by remember(fullStart, fullEnd) { mutableLongStateOf(fullEnd) }
     var selected by remember(trace.facts) { mutableStateOf<Int?>(null) }
-    val largeFont = isLargeFontScale()
     val unknownLabel = stringResource(R.string.stage_unknown)
     val gapLabel = stringResource(R.string.trace_gap)
 
@@ -161,18 +160,13 @@ internal fun NightTracePanel(
                 modifier = Modifier.testTag("evidence_fact"),
             )
         }
-        TraceCanvas(
+        EvidenceStave(
             trace = trace,
             viewStart = viewStart,
             viewEnd = viewEnd,
-            selectedIndex = selected,
-            largeFont = largeFont,
+            selected = selected,
             onSelect = { selected = it },
-            onPan = { dxFraction ->
-                val (start, end) = panWindow(fullStart, fullEnd, viewStart, viewEnd, dxFraction)
-                viewStart = start
-                viewEnd = end
-            },
+            clock = clock,
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(
@@ -252,159 +246,43 @@ internal fun SleepProvenance(
 }
 
 @Composable
-private fun TraceCanvas(
+private fun EvidenceStave(
     trace: NightTrace,
     viewStart: Long,
     viewEnd: Long,
-    selectedIndex: Int?,
-    largeFont: Boolean,
-    onSelect: (Int?) -> Unit,
-    onPan: (Float) -> Unit,
+    selected: Int?,
+    onSelect: (Int) -> Unit,
+    clock: (Long) -> String,
 ) {
-    val practiceColor = MaterialTheme.colorScheme.primary
-    val cueColor = MaterialTheme.colorScheme.onSurface
-    val recallColor = MaterialTheme.colorScheme.secondary
-    val unknownColor = MaterialTheme.colorScheme.outline
-    val awake = ZenTheme.colors.hypnoAwake
-    val rem = ZenTheme.colors.hypnoRem
-    val light = ZenTheme.colors.hypnoLight
-    val deep = ZenTheme.colors.hypnoDeep
-    val input =
-        if (largeFont) {
-            Modifier.clearAndSetSemantics {}
-        } else {
-            Modifier.pointerInput(trace, viewStart, viewEnd) {
-                val panSlop = PAN_SLOP_DP * density
-                val cursorSlop = CURSOR_SLOP_DP * density
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val origin = down.position
-                    var dragged = false
-                    var previousX = origin.x
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull() ?: break
-                        if (!change.pressed) {
-                            if (!dragged) {
-                                onSelect(
-                                    nearestFactIndex(
-                                        trace.facts,
-                                        origin.x,
-                                        size.width.toFloat(),
-                                        viewStart,
-                                        viewEnd,
-                                        cursorSlop,
-                                    ),
-                                )
-                            }
-                            break
-                        }
-                        val dx = change.position.x - origin.x
-                        if (!dragged && abs(dx) >= panSlop) dragged = true
-                        if (dragged && size.width > 0) {
-                            val delta = change.position.x - previousX
-                            previousX = change.position.x
-                            onPan(delta / size.width)
-                        }
-                    }
+    val shown = trace.facts.filter { it.atWall in viewStart..viewEnd }
+    Column(Modifier.fillMaxWidth().testTag("evidence_stave"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        shown.forEach { fact ->
+            val index = trace.facts.indexOf(fact)
+            val mark = when (fact) {
+                is TraceFact.Output -> when (fact.kind) {
+                    OutputKind.EMITTED -> "●"
+                    OutputKind.DEFERRED -> "○"
+                    OutputKind.SKIPPED -> "✕"
+                    OutputKind.UNCERTAIN -> "◌"
                 }
+
+                is TraceFact.Recall -> if (fact.hasMemo) "◈" else "◆"
+
+                is TraceFact.Sleep -> "∼"
+
+                is TraceFact.Practice -> "│"
+
+                is TraceFact.Gap -> "·"
             }
-        }
-    Canvas(
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .height(200.dp)
-            .then(input)
-            .testTag("trace_canvas"),
-    ) {
-        val span = (viewEnd - viewStart).coerceAtLeast(1L).toFloat()
-
-        fun xOf(wall: Long): Float = ((wall - viewStart).toFloat() / span) * size.width
-
-        fun segment(startWall: Long, endWall: Long): Pair<Float, Float>? {
-            val from = maxOf(startWall, viewStart)
-            val to = minOf(endWall, viewEnd)
-            if (to <= from) return null
-            return xOf(from) to xOf(to)
-        }
-
-        fun markX(wall: Long): Float? = if (wall < viewStart || wall >= viewEnd) null else xOf(wall)
-
-        val track = size.height / 4f
-        val lane = track / 5f
-        trace.practice.forEach { sit ->
-            val (left, right) = segment(sit.startWall, sit.endWall) ?: return@forEach
-            drawRoundRect(
-                color = practiceColor,
-                topLeft = Offset(left, track * 0.25f),
-                size = Size((right - left).coerceAtLeast(2f), track * 0.5f),
-                cornerRadius = CornerRadius(4f, 4f),
-            )
-        }
-        trace.quietInterval?.let { interval ->
-            segment(interval.first, interval.last)?.let { (left, right) ->
-                val y = track * 0.82f
-                drawLine(practiceColor, Offset(left, y), Offset(right, y), strokeWidth = 2.dp.toPx())
-                listOf(left, right).forEach { x ->
-                    drawLine(practiceColor, Offset(x, y - 5.dp.toPx()), Offset(x, y + 5.dp.toPx()), strokeWidth = 1.dp.toPx())
-                }
+            TextButton(
+                onClick = { onSelect(index) },
+                modifier = Modifier.fillMaxWidth().testTag("evidence_row_$index"),
+            ) {
+                Text(
+                    "$mark  ${clock(fact.atWall)}",
+                    color = if (selected == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
             }
-        }
-        trace.sleepBands.forEach { band ->
-            val (left, right) = segment(band.startWall, band.endWall) ?: return@forEach
-            val top = track + lane * band.kind.lane() + lane * 0.15f
-            val width = (right - left).coerceAtLeast(2f)
-            val bandHeight = lane * 0.7f
-            if (band.kind == SleepBandKind.UNKNOWN) {
-                drawHatched(unknownColor, left, top, width, bandHeight)
-            } else {
-                val color =
-                    when (band.kind) {
-                        SleepBandKind.AWAKE -> awake
-                        SleepBandKind.REM -> rem
-                        SleepBandKind.LIGHT -> light
-                        SleepBandKind.DEEP -> deep
-                        SleepBandKind.UNKNOWN -> unknownColor
-                    }
-                drawRect(color = color, topLeft = Offset(left, top), size = Size(width, bandHeight))
-            }
-        }
-        trace.outputs.forEach { mark ->
-            val x = markX(mark.atWall) ?: return@forEach
-            val y = track * 2.5f
-            when (mark.kind) {
-                OutputKind.EMITTED -> drawCircle(cueColor, 4f, Offset(x, y))
-                OutputKind.UNCERTAIN -> drawCircle(cueColor, 4f, Offset(x, y), style = Stroke(1.5f))
-                OutputKind.DEFERRED, OutputKind.SKIPPED -> drawCircle(cueColor, 4f, Offset(x, y), style = Stroke(1.5f))
-            }
-        }
-        trace.recalls.forEach { mark ->
-            val x = markX(mark.atWall) ?: return@forEach
-            drawCircle(color = recallColor, radius = 5f, center = Offset(x, track * 3.5f))
-        }
-        selectedIndex?.let { trace.facts.getOrNull(it)?.atWall }?.let { markX(it) }?.let { x ->
-            drawLine(cueColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2f)
-        }
-    }
-}
-
-private fun SleepBandKind.lane(): Int = when (this) {
-    SleepBandKind.AWAKE -> 0
-    SleepBandKind.REM -> 1
-    SleepBandKind.LIGHT -> 2
-    SleepBandKind.DEEP -> 3
-    SleepBandKind.UNKNOWN -> 4
-}
-
-private fun DrawScope.drawHatched(color: Color, left: Float, top: Float, width: Float, height: Float) {
-    drawRect(color = color, topLeft = Offset(left, top), size = Size(width, height), style = Stroke(width = 2f))
-    clipRect(left, top, left + width, top + height) {
-        var x = left - height
-        val end = left + width
-        while (x < end) {
-            drawLine(color, Offset(x, top + height), Offset(x + height, top), strokeWidth = 2f)
-            x += 8f
         }
     }
 }

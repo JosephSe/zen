@@ -64,7 +64,8 @@ fun NightScore(config: LiminalConfig, now: Long = System.currentTimeMillis(), on
             quiet -> "No scheduled sounds"
             audible.isEmpty() -> "No window before cutoff"
             wake -> "Wake bowl · " + time(audible.first())
-            else -> audible.joinToString("  ·  ") { time(it) }
+            config.singleChimeSlot != null -> time(audible.first())
+            else -> "${audible.size} sounds"
         }
         Text(label, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, color = ink)
         val names = listOf("First", "Middle", "Last")
@@ -93,18 +94,14 @@ fun NightScore(config: LiminalConfig, now: Long = System.currentTimeMillis(), on
             }
             Text("┴  Cutoff  ${time(plan.cutoffWall)}", style = mono, color = ink)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Now · " + time(now), style = mono, modifier = Modifier.weight(1f))
-            Text("Cutoff · " + time(plan.cutoffWall), style = mono, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
-        }
         val note = when {
             quiet -> "Tap the dark screen to save a bookmark."
-            audible.isEmpty() -> "First planned sound window at " + time(plan.cueWalls.first()) + ". Move the cutoff later."
+            audible.isEmpty() -> "Move the cutoff later."
             audible.size < plan.cueWalls.size -> "Only ${audible.size} of ${plan.cueWalls.size} windows fit before cutoff."
             wake -> "Tap once when you wake. Return cues follow the awake period."
-            else -> "Estimated chime times if you start now"
+            else -> null
         }
-        Text(note, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         if (dnd) {
             Text(
                 "Do Not Disturb is on. Zen skips sounds while it’s active.",

@@ -128,6 +128,27 @@ class PracticePhysicsTest {
     }
 
     @Test
+    fun streamedCapsuleMatchesTheMemoryFormat() {
+        val dir = kotlin.io.path.createTempDirectory("capsule").toFile()
+        val body = java.io.File(dir, "zen.db")
+        body.writeBytes(ByteArray(80_000) { (it % 251).toByte() })
+        val memo = java.io.File(dir, "night.m4a")
+        memo.writeBytes(byteArrayOf(1, 2, 3, 4))
+        val out = java.io.ByteArrayOutputStream()
+        val pass = "stream".toCharArray()
+        ZenCapsule.sealFiles(pass, listOf("zen.db" to body, "memos/night.m4a" to memo), out)
+        val opened = ZenCapsule.open(pass, out.toByteArray())
+        assertThat(opened.getValue("zen.db")).isEqualTo(body.readBytes())
+        assertThat(opened.getValue("memos/night.m4a")).isEqualTo(memo.readBytes())
+        val plain = java.io.File(dir, "plain")
+        plain.outputStream().use { ZenCapsule.decryptTo(pass, java.io.ByteArrayInputStream(out.toByteArray()), it) }
+        val unpacked = java.io.File(dir, "out").apply { mkdirs() }
+        ZenCapsule.unpackTo(plain) { name -> java.io.File(unpacked, name.substringAfterLast('/')).outputStream() }
+        assertThat(java.io.File(unpacked, "zen.db").readBytes()).isEqualTo(body.readBytes())
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun capsuleRoundTripsAndRejectsTampering() {
         val pass = "a long passphrase".toCharArray()
         val sealed = ZenCapsule.seal(pass, mapOf("manifest.json" to """{"schema":14}""".encodeToByteArray(), "a.m4a" to byteArrayOf(1, 2, 3, 4)))
