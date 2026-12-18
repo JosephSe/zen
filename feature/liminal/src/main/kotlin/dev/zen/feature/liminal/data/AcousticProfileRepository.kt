@@ -7,8 +7,10 @@ import dev.zen.core.database.dao.LiminalDao
 import dev.zen.core.database.entity.LiminalProfileEntity
 import dev.zen.feature.liminal.domain.AcousticLevels
 import dev.zen.feature.liminal.domain.AcousticProfile
+import dev.zen.feature.liminal.domain.CalibrationFingerprint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 
 interface AcousticProfileRepository {
@@ -41,7 +43,11 @@ constructor(
     override suspend fun create(name: String): Long = dao.insertProfile(AcousticProfile(id = 0L, name = name).toEntity(clock.currentTimeMillis()))
 
     override suspend fun update(profile: AcousticProfile) {
-        dao.updateProfile(profile.toEntity(clock.currentTimeMillis()))
+        val current = dao.getProfile(profile.id) ?: return
+        val next = profile.toEntity(clock.currentTimeMillis())
+        val sameSetup = current.totemSoundId == next.totemSoundId && current.audioOutput == next.audioOutput &&
+            current.whisperFloorDb == next.whisperFloorDb && current.calibratedStreamStep == next.calibratedStreamStep
+        dao.updateProfile(next.copy(calibrationFingerprintJson = current.calibrationFingerprintJson.takeIf { sameSetup }))
     }
 
     override suspend fun saveCalibration(id: Long, whisperFloorDb: Float, streamStep: Int, fingerprint: String?) {
@@ -63,6 +69,9 @@ constructor(
 
 internal fun LiminalProfileEntity.toDomain(): AcousticProfile = AcousticProfile(
     id = id,
+    calibration = calibrationFingerprintJson?.let { raw ->
+        runCatching { Json.decodeFromString(CalibrationFingerprint.serializer(), raw) }.getOrNull()
+    },
     name = name,
     totemSoundId = totemSoundId,
     whisperFloorDb = AcousticLevels.clampFloor(whisperFloorDb),

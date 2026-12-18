@@ -107,6 +107,7 @@ constructor(
             prefs[KEY_CUTOFF_MINUTE] = updated.cutoffMinute
             prefs[KEY_NIGHT_PULSES] = updated.nightPulses
             prefs[KEY_CAPTURE_ONLY] = updated.captureOnly
+            prefs[KEY_POST_BELL_AFTERGLOW] = updated.postBellAfterglow
         }
     }
 
@@ -218,6 +219,7 @@ constructor(
             cutoffMinute = this[KEY_CUTOFF_MINUTE] ?: defaults.cutoffMinute,
             nightPulses = this[KEY_NIGHT_PULSES] ?: defaults.nightPulses,
             captureOnly = this[KEY_CAPTURE_ONLY] ?: defaults.captureOnly,
+            postBellAfterglow = this[KEY_POST_BELL_AFTERGLOW] ?: defaults.postBellAfterglow,
         )
     }
 
@@ -270,5 +272,6 @@ constructor(
         val KEY_CUTOFF_MINUTE = intPreferencesKey("cutoff_minute")
         val KEY_NIGHT_PULSES = intPreferencesKey("night_pulses")
         val KEY_CAPTURE_ONLY = booleanPreferencesKey("capture_only")
+        val KEY_POST_BELL_AFTERGLOW = booleanPreferencesKey("post_bell_afterglow")
     }
 }

@@ -77,7 +77,9 @@ fun journalData(): JournalData {
 }
 
 private enum class Filter(val label: Int) {
-    ALL(R.string.journal_all), SIT(R.string.sanctum_face_sit), NIGHT(R.string.journal_night)
+    ALL(R.string.journal_all),
+    SIT(R.string.sanctum_face_sit),
+    NIGHT(R.string.journal_night),
 }
 
 private sealed interface Entry {
@@ -141,17 +143,26 @@ fun JournalRouteScreen(
                     DropdownMenu(tools, onDismissRequest = { tools = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.journal_compare_title)) },
-                            onClick = { tools = false; onOpenComparison() },
+                            onClick = {
+                                tools = false
+                                onOpenComparison()
+                            },
                             modifier = Modifier.testTag("journal_compare"),
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.journal_sit_history_title)) },
-                            onClick = { tools = false; onOpenSitHistory() },
+                            onClick = {
+                                tools = false
+                                onOpenSitHistory()
+                            },
                             modifier = Modifier.testTag("journal_sit_history"),
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.journal_night_history_title)) },
-                            onClick = { tools = false; onOpenNightHistory() },
+                            onClick = {
+                                tools = false
+                                onOpenNightHistory()
+                            },
                             modifier = Modifier.testTag("journal_night_history"),
                         )
                     }
@@ -199,14 +210,18 @@ fun JournalRouteScreen(
                                 timestamp + " · " + DurationFormatter.formatCountUp(item.record.meditatedMs),
                                 "journal_${item.key}",
                             ) { detailId = item.record.id }
+
                             is Entry.Night -> JournalRow(
                                 stringResource(R.string.journal_night),
                                 timestamp + " · " + when (item.record.recallStatus) {
                                     RecallStatus.UNKNOWN -> stringResource(R.string.journal_recall)
+
                                     RecallStatus.LATER -> stringResource(R.string.journal_later)
+
                                     RecallStatus.COMPLETE -> androidx.compose.ui.res.pluralStringResource(
                                         dev.zen.feature.liminal.R.plurals.night_bookmarks,
-                                        item.record.bookmarksCount, item.record.bookmarksCount,
+                                        item.record.bookmarksCount,
+                                        item.record.bookmarksCount,
                                     )
                                 },
                                 "journal_${item.key}",
@@ -225,11 +240,15 @@ fun JournalRouteScreen(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(date.format(Date(sit.startedWall)))
                     Text(DurationFormatter.formatCountUp(sit.meditatedMs), style = PracticeTitle)
-                    Text(stringResource(when (sit.outcome) {
-                        SessionOutcome.COMPLETED -> R.string.journal_complete
-                        SessionOutcome.ENDED_EARLY -> R.string.journal_early
-                        SessionOutcome.INTERRUPTED -> R.string.journal_interrupted
-                    }))
+                    Text(
+                        stringResource(
+                            when (sit.outcome) {
+                                SessionOutcome.COMPLETED -> R.string.journal_complete
+                                SessionOutcome.ENDED_EARLY -> R.string.journal_early
+                                SessionOutcome.INTERRUPTED -> R.string.journal_interrupted
+                            },
+                        ),
+                    )
                     Text(stringResource(R.string.journal_stages, sit.stagesCompleted, sit.stagesPlanned, sit.stagesSkipped))
                     Text(stringResource(R.string.journal_breaths, sit.totalBreathsCounted))
                 }

@@ -6,6 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import dev.zen.core.database.entity.DreamFragmentGroupEntity
+import dev.zen.core.database.entity.DreamFragmentMemberEntity
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalProfileEntity
 import dev.zen.core.database.entity.LiminalSessionEntity
@@ -78,6 +80,21 @@ interface LiminalDao {
 
     @Insert
     suspend fun insertEvents(events: List<LiminalEventEntity>)
+
+    @Insert
+    suspend fun insertFragmentGroup(group: DreamFragmentGroupEntity): Long
+
+    @Insert
+    suspend fun insertFragmentMembers(members: List<DreamFragmentMemberEntity>)
+
+    @Query("SELECT * FROM dream_fragment_groups WHERE night_id = :nightId ORDER BY sort_order ASC")
+    suspend fun fragmentGroups(nightId: Long): List<DreamFragmentGroupEntity>
+
+    @Query("SELECT * FROM dream_fragment_members WHERE group_id = :groupId ORDER BY sort_order ASC")
+    suspend fun fragmentMembers(groupId: Long): List<DreamFragmentMemberEntity>
+
+    @Query("DELETE FROM dream_fragment_groups WHERE id = :id")
+    suspend fun deleteFragmentGroup(id: Long)
 
     /** Writes a finished night and its events idempotently by `practice_token`; returns the session ID. */
     @Transaction

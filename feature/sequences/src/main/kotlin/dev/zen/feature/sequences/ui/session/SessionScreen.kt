@@ -1,10 +1,5 @@
 package dev.zen.feature.sequences.ui.session
 
-import androidx.compose.foundation.shape.RoundedCornerShape
-import dev.zen.core.designsystem.component.ActivePracticeTheme
-import dev.zen.core.designsystem.component.PracticeHeading
-import dev.zen.core.designsystem.component.PracticeButton
-import dev.zen.core.designsystem.component.practiceDigits
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -23,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material3.Icon
@@ -62,16 +58,20 @@ import dev.zen.core.common.BlindInputAction
 import dev.zen.core.common.BlindInputMode
 import dev.zen.core.common.BlindInputReducer
 import dev.zen.core.common.DurationFormatter
+import dev.zen.core.designsystem.component.ActivePracticeTheme
 import dev.zen.core.designsystem.component.ApertureSpec
 import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.ImmersiveModeEffect
 import dev.zen.core.designsystem.component.KeepScreenOnEffect
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.core.designsystem.component.ScreenBrightnessEffect
 import dev.zen.core.designsystem.component.SessionAperture
 import dev.zen.core.designsystem.component.ZeroPhotonVeil
 import dev.zen.core.designsystem.component.blindInputSurface
 import dev.zen.core.designsystem.component.hiddenUnderVeil
 import dev.zen.core.designsystem.component.immersiveSafe
+import dev.zen.core.designsystem.component.practiceDigits
 import dev.zen.core.designsystem.component.rememberBlindInputController
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
@@ -145,8 +145,10 @@ fun SessionScreen(
     mutedOutput: AudioOutput? = null,
 ) {
     ActivePracticeTheme {
-        ActiveSit(model, veilEnabled, dimAfterSeconds, onTogglePause, onSkip, onEnd, onCountTap,
-            modifier, onHoldStart, onHoldCancel, mutedOutput)
+        ActiveSit(
+            model, veilEnabled, dimAfterSeconds, onTogglePause, onSkip, onEnd, onCountTap,
+            modifier, onHoldStart, onHoldCancel, mutedOutput,
+        )
     }
 }
 

@@ -21,6 +21,7 @@ data class PranicWaveCue(
     val tone: Boolean = true,
     val haptics: Boolean = false,
     val limitMs: Long? = null,
+    val lockedCarrierHz: Double? = null,
 )
 
 /**
@@ -222,7 +223,7 @@ constructor(
         }
 
         private fun playTone(fromMs: Long) {
-            tone = ToneStream(cue.timing, settings, fromMs, ::onToneFailed).also { it.start() }
+            tone = ToneStream(cue.timing, settings, fromMs, cue.lockedCarrierHz, ::onToneFailed).also { it.start() }
         }
 
         private fun silenceTone() {
@@ -307,6 +308,7 @@ constructor(
         private val timing: PranicWaveTiming,
         private val settings: BellPlaybackSettings,
         private val fromMs: Long,
+        private val lockedCarrierHz: Double?,
         private val onFailed: (ToneStream) -> Unit,
     ) {
         @Volatile private var halted = false
@@ -350,7 +352,7 @@ constructor(
                 sink = opened
             }
             try {
-                val synth = PcmWaveSynth(timing, startAtMs = fromMs, peak = PcmWaveSynth.DEFAULT_PEAK * BellGain.of(settings))
+                val synth = PcmWaveSynth(timing, startAtMs = fromMs, peak = PcmWaveSynth.DEFAULT_PEAK * BellGain.of(settings), lockedCarrierHz = lockedCarrierHz)
                 activeSynth = synth
                 val buffer = ShortArray(CHUNK_SAMPLES)
                 opened.play()

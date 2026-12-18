@@ -187,7 +187,29 @@ object ZenMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+    val MIGRATION_13_14: Migration = object : Migration(13, 14) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE session_log ADD COLUMN cadence_deciseconds BLOB")
+            db.execSQL("ALTER TABLE liminal_profiles ADD COLUMN calibrated_band_rms REAL")
+            db.execSQL("ALTER TABLE stages ADD COLUMN wave_harmonic_lock INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `dream_fragment_groups` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`night_id` INTEGER NOT NULL, `title` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`night_id`) REFERENCES `liminal_sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_dream_fragment_groups_night_id` ON `dream_fragment_groups` (`night_id`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `dream_fragment_members` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`group_id` INTEGER NOT NULL, `event_id` INTEGER NOT NULL, `sort_order` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`group_id`) REFERENCES `dream_fragment_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                    "FOREIGN KEY(`event_id`) REFERENCES `liminal_events`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_dream_fragment_members_group_id` ON `dream_fragment_members` (`group_id`)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_dream_fragment_members_event_id` ON `dream_fragment_members` (`event_id`)")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
 
     const val DEFAULT_PROFILE_NAME = "Next to Pillow (Quiet)"
     const val DEFAULT_TOTEM_SOUND_ID = "totem_theta_shimmer"

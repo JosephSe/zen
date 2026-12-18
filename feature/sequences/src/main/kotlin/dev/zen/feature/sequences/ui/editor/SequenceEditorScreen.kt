@@ -90,9 +90,9 @@ import dev.zen.feature.sequences.ui.list.DepthStops
 import dev.zen.feature.sequences.ui.start.LocalArrivalStart
 import dev.zen.feature.sequences.ui.start.StartDepthSheet
 import dev.zen.feature.sequences.ui.start.depthPreviews
-import java.time.Instant
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import java.time.Instant
 
 @Composable
 fun SequenceEditorRouteScreen(
@@ -670,7 +670,7 @@ private fun SequenceSettingsSection(
                     FlowRow {
                         ResonanceCatalog.bowls.forEach { bowl ->
                             AssistChip(
-                    shape = CircleShape,
+                                shape = CircleShape,
                                 onClick = { actions.setBridge(bowl.sourceSoundId) },
                                 label = { Text(ResonanceCatalog.pitch(bowl)) },
                             )

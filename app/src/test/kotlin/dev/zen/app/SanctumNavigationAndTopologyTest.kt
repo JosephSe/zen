@@ -208,8 +208,12 @@ class SanctumNavigationAndTopologyTest {
         composeTestRule.setContent {
             ZenTheme {
                 SanctumScreen(
-                    uiState = HomeUiState(selectedFace = SanctumFace.SIT, faceResolved = true, primarySequence = kriya,
-                        practices = listOf(kriya.sequence, kriya.sequence.copy(id = SequenceId(2L), name = "Evening"))),
+                    uiState = HomeUiState(
+                        selectedFace = SanctumFace.SIT,
+                        faceResolved = true,
+                        primarySequence = kriya,
+                        practices = listOf(kriya.sequence, kriya.sequence.copy(id = SequenceId(2L), name = "Evening")),
+                    ),
                     featureEntries = emptyList(),
                     onFeatureClick = {},
                     onSelectFace = {},
@@ -336,8 +340,7 @@ class SanctumNavigationAndTopologyTest {
         composeTestRule.onNodeWithTag("sanctum_readiness_exception").assertIsDisplayed()
         composeTestRule.onNodeWithTag("night_ONE").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("night_budget").assertTextContains("Up to 1 cue ·", substring = true)
-        composeTestRule.onNodeWithTag("night_review").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("sanctum_arm_tonight").assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("sanctum_arm_tonight").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
     }
 
     @Test

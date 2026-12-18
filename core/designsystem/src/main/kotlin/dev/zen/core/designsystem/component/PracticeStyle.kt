@@ -107,7 +107,9 @@ fun ActivePracticeTheme(content: @Composable () -> Unit) {
             onPrimary = Color.Black,
             outline = Color(0xFF615E56),
         )
-    } else MaterialTheme.colorScheme
+    } else {
+        MaterialTheme.colorScheme
+    }
     MaterialTheme(colorScheme = colors, content = content)
 }
 
@@ -124,7 +126,6 @@ fun PracticeButton(label: String, onClick: () -> Unit, modifier: Modifier = Modi
         Text(label, fontSize = 16.sp, textAlign = TextAlign.Center)
     }
 }
-
 
 @Composable
 fun PracticeSection(title: String, content: @Composable ColumnScope.() -> Unit) {
@@ -156,16 +157,24 @@ fun PracticeStops(labels: List<Int>, tags: List<String>, selected: Int, select: 
             Canvas(Modifier.fillMaxWidth().size(18.dp)) {
                 if (!large) {
                     for (j in -5..4) {
-                        if (j == 0 || i == 0 && j < 0 || i == 2 && j > 0) continue
+                        if (j == 0 || (i == 0 && j < 0) || (i == labels.lastIndex && j > 0)) continue
                         val x = center.x + j * size.width / 10
                         drawLine(colors.outlineVariant, Offset(x, 5.dp.toPx()), Offset(x, 13.dp.toPx()), 1.dp.toPx())
                     }
                 }
-                drawLine(if (active) accent else colors.onSurfaceVariant,
-                    Offset(center.x, 0f), Offset(center.x, size.height), (if (active) 3.dp else 1.dp).toPx())
+                drawLine(
+                    if (active) accent else colors.onSurfaceVariant,
+                    Offset(center.x, 0f),
+                    Offset(center.x, size.height),
+                    (if (active) 3.dp else 1.dp).toPx(),
+                )
             }
-            Text(stringResource(labels[i]), fontSize = 15.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                color = if (active) colors.onBackground else colors.onSurfaceVariant)
+            Text(
+                stringResource(labels[i]),
+                fontSize = 15.sp,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                color = if (active) colors.onBackground else colors.onSurfaceVariant,
+            )
         }
     }
     if (large) {

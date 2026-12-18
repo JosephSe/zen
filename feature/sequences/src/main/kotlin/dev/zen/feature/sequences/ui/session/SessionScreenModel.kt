@@ -73,6 +73,7 @@ data class SessionScreenModel(
             val phase =
                 when {
                     cursor == RuntimeCursor.Preparing -> SessionPhase.PREPARING
+                    cursor is RuntimeCursor.Tail -> SessionPhase.AFTERGLOW
                     inStage == null || spec == null -> SessionPhase.FINISHED
                     spec is StageSpec.Timed -> SessionPhase.TIMED
                     spec is StageSpec.Count -> SessionPhase.COUNT
@@ -92,7 +93,7 @@ data class SessionScreenModel(
                     SessionPhase.TIMED -> fraction(active, (spec as StageSpec.Timed).duration.inWholeMilliseconds)
                     SessionPhase.COUNT -> fraction(count.toLong(), target.toLong())
                     SessionPhase.OPEN_BEFORE_HORIZON -> fraction(active, minimumMs)
-                    SessionPhase.OPEN_PAST_HORIZON, SessionPhase.FINISHED -> 1f
+                    SessionPhase.OPEN_PAST_HORIZON, SessionPhase.FINISHED, SessionPhase.AFTERGLOW -> 1f
                 }
             val waveElevation =
                 SessionTimeline.activeWave(runtime)?.let { wave ->
@@ -161,7 +162,11 @@ data class SessionScreenModel(
 }
 
 /** How long the screen stays lit before the Zero-Photon veil falls (plan §4.1): 2 s in Count stages. */
-fun veilDelayMs(phase: SessionPhase, dimAfterSeconds: Int): Long = if (phase == SessionPhase.COUNT) COUNT_VEIL_DELAY_MS else dimAfterSeconds.coerceAtLeast(MIN_DIM_AFTER_SECONDS) * 1_000L
+fun veilDelayMs(phase: SessionPhase, dimAfterSeconds: Int): Long = when (phase) {
+    SessionPhase.COUNT -> COUNT_VEIL_DELAY_MS
+    SessionPhase.AFTERGLOW -> 0L
+    else -> dimAfterSeconds.coerceAtLeast(MIN_DIM_AFTER_SECONDS) * 1_000L
+}
 
 private const val COUNT_VEIL_DELAY_MS = 2_000L
 private const val MIN_DIM_AFTER_SECONDS = 2

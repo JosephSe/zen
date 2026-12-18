@@ -5,7 +5,9 @@ import kotlin.math.abs
 /** A cue Zen can place on the clock. Untimed extras stay in [NightTrace.uncertainOutputs]. */
 enum class OutputKind {
     EMITTED,
+    DEFERRED,
     SKIPPED,
+    UNCERTAIN,
 }
 
 data class OutputMark(
@@ -134,25 +136,17 @@ object NightTraceBuilder {
     )
 
     private fun marksOf(night: NightRecord): Marks {
-        val marks =
-            night.events.mapNotNull { event ->
-                val kind =
-                    when (event.kind) {
-                        NightEventKind.GHOST_CUE_FIRED -> if (event.deliveryStatus == null || event.deliveryStatus == "EMITTED") OutputKind.EMITTED else null
-                        NightEventKind.OUTPUT_REPORT -> if (event.deliveryStatus == "SKIPPED" && event.windowIndex != null) OutputKind.SKIPPED else null
-                        NightEventKind.GHOST_CUE_DEFERRED, NightEventKind.CALIBRATION_SKIPPED -> OutputKind.SKIPPED
-                        else -> null
-                    } ?: return@mapNotNull null
-                OutputMark(idOf(event), event.atWall, kind)
-            }.distinctBy { it.id }
+        val marks = DeliveryLedgerMapper.rows(night.events).map { row ->
+            OutputMark(row.id, row.atWall, row.status.toOutput())
+        }
         val emitted = marks.count { it.kind == OutputKind.EMITTED }
-        val skipped = marks.count { it.kind == OutputKind.SKIPPED }
-        val attempts = night.events.count { it.kind == NightEventKind.GHOST_CUE_FIRED && it.deliveryStatus in setOf("DELIVERY_UNCERTAIN", "LEGACY_ATTEMPT") }
-        val uncertain = maxOf(attempts, (night.cuesFired - emitted).coerceAtLeast(0)) + (night.cuesDeferred - skipped).coerceAtLeast(0)
+        val uncertainRows = marks.count { it.kind == OutputKind.UNCERTAIN }
+        val deferred = marks.count { it.kind == OutputKind.DEFERRED }
+        val uncertain = uncertainRows +
+            (night.cuesFired - emitted - uncertainRows).coerceAtLeast(0) +
+            (night.cuesDeferred - deferred).coerceAtLeast(0)
         return Marks(marks, uncertain)
     }
-
-    private fun idOf(event: NightLogEvent): String = "${event.kind.name}:${event.atWall}:${event.windowIndex}:${event.pulseIndex}"
 
     private fun factsOf(
         night: NightRecord,
@@ -184,6 +178,13 @@ object NightTraceBuilder {
         }
         if (cursor < night.endedWall) gaps += TraceFact.Gap(cursor, night.endedWall)
         return gaps.filter { it.endWall > it.startWall }
+    }
+
+    private fun LedgerStatus.toOutput(): OutputKind = when (this) {
+        LedgerStatus.EMITTED -> OutputKind.EMITTED
+        LedgerStatus.DEFERRED -> OutputKind.DEFERRED
+        LedgerStatus.SKIPPED -> OutputKind.SKIPPED
+        LedgerStatus.UNCERTAIN -> OutputKind.UNCERTAIN
     }
 
     private fun order(fact: TraceFact): Int = when (fact) {

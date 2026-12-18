@@ -70,12 +70,20 @@ internal fun Landscape(index: Int, amber: Boolean) {
             drawCircle(if (amber) Color(0xFFE05A00) else Color(0xFFDB5933), radius, point)
             if (amber) drawCircle(Color.Black, radius * .94f, point + Offset(radius * .45f, -radius * .3f))
         }
-        val tint = if (dark) ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-            -.38f, 0f, 0f, 0f, background.red * 255 + 93.48f,
-            0f, -.38f, 0f, 0f, background.green * 255 + 92.34f,
-            0f, 0f, -.38f, 0f, background.blue * 255 + 89.3f,
-            0f, 0f, 0f, 1f, 0f,
-        ))) else null
+        val tint = if (dark) {
+            ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        -.38f, 0f, 0f, 0f, background.red * 255 + 93.48f,
+                        0f, -.38f, 0f, 0f, background.green * 255 + 92.34f,
+                        0f, 0f, -.38f, 0f, background.blue * 255 + 89.3f,
+                        0f, 0f, 0f, 1f, 0f,
+                    ),
+                ),
+            )
+        } else {
+            null
+        }
         Image(
             painterResource(if (amber) R.drawable.ridges_night else R.drawable.ridges_day),
             contentDescription = null,
@@ -92,28 +100,31 @@ internal enum class Glyph { Zen, Book, Settings, Sun, Moon, Tune, Down, Arrow }
 private fun Mark(glyph: Glyph, color: Color = MaterialTheme.colorScheme.onBackground) {
     Canvas(Modifier.size(if (glyph == Glyph.Zen) 34.dp else 20.dp)) {
         scale(size.width / 24f, pivot = Offset.Zero) {
-            fun line(x: Float, y: Float, u: Float, v: Float) =
-                drawLine(color, Offset(x, y), Offset(u, v), 1.65f, StrokeCap.Round)
+            fun line(x: Float, y: Float, u: Float, v: Float) = drawLine(color, Offset(x, y), Offset(u, v), 1.65f, StrokeCap.Round)
             val ring = Stroke(1.6f)
             when (glyph) {
                 Glyph.Zen -> {
                     drawArc(color, -50f, 335f, false, Offset(3f, 3f), Size(18f, 18f), style = Stroke(3.4f, cap = StrokeCap.Round))
                     drawArc(color, 20f, 290f, false, Offset(1f, 1f), Size(21f, 21f), style = Stroke(.8f))
                 }
+
                 Glyph.Book -> {
                     drawRoundRect(color, Offset(4f, 3f), Size(16f, 18f), androidx.compose.ui.geometry.CornerRadius(2f), style = ring)
                     line(9f, 3f, 9f, 21f)
                     line(13f, 8f, 16f, 8f)
                 }
+
                 Glyph.Arrow -> {
                     line(3f, 12f, 20f, 12f)
                     line(13f, 5f, 20f, 12f)
                     line(13f, 19f, 20f, 12f)
                 }
+
                 Glyph.Down -> {
                     line(6f, 9f, 12f, 15f)
                     line(12f, 15f, 18f, 9f)
                 }
+
                 Glyph.Sun -> {
                     drawCircle(color, 4f, Offset(12f, 12f), style = ring)
                     repeat(8) {
@@ -122,10 +133,12 @@ private fun Mark(glyph: Glyph, color: Color = MaterialTheme.colorScheme.onBackgr
                         drawLine(color, Offset(12f, 12f) + vector * 7f, Offset(12f, 12f) + vector * 9f, 1.6f, StrokeCap.Round)
                     }
                 }
+
                 Glyph.Moon -> {
                     drawArc(color, 5f, 260f, false, Offset(4f, 4f), Size(16f, 16f), style = ring)
                     drawArc(color, 82f, 106f, false, Offset(11.2f, -3f), Size(16f, 16f), style = ring)
                 }
+
                 Glyph.Settings, Glyph.Tune -> {
                     val tune = glyph == Glyph.Tune
                     val points = if (tune) listOf(19f, 15f, 12f) else listOf(10f, 15f)
@@ -222,8 +235,12 @@ fun SanctumFaceSelector(selected: SanctumFace, onSelect: (SanctumFace) -> Unit, 
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (!large) Mark(if (sit) Glyph.Sun else Glyph.Moon, ink)
-                    Text(stringResource(if (sit) R.string.sanctum_face_sit else R.string.sanctum_face_tonight),
-                        fontSize = 15.sp, color = ink, fontWeight = FontWeight.Medium)
+                    Text(
+                        stringResource(if (sit) R.string.sanctum_face_sit else R.string.sanctum_face_tonight),
+                        fontSize = 15.sp,
+                        color = ink,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
         }
@@ -237,16 +254,29 @@ internal fun FaceTitle(title: String, click: () -> Unit, tag: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(title, Modifier.weight(1f, fill = false), fontSize = 38.sp, lineHeight = 45.sp,
-            letterSpacing = (-1.6).sp, fontFamily = FontFamily.Serif, textAlign = TextAlign.Center)
+        Text(
+            title,
+            Modifier.weight(1f, fill = false),
+            fontSize = 38.sp,
+            lineHeight = 45.sp,
+            letterSpacing = (-1.6).sp,
+            fontFamily = FontFamily.Serif,
+            textAlign = TextAlign.Center,
+        )
         Mark(Glyph.Down)
     }
 }
 
 @Composable
 internal fun Subtitle(label: String, modifier: Modifier = Modifier) {
-    Text(label, modifier.padding(top = 8.dp), fontSize = 14.sp, lineHeight = 20.sp,
-        textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        label,
+        modifier.padding(top = 8.dp),
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        textAlign = TextAlign.Center,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

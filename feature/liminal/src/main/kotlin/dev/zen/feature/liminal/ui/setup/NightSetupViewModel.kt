@@ -20,10 +20,8 @@ import dev.zen.feature.liminal.data.PowerState
 import dev.zen.feature.liminal.data.PowerStatus
 import dev.zen.feature.liminal.data.TotemAudition
 import dev.zen.feature.liminal.domain.AcousticProfile
-import dev.zen.feature.liminal.domain.CueKind
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
-import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.NightBridgeSelection
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.ReturnAnchorPolicy
@@ -74,6 +72,7 @@ data class NightPlanPreview(
     val lightsOutWall: Long,
     /** First pulse of each Ghost Chime window (`PASSIVE_TLR`), or the wake bowl (`WBTB_CANWILD`). */
     val cueWalls: List<Long>,
+    val cutoffWall: Long,
 )
 
 data class NightSetupUiState(
@@ -298,7 +297,10 @@ class NightSetupViewModel private constructor(
 
     fun onPlacementSelected(placement: PlacementMode) = edit { it.copy(placement = placement) }
 
-    fun onProfileSelected(id: Long) = edit { it.copy(profileId = id) }
+    fun onProfileSelected(id: Long) = edit { choice ->
+        val sound = uiState.value.profiles.firstOrNull { it.id == id }
+        choice.copy(profileId = id, placement = sound?.takeIf { it.calibration != null }?.calibratedPlacement ?: choice.placement)
+    }
 
     fun onTotemSelected(totemSoundId: String) {
         val current = uiState.value.profile ?: return
@@ -310,7 +312,7 @@ class NightSetupViewModel private constructor(
             // Never cut across a running night's or sit's bells.
             if (canAudition) {
                 auditionJob?.cancel()
-                auditionJob = totemAudition?.play(totemSoundId, current.audioOutput, current.cueLevelDb)
+                auditionJob = totemAudition?.play(totemSoundId, current.audioOutput, current.cueLevelDb, clock.elapsedRealtime())
             }
         }
     }
@@ -396,20 +398,10 @@ class NightSetupViewModel private constructor(
     private fun edit(change: (NightChoices) -> NightChoices) {
         val current = choices.value ?: return
         choices.value = change(current)
-        flags.value = flags.value.copy(busy = false, micDenied = false)
+        flags.value = flags.value.copy(busy = false, micDenied = false, rejected = false)
     }
 
-    private fun preview(config: LiminalConfig): NightPlanPreview {
-        val runtime = LiminalTimeline.start(config, clock.elapsedRealtime(), clock.currentTimeMillis())
-        val cues =
-            runtime.pendingCues.filter { cue ->
-                (cue.kind == CueKind.GHOST || cue.kind == CueKind.WAKE) && (cue.pulseIndex ?: 0) == 0
-            }
-        return NightPlanPreview(
-            lightsOutWall = runtime.wallTimeOf(runtime.sleepStartElapsed),
-            cueWalls = cues.map { runtime.wallTimeOf(it.atElapsed) },
-        )
-    }
+    private fun preview(config: LiminalConfig) = projectNight(config, clock.currentTimeMillis())
 
     private data class Flags(
         val busy: Boolean = false,

@@ -30,12 +30,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.core.common.DurationFormatter
-import dev.zen.core.designsystem.component.InstrumentCard
 import dev.zen.core.designsystem.component.ActivePracticeTheme
-import dev.zen.core.designsystem.component.PracticeTitle
-import dev.zen.core.designsystem.component.practiceDigits
+import dev.zen.core.designsystem.component.InstrumentCard
 import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeTitle
 import dev.zen.core.designsystem.component.TelemetryRow
+import dev.zen.core.designsystem.component.practiceDigits
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.sequences.R
 import dev.zen.feature.sequences.domain.ArrivalObservation

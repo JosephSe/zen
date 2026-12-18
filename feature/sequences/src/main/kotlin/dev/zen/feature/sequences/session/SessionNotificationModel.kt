@@ -13,6 +13,7 @@ enum class SessionPhase {
     OPEN_BEFORE_HORIZON,
     OPEN_PAST_HORIZON,
     FINISHED,
+    AFTERGLOW,
 }
 
 /** `setUsesChronometer(true)` + `setWhen(whenWall)`; counts down to or up from [whenWall]. */
@@ -51,6 +52,7 @@ data class SessionNotificationModel(
             val phase =
                 when {
                     cursor == RuntimeCursor.Preparing -> SessionPhase.PREPARING
+                    cursor is RuntimeCursor.Tail -> SessionPhase.AFTERGLOW
                     cursor == RuntimeCursor.Finished || stage == null -> SessionPhase.FINISHED
                     stage.spec is StageSpec.Timed -> SessionPhase.TIMED
                     stage.spec is StageSpec.Count -> SessionPhase.COUNT
@@ -69,7 +71,7 @@ data class SessionNotificationModel(
                         SessionPhase.OPEN_PAST_HORIZON ->
                             Chronometer(nowWall - SessionTimeline.activeElapsedInCursor(runtime, nowElapsed), countDown = false)
 
-                        SessionPhase.COUNT, SessionPhase.FINISHED -> null
+                        SessionPhase.COUNT, SessionPhase.FINISHED, SessionPhase.AFTERGLOW -> null
                     }
                 }
             val pausedRemaining =

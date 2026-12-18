@@ -36,7 +36,11 @@ data class AcousticProfile(
     /** System stream step at calibration; Zen warns when the stream is later set differently. */
     val calibratedStreamStep: Int = 1,
     val audioOutput: AudioOutput = AudioOutput.ALARM,
+    val calibration: CalibrationFingerprint? = null,
 ) {
+    val calibratedPlacement: PlacementMode
+        get() = PlacementMode.entries.find { it.name == calibration?.placementModeName } ?: PlacementMode.MATTRESS_PILLOW
+
     /** Default Ghost Chime level. */
     val cueLevelDb: Float get() = AcousticLevels.cueLevelDb(whisperFloorDb, cueBoostDb)
 }
@@ -68,6 +72,11 @@ data class LiminalConfig(
     val returnPolicy: ReturnAnchorPolicy = ReturnAnchorPolicy(),
     val glyphs: Boolean = false,
     val contract: SilenceContract = SilenceContract(),
+    /**
+     * Passive single-chime slot. `null` keeps the saved window spacing.
+     * `0`, `1`, or `2` are First, Middle, and Last on the late-REM stave (plan 0006 E).
+     */
+    val singleChimeSlot: Int? = null,
 ) {
     /** A gate samples ahead of each window: the mattress accelerometer or the watch. */
     val sensesStillness: Boolean get() = placementMode == PlacementMode.MATTRESS_PILLOW || wristGate

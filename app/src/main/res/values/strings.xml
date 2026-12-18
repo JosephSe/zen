@@ -146,7 +146,7 @@
     <string name="sanctum_tonight_wbtb">WBTB invitations</string>
     <string name="sanctum_tonight_contract_sound">One calibrated sound · three windows</string>
     <string name="sanctum_tonight_calibrated">Calibrated · %1$s · %2$s</string>
-    <string name="sanctum_tonight_unverified">Unverified floor · %1$s · %2$s</string>
+    <string name="sanctum_tonight_unverified">Calibration needed · %1$s · %2$s</string>
     <string name="sanctum_tonight_mismatch">Needs calibration · %1$s</string>
     <string name="sanctum_hold_to_arm">Hold 1.5 s to arm</string>
     <string name="sanctum_review_tonight">Set up tonight</string>
@@ -169,7 +169,7 @@
     <string name="home_ghost">Ghost Chimes</string>
     <string name="home_quiet">Quiet</string>
     <string name="home_one">One cue</string>
-    <string name="home_standard">Standard</string>
+    <string name="home_standard">3 windows</string>
     <string name="home_silent">Bookmarks only · No scheduled sounds</string>
     <plurals name="home_budget">
         <item quantity="one">Up to %1$d cue · %2$s · %3$s cutoff</item>
@@ -183,7 +183,7 @@
     <string name="home_conditioning">4 conditioning sounds</string>
     <string name="home_unconditioned">No conditioning</string>
     <string name="home_setup">Set up a bedside sound profile</string>
-    <string name="home_passive">Passive TLR · %1$s</string>
+    <string name="home_passive">%1$s</string>
     <string name="home_edit">Edit original</string>
     <string name="journal_all">All</string>
     <string name="journal_night">Night</string>

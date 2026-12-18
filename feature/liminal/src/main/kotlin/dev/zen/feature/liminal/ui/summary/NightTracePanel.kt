@@ -355,11 +355,10 @@ private fun TraceCanvas(
         trace.outputs.forEach { mark ->
             val x = markX(mark.atWall) ?: return@forEach
             val y = track * 2.5f
-            if (mark.kind == OutputKind.SKIPPED) {
-                drawLine(cueColor, Offset(x - 4f, y - 4f), Offset(x + 4f, y + 4f), strokeWidth = 2f)
-                drawLine(cueColor, Offset(x - 4f, y + 4f), Offset(x + 4f, y - 4f), strokeWidth = 2f)
-            } else {
-                drawLine(cueColor, Offset(x, track * 2f), Offset(x, track * 3f), strokeWidth = 2f)
+            when (mark.kind) {
+                OutputKind.EMITTED -> drawCircle(cueColor, 4f, Offset(x, y))
+                OutputKind.UNCERTAIN -> drawCircle(cueColor, 4f, Offset(x, y), style = Stroke(1.5f))
+                OutputKind.DEFERRED, OutputKind.SKIPPED -> drawCircle(cueColor, 4f, Offset(x, y), style = Stroke(1.5f))
             }
         }
         trace.recalls.forEach { mark ->
@@ -419,7 +418,12 @@ private fun factLabel(fact: TraceFact, unknown: String, gap: String): String = w
 
     is TraceFact.Output ->
         stringResource(
-            if (fact.kind == OutputKind.EMITTED) R.string.trace_output_emitted else R.string.trace_output_skipped,
+            when (fact.kind) {
+                OutputKind.EMITTED -> R.string.trace_output_emitted
+                OutputKind.DEFERRED -> R.string.trace_output_deferred
+                OutputKind.SKIPPED -> R.string.trace_output_skipped
+                OutputKind.UNCERTAIN -> R.string.trace_output_uncertain
+            },
         )
 
     is TraceFact.Recall ->

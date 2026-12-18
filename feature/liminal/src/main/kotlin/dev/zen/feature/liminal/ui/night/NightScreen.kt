@@ -1,9 +1,5 @@
 package dev.zen.feature.liminal.ui.night
 
-import androidx.compose.foundation.shape.RoundedCornerShape
-import dev.zen.core.designsystem.component.PracticeHeading
-import dev.zen.core.designsystem.component.PracticeTitle
-import dev.zen.core.designsystem.component.PracticeButton
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -21,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +57,9 @@ import dev.zen.core.common.ThemeMode
 import dev.zen.core.designsystem.component.HoldToConfirmButton
 import dev.zen.core.designsystem.component.ImmersiveModeEffect
 import dev.zen.core.designsystem.component.KeepScreenOnEffect
+import dev.zen.core.designsystem.component.PracticeButton
+import dev.zen.core.designsystem.component.PracticeHeading
+import dev.zen.core.designsystem.component.PracticeTitle
 import dev.zen.core.designsystem.component.ScreenBrightnessEffect
 import dev.zen.core.designsystem.component.blindInputSurface
 import dev.zen.core.designsystem.component.immersiveSafe
@@ -193,6 +193,7 @@ private fun NightContent(
                 BlindInputAction.REVEAL_CONTROLS,
                 BlindInputAction.HIDE_CONTROLS,
                 BlindInputAction.COUNT_TAP,
+                BlindInputAction.WHISPER,
                 BlindInputAction.NONE,
                 -> Unit
             }
@@ -424,12 +425,26 @@ private fun NightStatusText(model: NightScreenModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = phase,
+            text = when {
+                model.recordingMemo -> phase
+                model.captureOnly -> "Silent night · Bookmarks only"
+                model.quiet -> "Quiet until morning"
+                else -> phase
+            },
             style = PracticeHeading,
             color = NightSafePrimaryText,
             textAlign = TextAlign.Center,
             modifier = Modifier.testTag("night_status"),
         )
+        if (!model.recordingMemo && !model.captureOnly && !model.quiet && model.nextCueWall != null) {
+            val time = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
+            Text(
+                "Next planned sound · ${time.format(java.util.Date(model.nextCueWall))}",
+                color = NightSafePrimaryText,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         if (model.bookmarks > 0 && !model.recordingMemo) {
             Text(
                 text = pluralStringResource(R.plurals.night_bookmarks, model.bookmarks, model.bookmarks),

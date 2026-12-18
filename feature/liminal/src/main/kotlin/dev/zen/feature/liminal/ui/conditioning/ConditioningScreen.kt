@@ -1,10 +1,5 @@
 package dev.zen.feature.liminal.ui.conditioning
 
-import androidx.compose.foundation.shape.RoundedCornerShape
-import dev.zen.core.designsystem.component.PracticeHeading
-import dev.zen.core.designsystem.component.practiceDigits
-import dev.zen.core.designsystem.component.SessionAperture
-import dev.zen.core.designsystem.component.ApertureSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -13,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +23,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.zen.core.common.DurationFormatter
+import dev.zen.core.designsystem.component.ApertureSpec
 import dev.zen.core.designsystem.component.HoldToConfirmButton
+import dev.zen.core.designsystem.component.PracticeHeading
+import dev.zen.core.designsystem.component.SessionAperture
+import dev.zen.core.designsystem.component.practiceDigits
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.ui.night.NightScreenModel

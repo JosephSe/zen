@@ -141,7 +141,8 @@ constructor(
             mutex.withLock {
                 if (_session.value?.runtime?.isFinished == false) return@withLock false
                 if (!coordinator.tryAcquire(ActivePracticeType.SEQUENCE)) return@withLock false
-                val transition = SessionTimeline.start(sequence.toSessionPlan(depth), clock.elapsedRealtime(), clock.currentTimeMillis(), arrival)
+                val tail = settingsRepository.settings.first().postBellAfterglow
+                val transition = SessionTimeline.start(sequence.toSessionPlan(depth, tailResonance = tail), clock.elapsedRealtime(), clock.currentTimeMillis(), arrival)
                 val persistedRuntime =
                     if (transition.bell != null) {
                         transition.runtime.copy(claimedOutputSeq = transition.runtime.transitionSeq)
@@ -590,6 +591,7 @@ constructor(
                 outcome = outcome.name,
                 stagesJson = SessionRuntimeCodec.encodeStageOutcomes(runtime),
                 practiceToken = token,
+                cadenceDeciseconds = runtime.beadGapsDs.takeIf { it.size >= 7 }?.let { dev.zen.core.common.CadenceDrift.pack(it) },
             ),
             runtime.resonance?.encode(),
             runtime.arrival?.retained?.aggregate("$token:before", "BEFORE"),
@@ -677,7 +679,16 @@ constructor(
             }
             if (waveState?.running == true) return@withLock
             val playback = settingsRepository.settings.first().toBellPlayback()
-            val cue = wave.toCue().copy(limitMs = if (runtime.arriving) ArrivalPreludePlan.DURATION else null)
+            val bellId = cursor?.let { runtime.plan.endBellFor(it.index).soundId }
+            val locked = if (wave.harmonicLock && bellId != null) {
+                dev.zen.core.audio.HarmonicLock.nearest(dev.zen.core.audio.BellCatalog.fundamentalHz(bellId))
+            } else {
+                null
+            }
+            val cue = wave.toCue().copy(
+                limitMs = if (runtime.arriving) ArrivalPreludePlan.DURATION else null,
+                lockedCarrierHz = locked,
+            )
             val hapticsAfterMs = if (cue.haptics) beside?.toCue()?.hapticSpanMs(playback) ?: 0L else 0L
             // Restart at the exact active stage time so the tone and autoCountFromWave never drift apart.
             wavePlayer.start(cue, playback, SessionTimeline.activeElapsedInCursor(runtime, clock.elapsedRealtime()), hapticsAfterMs)

@@ -809,7 +809,7 @@ class NightScreensTest {
             }
         }
         composeTestRule.onNodeWithTag("contract_pulses_1").performScrollTo().assertIsSelected()
-        composeTestRule.onNodeWithText("3 windows · Up to 3 Ghost pulses · 9 s total").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Up to 3 chimes across three windows").performScrollTo().assertIsDisplayed()
 
         composeTestRule.onNodeWithText("Theta shimmer")
             .performScrollTo()
@@ -822,8 +822,15 @@ class NightScreensTest {
         val mark = bookmark(300).copy(atWall = 1_000_000L)
         val boundary = chime(300).copy(atWall = 400_000L)
         val recent = boundary.copy(atWall = 999_999L)
-        val events = listOf(recent, boundary, boundary.copy(atWall = 399_999L), mark.copy(atWall = 888_888L),
-            boundary.copy(atWall = 1_000_000L), mark, boundary.copy(atWall = 1_000_001L))
+        val events = listOf(
+            recent,
+            boundary,
+            boundary.copy(atWall = 399_999L),
+            mark.copy(atWall = 888_888L),
+            boundary.copy(atWall = 1_000_000L),
+            mark,
+            boundary.copy(atWall = 1_000_001L),
+        )
         assertThat(dev.zen.feature.liminal.ui.summary.precedingEvents(events, mark))
             .containsExactly(boundary, recent).inOrder()
     }

@@ -49,6 +49,11 @@ data class ZenSettings(
     /** Ghost Chime delivery with a watch: `OFF`, `WITH_CHIME` or `WRIST_ONLY` (plan 0003 §5.2). */
     val liminalWristCue: String = "OFF",
     val captureOnly: Boolean = false,
+    /**
+     * Hold the black veil through the closing bowl. The control is ready; it stays off until a
+     * physical T60 listen confirms the decay, then Instrument can turn it on.
+     */
+    val postBellAfterglow: Boolean = false,
     val nightPulses: Int = 1,
     val cutoffMinute: Int = 480,
     val nightConditioning: Boolean = true,

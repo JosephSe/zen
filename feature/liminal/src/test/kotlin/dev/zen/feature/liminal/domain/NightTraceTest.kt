@@ -71,7 +71,7 @@ class NightTraceTest {
             )
 
         assertThat(trace.sleepBands.map { it.kind }).containsExactly(SleepBandKind.UNKNOWN, SleepBandKind.LIGHT).inOrder()
-        assertThat(trace.outputs.map { it.kind }).containsExactly(OutputKind.EMITTED, OutputKind.SKIPPED).inOrder()
+        assertThat(trace.outputs.map { it.kind }).containsExactly(OutputKind.EMITTED, OutputKind.DEFERRED).inOrder()
         assertThat(trace.uncertainOutputs).isEqualTo(1)
         assertThat(trace.facts.filterIsInstance<TraceFact.Gap>()).isNotEmpty()
     }

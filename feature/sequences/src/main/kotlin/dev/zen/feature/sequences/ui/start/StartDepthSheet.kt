@@ -59,8 +59,11 @@ data class DepthPreview(
 fun MeditationSequence.depthPreviews(): List<DepthPreview> = SadhanaDepth.entries.map { depth ->
     val scaled = SadhanaScaler.scale(this, depth)
     DepthPreview(
-        depth, scaled.summary(), SadhanaScaler.changes(this, depth),
-        scaled.stages.firstOrNull()?.spec?.waveConfig, scaled.truthfulSummaryLabel(),
+        depth,
+        scaled.summary(),
+        SadhanaScaler.changes(this, depth),
+        scaled.stages.firstOrNull()?.spec?.waveConfig,
+        scaled.truthfulSummaryLabel(),
     )
 }
 

@@ -70,8 +70,8 @@ import dev.zen.core.designsystem.component.VolumeKeysAdjust
 import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.core.scheduling.ReliabilityFix
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private val DimDelayOptionsSeconds = listOf(2, 5, 10, 15, 30)
 

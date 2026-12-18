@@ -143,7 +143,6 @@ fun LiminalHomeScreen(
                     ) { Text(stringResource(R.string.liminal_insights)) }
                 }
             }
-
         }
     }
 }

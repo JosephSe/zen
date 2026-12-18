@@ -2,7 +2,6 @@ package dev.zen.feature.liminal.ui.setup
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -86,6 +85,8 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
 import dev.zen.feature.liminal.domain.AcousticProfile
+import dev.zen.feature.liminal.domain.CalibrationFingerprintMatcher
+import dev.zen.feature.liminal.domain.CalibrationMatch
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightBridgeSelection
 import dev.zen.feature.liminal.domain.PlacementMode
@@ -215,10 +216,72 @@ fun NightSetupScreen(
                 .padding(horizontal = ZenDimens.ScreenPadding, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            OutputContract(state.choices, onContract)
+            val choices = state.choices
+            val profile = state.profile
+            val check = profile?.let { sound ->
+                state.options.route?.let { route ->
+                    CalibrationFingerprintMatcher.evaluate(
+                        sound.calibration,
+                        sound,
+                        route,
+                        state.streamStep?.current ?: 0,
+                        choices.placement,
+                    )
+                }
+            }
+            val fits = if (profile != null) {
+                NightScore(NightSetupViewModel.config(choices, profile, state.micGranted))
+            } else {
+                true
+            }
+            OutputContract(choices, onContract)
             if (state.rejected) Text("Sound unavailable. Check Floor Finder and the current route, or select Capture only.")
 
             if (!state.choices.captureOnly) {
+                PracticeSection("Sound check") {
+                    if (profile != null) {
+                        Text(
+                            BellCatalog.displayName(profile.totemSoundId) + " · " + formatDb(profile.cueLevelDb),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        val step = state.streamStep?.let { "${it.current} / ${it.max}" } ?: profile.calibratedStreamStep.toString()
+                        val stream = if (profile.audioOutput == AudioOutput.ALARM) "Alarm" else "Media"
+                        Text(stringResource(R.string.plan_floor, formatDb(profile.whisperFloorDb), stream, step))
+                        Text(
+                            when (check) {
+                                CalibrationMatch.Matched -> "Calibrated · ${state.options.route?.label}"
+                                is CalibrationMatch.Mismatch -> check.reason
+                                else -> "Put the phone in its overnight position. Calibrate there, then listen from your pillow."
+                            },
+                        )
+                        if (profile.calibration != null && profile.calibratedPlacement != choices.placement) {
+                            TextButton({ onPlacementSelected(profile.calibratedPlacement) }) {
+                                Text(if (profile.calibratedPlacement == PlacementMode.NIGHTSTAND) "Use nightstand" else "Use mattress")
+                            }
+                        }
+                        if (check == CalibrationMatch.Matched && !state.streamMuted) {
+                            var tried by remember(profile, state.streamStep, choices.placement) { mutableStateOf(false) }
+                            PracticeButton(
+                                "Hear tonight’s chime",
+                                {
+                                    onTotemSelected(profile.totemSoundId)
+                                    tried = true
+                                },
+                                enabled = !state.nightRunning && !state.starting && !state.busy,
+                                modifier = Modifier.fillMaxWidth().testTag("setup_listen"),
+                            )
+                            if (tried) {
+                                Text("Listen from your pillow. Keep the phone volume at the calibrated step.")
+                                TextButton({ onOpenProfile(profile.id) }) { Text("Too quiet? Adjust chime level") }
+                            }
+                        }
+                        OutlinedButton({ onCalibrate(profile.id) }, Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.liminal_calibrate_action))
+                        }
+                    }
+                    StreamWarning(state)
+                    if (profile == null) TextButton(onNewProfile) { Text("Create a sound profile") }
+                }
                 PracticeSection(stringResource(R.string.plan_protocol)) {
                     FlowRow(
                         Modifier.fillMaxWidth().selectableGroup(),
@@ -239,8 +302,11 @@ fun NightSetupScreen(
                                 color = if (selected) colors.onBackground else colors.background,
                                 contentColor = if (selected) colors.background else colors.onBackground,
                             ) {
-                                Text(stringResource(if (passive) R.string.setup_mode_tlr else R.string.setup_mode_wbtb),
-                                    Modifier.zenMinTouchTarget().padding(12.dp), textAlign = TextAlign.Center)
+                                Text(
+                                    stringResource(if (passive) R.string.setup_mode_tlr else R.string.setup_mode_wbtb),
+                                    Modifier.zenMinTouchTarget().padding(12.dp),
+                                    textAlign = TextAlign.Center,
+                                )
                             }
                         }
                     }
@@ -276,6 +342,30 @@ fun NightSetupScreen(
                         tag = "setup_conditioning",
                     )
                 }
+            }
+            PracticeSection(stringResource(R.string.setup_placement_heading)) {
+                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceCard(
+                        title = stringResource(R.string.setup_placement_mattress),
+                        body = stringResource(R.string.setup_placement_mattress_body),
+                        selected = state.choices.placement == PlacementMode.MATTRESS_PILLOW,
+                        onClick = { onPlacementSelected(PlacementMode.MATTRESS_PILLOW) },
+                        tag = "setup_placement_mattress",
+                        icon = Icons.Rounded.PhoneAndroid,
+                    )
+                    ChoiceCard(
+                        title = stringResource(R.string.setup_placement_nightstand),
+                        body = stringResource(R.string.setup_placement_nightstand_body),
+                        selected = state.choices.placement == PlacementMode.NIGHTSTAND,
+                        onClick = { onPlacementSelected(PlacementMode.NIGHTSTAND) },
+                        tag = "setup_placement_nightstand",
+                        icon = Icons.Rounded.NightShelter,
+                    )
+                }
+                if (state.chargingOnBedding) Warning(stringResource(R.string.setup_charging_warning), "setup_charging_warning")
+                if (state.lowBattery) Warning(stringResource(R.string.setup_low_battery, state.power.batteryPct), "setup_low_battery")
+            }
+            if (!choices.captureOnly) {
                 PracticeSection(stringResource(R.string.setup_profile_heading)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         state.profile?.let { profile ->
@@ -314,42 +404,9 @@ fun NightSetupScreen(
                             }
                         }
                     }
-
-                    activeProfile?.let { profile ->
-                        val step = state.streamStep?.let { "${it.current} / ${it.max}" } ?: profile.calibratedStreamStep.toString()
-                        val stream = if (profile.audioOutput == AudioOutput.ALARM) "Alarm" else "Media"
-                        Text(stringResource(R.string.plan_floor, formatDb(profile.whisperFloorDb), stream, step))
-                        OutlinedButton({ onCalibrate(profile.id) }, Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.liminal_calibrate_action))
-                        }
-                    }
-                    StreamWarning(state)
                 }
             }
 
-            PracticeSection(stringResource(R.string.setup_placement_heading)) {
-                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoiceCard(
-                        title = stringResource(R.string.setup_placement_mattress),
-                        body = stringResource(R.string.setup_placement_mattress_body),
-                        selected = state.choices.placement == PlacementMode.MATTRESS_PILLOW,
-                        onClick = { onPlacementSelected(PlacementMode.MATTRESS_PILLOW) },
-                        tag = "setup_placement_mattress",
-                        icon = Icons.Rounded.PhoneAndroid,
-                    )
-                    ChoiceCard(
-                        title = stringResource(R.string.setup_placement_nightstand),
-                        body = stringResource(R.string.setup_placement_nightstand_body),
-                        selected = state.choices.placement == PlacementMode.NIGHTSTAND,
-                        onClick = { onPlacementSelected(PlacementMode.NIGHTSTAND) },
-                        tag = "setup_placement_nightstand",
-                        icon = Icons.Rounded.NightShelter,
-                    )
-                }
-                if (state.chargingOnBedding) Warning(stringResource(R.string.setup_charging_warning), "setup_charging_warning")
-                if (state.lowBattery) Warning(stringResource(R.string.setup_low_battery, state.power.batteryPct), "setup_low_battery")
-
-            }
             PracticeSection(stringResource(R.string.plan_capture)) {
                 SwitchRow(
                     title = stringResource(R.string.setup_voice_recall),
@@ -364,16 +421,19 @@ fun NightSetupScreen(
                 if (!state.choices.captureOnly) WatchSection(state, onWristGateChanged)
             }
             if (!state.choices.captureOnly && !state.nightRunning && state.profile != null) {
-                NightBridgeRow(state, onDraft, onFloor, onCarry)
+                NightBridgeRow(state, onDraft, onFloor, onCarry, fits)
             }
 
             PracticeSection(stringResource(R.string.plan_review)) {
-                val choices = state.choices
                 Text(stringResource(R.string.plan_cutoff, choices.cutoffMinute / 60, choices.cutoffMinute % 60))
                 if (choices.captureOnly) {
                     Text(stringResource(R.string.plan_silent))
                 } else {
-                    state.preview?.let { PlanPreview(it, choices.mode) }
+                    if (!fits) Text("Move the cutoff later to include a sound window.")
+                    if (check != null && check != CalibrationMatch.Matched) {
+                        TextButton({ profile?.let { onCalibrate(it.id) } }) { Text("Calibrate before arming") }
+                    }
+                    if (profile != null) Text(BellCatalog.displayName(profile.totemSoundId) + " · " + formatDb(profile.cueLevelDb))
                     Text(stringResource(R.string.plan_budget, choices.pulses * 3, if (choices.conditioning) 4 else 0))
                     if (choices.mode == LiminalMode.WBTB_CANWILD) {
                         Text(stringResource(R.string.plan_wake))
@@ -390,13 +450,18 @@ fun NightSetupScreen(
             )
             if (state.busy) Warning(stringResource(R.string.setup_busy), "setup_busy")
             PracticeButton(
-                label = if (state.options.draft != null && !state.nightRunning) {
+                label = if (choices.captureOnly && !state.nightRunning) {
+                    "Start silent night"
+                } else if (state.options.draft != null && !state.nightRunning) {
                     "Arm ordinary night without carried tone"
                 } else {
                     stringResource(if (state.nightRunning) R.string.liminal_return_night else R.string.liminal_arm_chamber)
                 },
                 onClick = onStart,
-                enabled = state.canStart || state.nightRunning,
+                enabled = state.nightRunning || (
+                    state.canStart && fits &&
+                        (choices.captureOnly || (!state.streamMuted && (check == null || check == CalibrationMatch.Matched)))
+                    ),
                 modifier = Modifier.fillMaxWidth().testTag("setup_start"),
             )
         }
@@ -694,35 +759,12 @@ private fun Warning(text: String, tag: String) {
 }
 
 @Composable
-private fun PlanPreview(preview: NightPlanPreview, mode: LiminalMode) {
-    val context = LocalContext.current
-    val format = remember(context) { DateFormat.getTimeFormat(context) }
-    val cues = preview.cueWalls.joinToString(", ") { format.format(Date(it)) }
-    val lightsOut = format.format(Date(preview.lightsOutWall))
-    RecessedWell(
-        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-        contentPadding = PaddingValues(10.dp),
-    ) {
-        Text(
-            text =
-            stringResource(
-                if (mode == LiminalMode.PASSIVE_TLR) R.string.setup_preview_tlr else R.string.setup_preview_wbtb,
-                lightsOut,
-                cues,
-            ),
-            style = ZenTheme.typographyTokens.labelMono,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.testTag("setup_preview"),
-        )
-    }
-}
-
-@Composable
 private fun NightBridgeRow(
     state: NightSetupUiState,
     onDraft: (String?) -> Unit,
     onFloor: (ResonanceDescriptor) -> Unit,
     onCarry: (NightBridgeSelection) -> Unit,
+    fits: Boolean,
 ) {
     val time = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
     val draft = state.options.draft
@@ -759,7 +801,7 @@ private fun NightBridgeRow(
     }
     HoldToConfirmButton(
         label = "Hold 1.5 s to arm with $pitch",
-        enabled = state.canStart && selection != null,
+        enabled = fits && state.canStart && selection != null,
         onConfirm = { selection?.let(onCarry) },
         modifier = Modifier.fillMaxWidth(),
     )
@@ -841,8 +883,13 @@ private fun OutputContract(choices: NightChoices, change: (Boolean, Int, Int) ->
     var explain by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.plan_sound), style = PracticeHeading)
-        ChoiceCard("Calibrated sound", "Only on the matched route and volume.", !silent, { change(false, count, cutoff) }, "contract_sound")
-        ChoiceCard("Capture only", "Passive bookmarks and optional memos. No scheduled cues.", silent, { change(true, count, cutoff) }, "contract_capture")
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            PracticeStops(
+                labels = listOf(R.string.plan_chimes, R.string.plan_capture_only),
+                tags = listOf("contract_sound", "contract_capture"),
+                selected = if (silent) 1 else 0,
+            ) { change(it == 1, count, cutoff) }
+        }
         if (!silent) {
             Text(stringResource(R.string.plan_pulses))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -852,7 +899,7 @@ private fun OutputContract(choices: NightChoices, change: (Boolean, Int, Int) ->
                     selected = count - 1,
                 ) { change(false, it + 1, cutoff) }
             }
-            Text("3 windows · Up to ${3 * count} Ghost pulses · ${9 * count} s total")
+            Text("Up to ${3 * count} chimes across three windows")
         }
         var editing by remember { mutableStateOf(false) }
         if (editing) {

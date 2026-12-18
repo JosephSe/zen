@@ -6,6 +6,8 @@ import dev.zen.core.database.dao.LiminalDao
 import dev.zen.core.database.dao.SequenceDao
 import dev.zen.core.database.dao.SessionLogDao
 import dev.zen.core.database.entity.ArrivalAggregate
+import dev.zen.core.database.entity.DreamFragmentGroupEntity
+import dev.zen.core.database.entity.DreamFragmentMemberEntity
 import dev.zen.core.database.entity.GroundKeyProfile
 import dev.zen.core.database.entity.LiminalEventEntity
 import dev.zen.core.database.entity.LiminalProfileEntity
@@ -28,8 +30,10 @@ import dev.zen.core.database.entity.StageEntity
         LiminalProfileEntity::class,
         LiminalSessionEntity::class,
         LiminalEventEntity::class,
+        DreamFragmentGroupEntity::class,
+        DreamFragmentMemberEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 abstract class ZenDatabase : RoomDatabase() {

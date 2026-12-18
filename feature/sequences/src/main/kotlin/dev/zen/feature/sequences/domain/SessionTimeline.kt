@@ -1,7 +1,9 @@
 package dev.zen.feature.sequences.domain
 
+import dev.zen.core.audio.BellCatalog
 import dev.zen.core.audio.ResonanceCatalog
 import dev.zen.core.audio.ResonanceDescriptor
+import dev.zen.core.common.CadenceDrift
 import dev.zen.core.common.PranicWaveMath
 import dev.zen.core.common.ReceiptLedger
 import kotlin.math.abs
@@ -18,6 +20,8 @@ data class SessionPlan(
     /** The Sadhana Depth this plan was scaled to at Start (plan 0003 §2.1). */
     val depth: SadhanaDepth = SadhanaDepth.DAILY,
     val bridgeChoice: String? = null,
+    /** Hold the black veil through the closing bowl's acoustic zero (plan 0006 Core H). */
+    val tailResonance: Boolean = false,
 ) {
     init {
         require(stages.isNotEmpty()) { "A session needs at least one stage" }
@@ -59,7 +63,7 @@ data class SessionPlan(
  * per saved stage and Repeat blocks unrolled into Timed stages ([RoundsExpander]). The stored
  * sequence is never changed.
  */
-fun MeditationSequence.toSessionPlan(depth: SadhanaDepth = SadhanaDepth.DAILY): SessionPlan {
+fun MeditationSequence.toSessionPlan(depth: SadhanaDepth = SadhanaDepth.DAILY, tailResonance: Boolean = false): SessionPlan {
     val played = HarmonicProgression.apply(SadhanaScaler.scale(this, depth))
     return SessionPlan(
         sequenceId = id,
@@ -70,6 +74,7 @@ fun MeditationSequence.toSessionPlan(depth: SadhanaDepth = SadhanaDepth.DAILY): 
         finalBell = finalBell,
         depth = depth,
         bridgeChoice = bridgeChoice,
+        tailResonance = tailResonance,
     )
 }
 
@@ -94,6 +99,9 @@ sealed interface RuntimeCursor {
     ) : RuntimeCursor
 
     data object Finished : RuntimeCursor
+
+    /** Black afterglow until [untilElapsed], after the closing strike has reached digital zero. */
+    data class Tail(val untilElapsed: Long) : RuntimeCursor
 }
 
 data class SessionRuntime(
@@ -122,6 +130,8 @@ data class SessionRuntime(
     val arrival: ArrivalPreludePlan? = null,
     val arrivalConsumed: Boolean = false,
     val ground: GroundSession? = null,
+    /** Manual inter-bead gaps in deciseconds, pauses already removed. */
+    val beadGapsDs: List<Int> = emptyList(),
 ) {
     val isPaused: Boolean get() = pausedAtElapsed != null
     val arriving: Boolean get() = cursor == RuntimeCursor.Preparing && arrival != null && !arrivalConsumed
@@ -136,6 +146,7 @@ enum class BoundaryKind {
 
     /** A Pranic Wave cycle completes on an `autoCountFromWave` Count stage: one bead. */
     WAVE_CYCLE,
+    TAIL_END,
 }
 
 /** The next exact alarm. [bell] may be `null` (a silent prep end still needs a wake-up to re-anchor). */
@@ -239,6 +250,8 @@ object SessionTimeline {
 
             RuntimeCursor.Finished -> null
 
+            is RuntimeCursor.Tail -> ScheduledBoundary(cursor.untilElapsed, null, BoundaryKind.TAIL_END)
+
             is RuntimeCursor.InStage ->
                 when (val spec = rt.plan.stages[cursor.index].spec) {
                     is StageSpec.Timed -> ScheduledBoundary(anchor + spec.duration.inWholeMilliseconds, rt.plan.endBellFor(cursor.index), BoundaryKind.STAGE_END)
@@ -308,6 +321,8 @@ object SessionTimeline {
                         current.copy(cursor = cursor.copy(horizonReached = true)).bump()
                     }
 
+                    BoundaryKind.TAIL_END -> current.copy(cursor = RuntimeCursor.Finished).bump()
+
                     BoundaryKind.WAVE_CYCLE -> {
                         val bead = current.countWaveCycle(boundary.atElapsed)
                         bead.feedback?.let { feedback = it }
@@ -341,7 +356,7 @@ object SessionTimeline {
         return tap.copy(runtime = tap.runtime.copy(ground = ground.copy(lastBeadAt = nowElapsed)))
     }
 
-    fun pause(rt: SessionRuntime, nowElapsed: Long): SessionRuntime = if (rt.isPaused || rt.isFinished) rt else rt.copy(pausedAtElapsed = nowElapsed)
+    fun pause(rt: SessionRuntime, nowElapsed: Long): SessionRuntime = if (rt.isPaused || rt.isFinished || rt.cursor is RuntimeCursor.Tail) rt else rt.copy(pausedAtElapsed = nowElapsed)
 
     fun resume(rt: SessionRuntime, nowElapsed: Long): SessionRuntime {
         val pausedAt = rt.pausedAtElapsed ?: return rt
@@ -377,7 +392,7 @@ object SessionTimeline {
         return when (val cursor = rt.cursor) {
             RuntimeCursor.Preparing -> Transition(rt.enterStage(0, nowElapsed, paused = rt.isPaused).bump(), rt.plan.startBell)
 
-            RuntimeCursor.Finished -> Transition(rt, null)
+            RuntimeCursor.Finished, is RuntimeCursor.Tail -> Transition(rt, null)
 
             is RuntimeCursor.InStage -> {
                 val spec = rt.plan.stages[cursor.index].spec
@@ -396,6 +411,9 @@ object SessionTimeline {
         if (rt.isFinished) return EndResult(rt, rt.outcome ?: SessionOutcome.ENDED_EARLY, bell = null)
         val due = advanceDueTransitions(rt, nowElapsed)
         val current = due.runtime
+        if (current.cursor is RuntimeCursor.Tail) {
+            return EndResult(current.copy(cursor = RuntimeCursor.Finished).bump(), current.outcome ?: SessionOutcome.COMPLETED, null)
+        }
         if (current.isFinished) return EndResult(current, current.outcome ?: SessionOutcome.COMPLETED, due.bell)
 
         val cursor = current.cursor
@@ -466,7 +484,15 @@ object SessionTimeline {
      */
     private fun SessionRuntime.countBead(cursor: RuntimeCursor.InStage, spec: StageSpec.Count, atElapsed: Long, activeMs: Long, fromWave: Boolean): TapResult {
         val count = cursor.currentCount + 1
-        val counted = copy(totalBreathsCounted = totalBreathsCounted + 1)
+        val gap = if (!fromWave && !spec.autoCountFromWave && spec.targetCount >= 8 && cursor.lastManualTapActiveMs != null) {
+            ((activeMs - cursor.lastManualTapActiveMs) / 100L).toInt().coerceIn(0, 65_535)
+        } else {
+            null
+        }
+        val counted = copy(
+            totalBreathsCounted = totalBreathsCounted + 1,
+            beadGapsDs = if (gap == null) beadGapsDs else (beadGapsDs + gap).take(CadenceDrift.MAX_BEADS - 1),
+        )
         if (count < spec.targetCount) {
             val feedback = if (spec.milestoneEvery > 0 && count % spec.milestoneEvery == 0) TapFeedback.Milestone else TapFeedback.Bead
             val next =
@@ -506,7 +532,12 @@ object SessionTimeline {
         val next = index + 1
         val moved =
             if (next > plan.stages.lastIndex) {
-                accounted.copy(cursor = RuntimeCursor.Finished, pausedAtElapsed = null, outcome = SessionOutcome.COMPLETED)
+                val until = atElapsed + BellCatalog.acousticZeroMs(plan.finalBell.soundId) + BellCatalog.TAIL_SILENCE_MS
+                if (!skipped && plan.tailResonance) {
+                    accounted.copy(cursor = RuntimeCursor.Tail(until), pausedAtElapsed = null, outcome = SessionOutcome.COMPLETED)
+                } else {
+                    accounted.copy(cursor = RuntimeCursor.Finished, pausedAtElapsed = null, outcome = SessionOutcome.COMPLETED)
+                }
             } else {
                 accounted.enterStage(next, atElapsed, paused)
             }

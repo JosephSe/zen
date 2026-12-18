@@ -39,8 +39,8 @@ import dev.zen.feature.liminal.domain.ComparisonReport
 import dev.zen.feature.liminal.domain.CountFraction
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.ui.summary.modeName
-import java.text.DateFormat as JavaDateFormat
 import java.util.Date
+import java.text.DateFormat as JavaDateFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -184,10 +184,14 @@ private fun FractionLine(label: String, fraction: CountFraction, tag: String) {
     )
     if (fraction.denominator > 0) {
         val share = fraction.numerator.toFloat() / fraction.denominator
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
-            .background(MaterialTheme.colorScheme.outlineVariant).clearAndSetSemantics {}) {
-            Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(6.dp)
-                .background(MaterialTheme.colorScheme.onBackground, CircleShape))
+        Box(
+            Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.outlineVariant).clearAndSetSemantics {},
+        ) {
+            Box(
+                Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(6.dp)
+                    .background(MaterialTheme.colorScheme.onBackground, CircleShape),
+            )
         }
     } else {
         Text(stringResource(R.string.recall_no_sample), style = MaterialTheme.typography.bodySmall)

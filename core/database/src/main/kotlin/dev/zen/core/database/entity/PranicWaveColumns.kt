@@ -27,4 +27,7 @@ data class PranicWaveColumns(
     /** Count stages only: one bead per completed wave cycle. */
     @ColumnInfo(name = "auto_count", defaultValue = "0")
     val autoCountFromWave: Boolean = false,
+    /** Snap the carrier to the stage bowl (plan 0006 J). */
+    @ColumnInfo(name = "harmonic_lock", defaultValue = "0")
+    val harmonicLock: Boolean = false,
 )

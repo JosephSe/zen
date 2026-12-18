@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,10 +36,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -52,12 +58,6 @@ import dev.zen.core.common.PhenomenonTag
 import dev.zen.core.designsystem.component.DeletedRecordSnackbar
 import dev.zen.core.designsystem.component.InstrumentCard
 import dev.zen.core.designsystem.component.InstrumentIconSquare
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import dev.zen.core.designsystem.component.PracticeButton
 import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.core.designsystem.component.PracticeTitle
@@ -76,6 +76,7 @@ import dev.zen.feature.liminal.domain.NightTag
 import dev.zen.feature.liminal.domain.RecallStatus
 import dev.zen.feature.liminal.domain.SweetSpot
 import dev.zen.feature.liminal.domain.SweetSpots
+import dev.zen.feature.liminal.domain.chimeFeedback
 import dev.zen.feature.liminal.ui.components.HypnogramChart
 import dev.zen.feature.liminal.ui.formatDb
 import dev.zen.feature.liminal.ui.formatPercent
@@ -215,13 +216,10 @@ fun NightSummaryScreen(
                     BookmarkContext(record, clock)
                     HorizontalDivider()
                     Stats(record, clock)
+                    Text("Overnight chimes", style = PracticeHeading)
+                    Text(record.chimeFeedback(), Modifier.testTag("chime_feedback"))
                     record.contract?.let { contract ->
-                        val rows = record.events.filter { it.windowIndex != null && it.deliveryStatus != null }
-                        val skipped = rows.filter { it.deliveryStatus == "SKIPPED" }
-                        val sheltered = skipped.count { it.suppressionReason in setOf("SHELTER", "RECORDING", "QUIET") }
-                        val emitted = rows.count { it.deliveryStatus == "EMITTED" }
-                        val uncertain = rows.count { it.deliveryStatus in setOf("DELIVERY_UNCERTAIN", "LEGACY_ATTEMPT") }
-                        Text(if (contract.contract.captureOnly) "Capture only · No scheduled output" else "Ghost pulses · ${contract.planned} planned · $emitted emitted · $sheltered sheltered · ${skipped.size - sheltered} unavailable · $uncertain uncertain")
+                        if (!contract.contract.captureOnly) Text("Up to ${contract.planned} planned")
                         val cutoff = java.time.Instant.ofEpochMilli(contract.cutoffWall).atZone(java.time.ZoneId.of(contract.contract.zone))
                         Text("Cutoff · ${cutoff.toLocalTime()} · ${contract.contract.zone}")
                     }
@@ -304,7 +302,7 @@ private fun Stats(record: NightRecord, clock: (Long) -> String) {
     InstrumentCard {
         TelemetryRow(stringResource(R.string.summary_lights_out), clock(record.lightsOutWall))
         TelemetryRow(stringResource(R.string.summary_ended), clock(record.endedWall))
-        TelemetryRow(stringResource(R.string.summary_chimes), record.cuesFired.toString())
+        if (record.contract != null) TelemetryRow(stringResource(R.string.summary_chimes), record.cuesFired.toString())
         if (record.cuesDeferred > 0) TelemetryRow(stringResource(R.string.summary_deferred), record.cuesDeferred.toString())
         TelemetryRow(stringResource(R.string.summary_bookmarks), record.bookmarksCount.toString(), valueColor = MaterialTheme.colorScheme.primary)
     }
@@ -510,10 +508,9 @@ private fun VoiceMemoRow(
 }
 
 /** Historical records store wall timestamps only. Never infer delivery from missing rows. */
-internal fun precedingEvents(events: List<NightLogEvent>, mark: NightLogEvent): List<NightLogEvent> =
-    events.filter {
-        it.kind != NightEventKind.USER_BOOKMARK && it.atWall in (mark.atWall - 600_000L) until mark.atWall
-    }.sortedBy { it.atWall }
+internal fun precedingEvents(events: List<NightLogEvent>, mark: NightLogEvent): List<NightLogEvent> = events.filter {
+    it.kind != NightEventKind.USER_BOOKMARK && it.atWall in (mark.atWall - 600_000L) until mark.atWall
+}.sortedBy { it.atWall }
 
 @Composable
 private fun BookmarkContext(record: NightRecord, clock: (Long) -> String) {
@@ -534,8 +531,10 @@ private fun BookmarkContext(record: NightRecord, clock: (Long) -> String) {
             }
             if (expanded == index) {
                 val previous = remember(record.events, mark) { precedingEvents(record.events, mark) }
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).testTag("mark_history_$index"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp).testTag("mark_history_$index"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     if (previous.isEmpty()) Text(stringResource(R.string.recall_no_events))
                     previous.forEach { Text(clock(it.atWall) + " · " + eventLabel(it)) }
                 }

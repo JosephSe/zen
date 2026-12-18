@@ -78,7 +78,7 @@ class ComparisonQuestionTest {
         assertThat(rem.inRem).isEqualTo(1)
         assertThat(rem.knownStage).isEqualTo(1)
         assertThat(rem.unknownStage).isEqualTo(1)
-        assertThat(rem.skipped).isEqualTo(1)
+        assertThat(rem.skipped).isEqualTo(0)
         assertThat(rem.uncertainDelivery).isEqualTo(3)
         assertThat(rem.fullyCoveredFollowUp).isEqualTo(1)
         assertThat(rem.awakeLabelWithin3Min).isEqualTo(0)

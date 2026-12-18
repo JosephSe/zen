@@ -1,5 +1,6 @@
 package dev.zen.feature.liminal.domain
 
+import dev.zen.core.common.LateRemSlots
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -118,9 +119,16 @@ object LiminalTimeline {
         when (config.mode) {
             LiminalMode.PASSIVE_TLR -> {
                 val gateEnd = sleepStart + config.silenceGate.inWholeMilliseconds
-                val count = config.cueWindowCount.coerceIn(1, 3)
-                val slot = config.remWindowSpan.inWholeMilliseconds / count
-                laterCues = ghostWindows(config, (0 until count).map { gateEnd + it * slot })
+                val chosen = config.singleChimeSlot
+                laterCues = if (chosen != null) {
+                    val starts = LateRemSlots.starts(gateEnd, outputs.cutoffElapsed, STILLNESS_LEAD_MS)
+                    val at = starts.getOrNull(chosen.coerceIn(0, 2))
+                    if (at == null || at >= outputs.cutoffElapsed) emptyList() else ghostWindows(config, listOf(at))
+                } else {
+                    val count = config.cueWindowCount.coerceIn(1, 3)
+                    val slot = config.remWindowSpan.inWholeMilliseconds / count
+                    ghostWindows(config, (0 until count).map { gateEnd + it * slot })
+                }
                 endsAt = laterCues.maxOf { it.atElapsed } + AFTERGLOW_MS
                 boundaries += NightBoundary(NightBoundaryKind.SILENCE_GATE_END, gateEnd)
                 boundaries += NightBoundary(NightBoundaryKind.NIGHT_END, endsAt)

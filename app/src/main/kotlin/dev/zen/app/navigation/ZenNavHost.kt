@@ -10,8 +10,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import dev.zen.app.ui.home.HomeRouteScreen
 import dev.zen.app.ui.home.HomeViewModel
-import dev.zen.app.ui.sanctum.JournalRouteScreen
 import dev.zen.app.ui.sanctum.JournalData
+import dev.zen.app.ui.sanctum.JournalRouteScreen
 import dev.zen.app.ui.sanctum.journalData
 import dev.zen.app.ui.settings.SettingsRouteScreen
 import dev.zen.app.ui.settings.SettingsViewModel

@@ -12,12 +12,11 @@ import org.junit.Test
 class QuickNightTest {
     private val saved = ZenSettings(nightPulses = 3, nightConditioning = true)
 
-    private fun cues(level: NightLevel, settings: ZenSettings = saved) =
-        LiminalTimeline.start(
-            quickNightConfig(level, settings, AcousticProfile(1, "Bedside"), wristAllowed = false),
-            nowElapsed = 100L,
-            nowWall = 0L,
-        ).pendingCues.map { it.kind }
+    private fun cues(level: NightLevel, settings: ZenSettings = saved) = LiminalTimeline.start(
+        quickNightConfig(level, settings, AcousticProfile(1, "Bedside"), wristAllowed = false),
+        nowElapsed = 100L,
+        nowWall = 0L,
+    ).pendingCues.map { it.kind }
 
     @Test
     fun oneCueSchedulesOnlyOneGhostWithoutChangingStandard() {

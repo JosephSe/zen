@@ -18,6 +18,17 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ZenMigrationsTest {
+    @Test fun thirteenToFourteenAddsCadenceFragmentsAndHarmonicLock() {
+        helper.createDatabase(DB_NAME, 13).close()
+        helper.runMigrationsAndValidate(DB_NAME, 14, true, ZenMigrations.MIGRATION_13_14).use { db ->
+            db.query("SELECT cadence_deciseconds FROM session_log").close()
+            db.query("SELECT calibrated_band_rms FROM liminal_profiles").close()
+            db.query("SELECT wave_harmonic_lock FROM stages").close()
+            db.query("SELECT * FROM dream_fragment_groups").use { assertThat(it.count).isEqualTo(0) }
+            db.query("SELECT * FROM dream_fragment_members").use { assertThat(it.count).isEqualTo(0) }
+        }
+    }
+
     @Test fun twelveToThirteenNeverInfersLegacyDelivery() {
         helper.createDatabase(DB_NAME, 12).use { db ->
             insertNightWithBookmark(db)

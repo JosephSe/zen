@@ -9,8 +9,11 @@ import dev.zen.core.common.AudioOutput
 import dev.zen.core.database.ZenDatabase
 import dev.zen.core.database.ZenMigrations
 import dev.zen.core.testing.FakeClock
+import dev.zen.feature.liminal.domain.CalibrationFingerprint
+import dev.zen.feature.liminal.domain.PlacementMode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -31,6 +34,27 @@ class AcousticProfileRepositoryTest {
                 .allowMainThreadQueries()
                 .build()
         repo = AcousticProfileRepositoryImpl(db.liminalDao(), clock)
+    }
+
+    @Test
+    fun calibrationSurvivesNameAndBoostButNotStreamChanges() = runTest {
+        val original = repo.observeProfiles().first().single()
+        val fingerprint = CalibrationFingerprint(
+            "speaker",
+            "Phone",
+            "ALARM",
+            3,
+            original.totemSoundId,
+            placementModeName = "NIGHTSTAND",
+        )
+        repo.saveCalibration(original.id, -30f, 3, Json.encodeToString(CalibrationFingerprint.serializer(), fingerprint))
+        val calibrated = repo.observeProfiles().first().single()
+        repo.update(calibrated.copy(name = "Room", cueBoostDb = 3f))
+        val edited = repo.observeProfiles().first().single()
+        assertThat(edited.calibration).isEqualTo(fingerprint)
+        assertThat(edited.calibratedPlacement).isEqualTo(PlacementMode.NIGHTSTAND)
+        repo.update(edited.copy(audioOutput = AudioOutput.MEDIA))
+        assertThat(repo.observeProfiles().first().single().calibration).isNull()
     }
 
     @After

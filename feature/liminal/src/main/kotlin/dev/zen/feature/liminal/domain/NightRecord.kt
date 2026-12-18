@@ -100,7 +100,11 @@ object SweetSpots {
      * bookmarks after the same cue yield one spot, credited to the first of them.
      */
     fun find(events: List<NightLogEvent>): List<SweetSpot> {
-        val cues = events.filter { it.kind == NightEventKind.GHOST_CUE_FIRED && it.levelDb != null && (it.deliveryStatus == null || it.deliveryStatus == "EMITTED") }.sortedBy { it.atWall }
+        val confirmed = DeliveryLedgerMapper.rows(events).filter { it.status == LedgerStatus.EMITTED }.map { it.atWall to it.id }.toSet()
+        val cues = events.filter { event ->
+            event.kind == NightEventKind.GHOST_CUE_FIRED && event.levelDb != null &&
+                confirmed.any { (at, id) -> at == event.atWall && (event.cueUuid == null || event.cueUuid == id) }
+        }.sortedBy { it.atWall }
         val spots = mutableListOf<SweetSpot>()
         events
             .filter { it.kind == NightEventKind.USER_BOOKMARK }

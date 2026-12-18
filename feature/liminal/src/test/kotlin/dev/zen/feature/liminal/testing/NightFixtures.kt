@@ -12,7 +12,7 @@ object NightFixtures {
     const val WALL0 = 1_700_000_000_000L
     const val MIN = 60_000L
 
-    fun chime(atMin: Long, levelDb: Float = -34f, window: Int = 0, pulse: Int = 0) = NightLogEvent(NightEventKind.GHOST_CUE_FIRED, WALL0 + atMin * MIN, levelDb, window, pulse)
+    fun chime(atMin: Long, levelDb: Float = -34f, window: Int = 0, pulse: Int = 0) = NightLogEvent(NightEventKind.GHOST_CUE_FIRED, WALL0 + atMin * MIN, levelDb, window, pulse, deliveryStatus = "EMITTED")
 
     fun bookmark(atMin: Long) = NightLogEvent(NightEventKind.USER_BOOKMARK, WALL0 + atMin * MIN)
 

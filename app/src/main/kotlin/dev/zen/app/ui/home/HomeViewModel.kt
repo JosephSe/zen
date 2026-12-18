@@ -1,6 +1,5 @@
 package dev.zen.app.ui.home
 
-import dev.zen.core.scheduling.ReliabilityFix
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -26,24 +25,27 @@ import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.ZenSettings
 import dev.zen.core.scheduling.BackgroundReliability
 import dev.zen.core.scheduling.BackgroundReliabilityChecker
+import dev.zen.core.scheduling.ReliabilityFix
 import dev.zen.core.wrist.WristLink
 import dev.zen.feature.liminal.data.AcousticProfileRepository
 import dev.zen.feature.liminal.data.HealthAccess
+import dev.zen.feature.liminal.data.NightHistoryRepository
 import dev.zen.feature.liminal.data.PowerState
 import dev.zen.feature.liminal.data.PowerStatus
 import dev.zen.feature.liminal.data.SleepStageSource
 import dev.zen.feature.liminal.data.TotemAudition
 import dev.zen.feature.liminal.domain.AcousticProfile
-import dev.zen.feature.liminal.domain.CalibrationFingerprintCodec
 import dev.zen.feature.liminal.domain.CalibrationFingerprintMatcher
 import dev.zen.feature.liminal.domain.CalibrationMatch
 import dev.zen.feature.liminal.domain.LiminalConfig
 import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.NightEventKind
 import dev.zen.feature.liminal.domain.NightPhase
+import dev.zen.feature.liminal.domain.NightPlayback
 import dev.zen.feature.liminal.domain.PlacementMode
 import dev.zen.feature.liminal.domain.SilenceContract
 import dev.zen.feature.liminal.domain.WristCueMode
+import dev.zen.feature.liminal.domain.playback
 import dev.zen.feature.liminal.session.LiminalController
 import dev.zen.feature.liminal.session.NightStartResult
 import dev.zen.feature.sequences.data.SequenceRepository
@@ -114,18 +116,18 @@ enum class NightLevel { QUIET, ONE, STANDARD }
 /** A temporary ceiling on the saved plan. A silent preference always wins. */
 internal data class NightBudget(val level: NightLevel, val windows: Int, val pulses: Int, val conditioning: Boolean)
 
-internal fun nightBudget(level: NightLevel, captureOnly: Boolean, pulses: Int, conditioning: Boolean): NightBudget =
-    when {
-        captureOnly || level == NightLevel.QUIET -> NightBudget(NightLevel.QUIET, 0, 0, false)
-        level == NightLevel.ONE -> NightBudget(level, 1, 1, false)
-        else -> NightBudget(level, 3, pulses.coerceIn(1, 3), conditioning)
-    }
+internal fun nightBudget(level: NightLevel, captureOnly: Boolean, pulses: Int, conditioning: Boolean): NightBudget = when {
+    captureOnly || level == NightLevel.QUIET -> NightBudget(NightLevel.QUIET, 0, 0, false)
+    level == NightLevel.ONE -> NightBudget(level, 1, 1, false)
+    else -> NightBudget(level, 3, pulses.coerceIn(1, 3), conditioning)
+}
 
 internal fun quickNightConfig(
     level: NightLevel,
     settings: ZenSettings,
     profile: AcousticProfile,
     wristAllowed: Boolean,
+    chimeSlot: Int = 0,
 ): LiminalConfig {
     val budget = nightBudget(
         level,
@@ -143,7 +145,7 @@ internal fun quickNightConfig(
         mode = LiminalMode.PASSIVE_TLR,
         profile = profile,
         silenceGate = gate,
-        placementMode = PlacementMode.MATTRESS_PILLOW,
+        placementMode = profile.calibratedPlacement,
         voiceRecall = settings.liminalVoiceRecall,
         glyphs = settings.silentGlyphs,
         wristGate = wristAllowed && settings.liminalWristGate,
@@ -151,11 +153,14 @@ internal fun quickNightConfig(
         ladderPulsesPerWindow = budget.pulses.coerceAtLeast(1),
         runBedtimeConditioning = budget.conditioning,
         contract = SilenceContract(budget.level == NightLevel.QUIET, settings.cutoffMinute),
+        singleChimeSlot = if (budget.level == NightLevel.ONE) chimeSlot.coerceIn(0, 2) else null,
     )
 }
 
 data class HomeUiState(
     val practices: List<MeditationSequence> = emptyList(),
+    val nightPlan: LiminalConfig? = null,
+    val lastNight: NightPlayback? = null,
     val captureOnly: Boolean = false,
     val nightPulses: Int = 1,
     val nightConditioning: Boolean = true,
@@ -211,6 +216,7 @@ class HomeViewModel internal constructor(
     private val haptics: HapticCuePlayer?,
     private val zonedDateTimeProvider: () -> ZonedDateTime,
     private val recallDrafts: RecallDraftStore? = null,
+    history: NightHistoryRepository? = null,
 ) : ViewModel() {
     @Inject
     constructor(
@@ -231,6 +237,7 @@ class HomeViewModel internal constructor(
         powerStatus: PowerStatus,
         haptics: HapticCuePlayer,
         recallDrafts: RecallDraftStore,
+        history: NightHistoryRepository,
     ) : this(
         activePracticeCoordinator = activePracticeCoordinator,
         settingsRepository = settingsRepository,
@@ -250,6 +257,7 @@ class HomeViewModel internal constructor(
         haptics = haptics,
         zonedDateTimeProvider = { ZonedDateTime.now() },
         recallDrafts = recallDrafts,
+        history = history,
     )
 
     /** 11-argument constructor preserved for existing MainAndHomeViewModelTest. */
@@ -399,7 +407,7 @@ class HomeViewModel internal constructor(
                                 Quad("STAGE ${cursor.index + 1} OF $totalStages", label, wave, frac)
                             }
 
-                            RuntimeCursor.Finished -> Quad("DONE", "", false, 1f)
+                            RuntimeCursor.Finished, is RuntimeCursor.Tail -> Quad("DONE", "", false, 1f)
                         }
                     val stageActiveMs =
                         if (runtime.cursor is RuntimeCursor.InStage) {
@@ -550,10 +558,18 @@ class HomeViewModel internal constructor(
             AuxiliaryState(face, watch, health, previewing, arming, err)
         }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val lastNight = history?.observeNights()
+        ?.map { it.firstOrNull()?.id }
+        ?.distinctUntilChanged()
+        ?.flatMapLatest { id -> id?.let(history::observeNight) ?: flowOf(null) }
+        ?.map { it?.playback() }
+        ?.onStart { emit(null) } ?: flowOf(null)
+
     private val unfinishedRecall = recallDrafts?.promptNightId ?: flowOf(null)
 
     val uiState: StateFlow<HomeUiState> =
-        combine(coreDataFlow, environmentFlow, auxiliaryFlow, unfinishedRecall) { core, env, aux, recallNightId ->
+        combine(coreDataFlow, environmentFlow, auxiliaryFlow, unfinishedRecall, lastNight) { core, env, aux, recallNightId, previous ->
             val exactAlarmsAllowed = env.reliability?.exactAlarmsAllowed ?: true
             val sitMutedLabel =
                 when {
@@ -567,7 +583,6 @@ class HomeViewModel internal constructor(
                 }
 
             val profile = core.profile
-            val fingerprints = CalibrationFingerprintCodec.decode(core.settings.calibrationFingerprintsJson)
             val nightStreamMutedLabel =
                 if (profile != null && env.nightStep != null && env.nightStep.max > 0 && env.nightStep.current == 0) {
                     streamLabel(profile.audioOutput)
@@ -577,11 +592,11 @@ class HomeViewModel internal constructor(
             val calibrationMatch =
                 if (profile != null) {
                     CalibrationFingerprintMatcher.evaluate(
-                        saved = fingerprints[profile.id],
+                        saved = profile.calibration,
                         profile = profile,
                         currentRoute = env.route,
                         currentStreamStep = env.nightStep?.current ?: 0,
-                        currentPlacement = PlacementMode.MATTRESS_PILLOW,
+                        currentPlacement = profile.calibratedPlacement,
                     )
                 } else {
                     CalibrationMatch.UnverifiedLegacy
@@ -606,6 +621,7 @@ class HomeViewModel internal constructor(
                         silenceGateMinutes = gateMinutes,
                         wristGateEnabled = core.settings.liminalWristGate,
                         routeLabel = env.route.label,
+                        placement = p.calibratedPlacement,
                         calibrationMatch = calibrationMatch,
                     )
                 }
@@ -620,7 +636,7 @@ class HomeViewModel internal constructor(
                     exactAlarmsAllowed = exactAlarmsAllowed,
                     mutedStreamLabel = nightStreamMutedLabel,
                     calibrationMismatchReason = (calibrationMatch as? CalibrationMatch.Mismatch)?.reason,
-                    chargingOnBedding = profile != null && env.power.isCharging,
+                    chargingOnBedding = profile?.calibratedPlacement == PlacementMode.MATTRESS_PILLOW && env.power.isCharging,
                 )
 
             HomeUiState(
@@ -634,6 +650,7 @@ class HomeViewModel internal constructor(
                 primarySequence = core.primarySequence,
                 practices = core.practices,
                 liminalSummary = liminalUi,
+                nightPlan = profile?.let { quickNightConfig(NightLevel.STANDARD, core.settings, it, wristLink?.transportAvailable == true) },
                 captureOnly = core.settings.captureOnly || core.settings.liminalWristCue != "OFF", nightPulses = core.settings.nightPulses, nightConditioning = core.settings.nightConditioning, cutoffMinute = core.settings.cutoffMinute,
                 sitExceptions = sitExceptions,
                 tonightExceptions = tonightExceptions,
@@ -644,6 +661,7 @@ class HomeViewModel internal constructor(
                 armingNight = aux.arming,
                 armErrorMessage = aux.armError,
                 unfinishedRecallNightId = recallNightId,
+                lastNight = previous,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -694,6 +712,7 @@ class HomeViewModel internal constructor(
         }
 
         val config = quickNightConfig(level, latestSettings, profile, wristLink?.transportAvailable == true)
+        stopTotemPreview()
         armingNight.value = true
         armErrorMessage.value = null
         viewModelScope.launch {
@@ -744,7 +763,7 @@ class HomeViewModel internal constructor(
         playJob?.cancel()
         monitorJob?.cancel()
         previewingTotem.value = true
-        val job = audition.play(summary.totemSoundId, summary.audioOutput, summary.cueLevelDb)
+        val job = audition.play(summary.totemSoundId, summary.audioOutput, summary.cueLevelDb, clock?.elapsedRealtime())
         playJob = job
         monitorJob =
             viewModelScope.launch {
