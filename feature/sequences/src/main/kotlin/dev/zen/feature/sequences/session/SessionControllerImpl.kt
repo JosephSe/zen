@@ -142,7 +142,13 @@ constructor(
                 if (_session.value?.runtime?.isFinished == false) return@withLock false
                 if (!coordinator.tryAcquire(ActivePracticeType.SEQUENCE)) return@withLock false
                 val tail = settingsRepository.settings.first().postBellAfterglow
-                val transition = SessionTimeline.start(sequence.toSessionPlan(depth, tailResonance = tail), clock.elapsedRealtime(), clock.currentTimeMillis(), arrival)
+                val caps = dev.zen.feature.sequences.domain.RunPlan.take()
+                val transition = SessionTimeline.start(
+                    sequence.toSessionPlan(depth, tailResonance = tail, roundCaps = caps),
+                    clock.elapsedRealtime(),
+                    clock.currentTimeMillis(),
+                    arrival,
+                )
                 val persistedRuntime =
                     if (transition.bell != null) {
                         transition.runtime.copy(claimedOutputSeq = transition.runtime.transitionSeq)

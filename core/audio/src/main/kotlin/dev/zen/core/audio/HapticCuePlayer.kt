@@ -49,6 +49,24 @@ interface HapticCuePlayer {
     /** Zero-photon mala quarter: 160 ms lead, then [pulses] soft ticks. Does not count a bead. */
     fun whisper(pulses: Int) = Unit
 
+    /** Stop or slot change. Silent when the caller decides a re-tap should not fire. */
+    fun detent() = Unit
+
+    /** After a durable write. Distinct from [beadTick]. */
+    fun receipt() = Unit
+
+    /** Memo open, then seal. */
+    fun apertureOpen() = Unit
+
+    fun apertureSeal() = Unit
+
+    /** 1.5 s hold: rise, commit click, or early release. */
+    fun covenantRise() = holdRamp()
+
+    fun covenantCommit() = Unit
+
+    fun covenantRelease() = Unit
+
     /** Gentle 250 ms pulse with a bell strike. */
     fun bellPulse()
 
@@ -140,6 +158,33 @@ constructor(
             HapticPatterns.pausedFallback.toEffect()
         },
     )
+
+    override fun detent() = primitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.35f)
+
+    override fun receipt() = primitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.58f)
+
+    override fun apertureOpen() {
+        if (!supportsLowTick) return
+        vibrateTouch(
+            VibrationEffect.startComposition()
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.50f, 0)
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.50f, 90)
+                .compose(),
+        )
+    }
+
+    override fun apertureSeal() = primitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.65f)
+
+    override fun covenantRise() = primitive(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE, 0.45f)
+
+    override fun covenantCommit() = primitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.75f)
+
+    override fun covenantRelease() = primitive(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.20f)
+
+    private fun primitive(id: Int, scale: Float) {
+        if (!supports(id)) return
+        vibrateTouch(VibrationEffect.startComposition().addPrimitive(id, scale, 0).compose())
+    }
 
     override fun whisper(pulses: Int) {
         if (pulses !in 1..4 || !supportsLowTick) return

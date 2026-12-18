@@ -19,6 +19,7 @@ dependencies {
     implementation(projects.core.common)
     implementation(projects.core.designsystem)
     implementation(projects.core.database)
+    implementation(libs.room.runtime)
     implementation(projects.core.datastore)
     implementation(projects.core.audio)
     implementation(projects.core.scheduling)

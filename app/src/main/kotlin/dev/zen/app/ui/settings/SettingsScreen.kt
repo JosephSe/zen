@@ -1,6 +1,9 @@
 package dev.zen.app.ui.settings
 
 import android.content.ActivityNotFoundException
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +85,41 @@ fun SettingsRouteScreen(
     modifier: Modifier = Modifier,
     onOpenWatchSetup: () -> Unit = {},
 ) {
+    var mode by rememberSaveable { mutableStateOf<String?>(null) }
+    var phrase by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf<String?>(null) }
+    val createArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
+        val secret = phrase
+        phrase = ""
+        if (uri != null && secret.isNotEmpty()) viewModel.exportCapsule(secret.toCharArray(), uri) { note = it }
+        mode = null
+    }
+    val openArchive = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        val secret = phrase
+        phrase = ""
+        if (uri != null && secret.isNotEmpty()) viewModel.importCapsule(secret.toCharArray(), uri) { note = it }
+        mode = null
+    }
+    if (mode != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { mode = null },
+            title = { Text(if (mode == "seal") "Seal local archive" else "Restore from archive") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = phrase,
+                    onValueChange = { phrase = it },
+                    label = { Text("Passphrase") },
+                    modifier = Modifier.testTag("capsule_passphrase"),
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    if (mode == "seal") createArchive.launch("zen.zencapsule") else openArchive.launch(arrayOf("*/*"))
+                }, Modifier.testTag("capsule_confirm")) { Text("Continue") }
+            },
+            dismissButton = { TextButton({ mode = null }) { Text("Cancel") } },
+        )
+    }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // The muted-stream banner says to raise it with the volume keys: while it shows, they do.
@@ -116,6 +154,9 @@ fun SettingsRouteScreen(
         onLatchNightSafe = viewModel::onLatchNightSafe,
         onReleaseNightSafeLatch = viewModel::onReleaseNightSafeLatch,
         onNightWindowChanged = viewModel::onNightWindowChanged,
+        onSealArchive = { mode = "seal" },
+        onRestoreArchive = { mode = "restore" },
+        archiveNote = note,
         modifier = modifier,
         onOpenWatchSetup = onOpenWatchSetup,
     )
@@ -144,6 +185,9 @@ fun SettingsScreen(
     onLatchNightSafe: () -> Unit = {},
     onReleaseNightSafeLatch: () -> Unit = {},
     onNightWindowChanged: (Int, Int) -> Unit = { _, _ -> },
+    onSealArchive: () -> Unit = {},
+    onRestoreArchive: () -> Unit = {},
+    archiveNote: String? = null,
 ) {
     val chipColors = FilterChipDefaults.filterChipColors(
         selectedContainerColor = MaterialTheme.colorScheme.onBackground,
@@ -492,6 +536,9 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
+                    TextButton(onSealArchive, Modifier.testTag("capsule_seal")) { Text("Seal local archive") }
+                    TextButton(onRestoreArchive, Modifier.testTag("capsule_restore")) { Text("Restore from archive") }
+                    archiveNote?.let { Text(it, Modifier.testTag("capsule_note")) }
                     InstrumentAxis(modifier = Modifier.testTag("settings_sovereignty_axis"))
                 }
             }

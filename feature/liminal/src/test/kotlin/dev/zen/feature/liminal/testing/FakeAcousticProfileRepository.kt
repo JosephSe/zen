@@ -36,6 +36,10 @@ class FakeAcousticProfileRepository(
             }
     }
 
+    override suspend fun saveBandRms(id: Long, rmsDbfs: Float) {
+        profiles.value = profiles.value.map { if (it.id == id) it.copy(calibratedBandRms = rmsDbfs) else it }
+    }
+
     override suspend fun delete(id: Long) {
         profiles.value = profiles.value.filterNot { it.id == id }
     }

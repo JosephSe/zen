@@ -63,8 +63,26 @@ data class SessionPlan(
  * per saved stage and Repeat blocks unrolled into Timed stages ([RoundsExpander]). The stored
  * sequence is never changed.
  */
-fun MeditationSequence.toSessionPlan(depth: SadhanaDepth = SadhanaDepth.DAILY, tailResonance: Boolean = false): SessionPlan {
-    val played = HarmonicProgression.apply(SadhanaScaler.scale(this, depth))
+fun MeditationSequence.toSessionPlan(
+    depth: SadhanaDepth = SadhanaDepth.DAILY,
+    tailResonance: Boolean = false,
+    roundCaps: Map<Long, Int> = emptyMap(),
+): SessionPlan {
+    val scaled = SadhanaScaler.scale(this, depth)
+    val fitted =
+        if (roundCaps.isEmpty()) {
+            scaled
+        } else {
+            scaled.copy(
+                stages = scaled.stages.map { stage ->
+                    val cap = roundCaps[stage.id.value] ?: return@map stage
+                    val spec = stage.spec as? StageSpec.Rounds ?: return@map stage
+                    val rounds = cap.coerceIn(1, spec.rounds)
+                    if (rounds == spec.rounds) stage else stage.copy(spec = spec.copy(rounds = rounds))
+                },
+            )
+        }
+    val played = HarmonicProgression.apply(fitted)
     return SessionPlan(
         sequenceId = id,
         sequenceName = name,

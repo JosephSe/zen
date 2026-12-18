@@ -216,4 +216,15 @@ class RoundsTest {
         assertThat(StageSpec.Timed(1.minutes).playedStages).isEqualTo(1)
         assertThat(SequenceRules.PLAYED_STAGES_MAX).isAtMost(1_000)
     }
+
+    @Test
+    fun fittedRounds_freezeASmallerPlanWithoutChangingTheSavedSequence() {
+        val stored = sequence(stage(1, "VN", vishuddhiNabhi), stage(2, "Sit", StageSpec.Timed(4.minutes)))
+        val fit = SitFit.preview(stored, SadhanaDepth.DAILY, 6.minutes)
+        assertThat(fit).isNotNull()
+        assertThat(fit!!.rounds).isEqualTo(2)
+        val plan = stored.toSessionPlan(roundCaps = mapOf(1L to fit.rounds))
+        assertThat(plan.stages.size).isLessThan(stored.toSessionPlan().stages.size)
+        assertThat((stored.stages.first().spec as StageSpec.Rounds).rounds).isEqualTo(3)
+    }
 }

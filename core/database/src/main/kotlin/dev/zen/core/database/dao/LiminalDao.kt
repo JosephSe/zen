@@ -69,6 +69,9 @@ interface LiminalDao {
     @Query("DELETE FROM liminal_profiles WHERE id = :id")
     suspend fun deleteProfile(id: Long)
 
+    @Query("UPDATE liminal_profiles SET calibrated_band_rms = :rms WHERE id = :id")
+    suspend fun updateBandRms(id: Long, rms: Float)
+
     @Insert
     suspend fun insertSession(session: LiminalSessionEntity): Long
 

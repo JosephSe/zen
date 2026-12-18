@@ -1,0 +1,191 @@
+package dev.zen.feature.liminal.ui.bedside
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import dev.zen.core.common.AcousticHorizon
+import dev.zen.core.common.BedTurnCheck
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.hypot
+
+@Composable
+fun BedTurnPanel(onNightstand: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var running by remember { mutableStateOf(false) }
+    var phase by remember { mutableStateOf("Ready") }
+    var verdict by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(running) {
+        if (!running) return@DisposableEffect onDispose { }
+        val manager = context.getSystemService(SensorManager::class.java)
+        val sensor = manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (manager == null || sensor == null) {
+            verdict = "Check unavailable"
+            running = false
+            return@DisposableEffect onDispose { }
+        }
+        val samples = ArrayList<Pair<Long, Float>>()
+        var origin = 0L
+        val listener = object : SensorEventListener {
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            override fun onSensorChanged(event: SensorEvent) {
+                if (origin == 0L) origin = event.timestamp
+                val t = (event.timestamp - origin) / 1_000_000L
+                val magnitude = hypot(event.values[0].toDouble(), hypot(event.values[1].toDouble(), event.values[2].toDouble())).toFloat()
+                samples += t to abs(magnitude - 9.81f)
+                phase = when {
+                    t < BedTurnCheck.STILL_A_START -> "Lie down"
+                    t < BedTurnCheck.PING -> "Still"
+                    t < BedTurnCheck.TURN_START -> "Turn once now"
+                    t < BedTurnCheck.TURN_END -> "Turn"
+                    else -> "Still again"
+                }
+                if (t >= BedTurnCheck.TOTAL_MS) {
+                    manager.unregisterListener(this)
+                    verdict = when (BedTurnCheck.evaluate(samples, 1.2f)) {
+                        BedTurnCheck.Verdict.MOVEMENT_REGISTERED -> "Movement registered"
+                        BedTurnCheck.Verdict.MOVEMENT_WHILE_STILL -> "Movement while still"
+                        BedTurnCheck.Verdict.NO_TURN -> "No turn detected"
+                        BedTurnCheck.Verdict.UNAVAILABLE -> "Check unavailable"
+                    }
+                    running = false
+                }
+            }
+        }
+        val ok = manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        if (!ok) {
+            verdict = "Check unavailable"
+            running = false
+        }
+        onDispose { manager.unregisterListener(listener) }
+    }
+    Column(modifier.fillMaxWidth().testTag("bed_turn_panel"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Bed turn", style = MaterialTheme.typography.titleMedium)
+        Text(verdict ?: phase, color = Color(0xFFE05A00), modifier = Modifier.testTag("bed_turn_phase"))
+        Text("A partner or pet can move the mattress. This does not change the arm gate.")
+        TextButton(onNightstand, Modifier.testTag("bed_turn_nightstand")) { Text("Switch to nightstand") }
+        TextButton({
+            verdict = null
+            phase = "Lie down"
+            running = true
+        }, enabled = !running, modifier = Modifier.testTag("bed_turn_start")) { Text(if (running) "Listening to the bed" else "Start 20 second check") }
+    }
+}
+
+@Composable
+fun AcousticHorizonPanel(
+    calibratedDb: Double?,
+    onSave: (Double) -> Unit,
+    onTrim: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var job by remember { mutableStateOf<Job?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var latest by remember { mutableStateOf<Double?>(null) }
+    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    Column(modifier.fillMaxWidth().testTag("acoustic_horizon_panel"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Room", style = MaterialTheme.typography.titleMedium)
+        if (!granted) {
+            Text("Microphone is off. Zen does not ask for it here. Voice Recall is the grant.")
+            return@Column
+        }
+        message?.let { Text(it, Modifier.testTag("acoustic_horizon_message")) }
+        TextButton({
+            job?.cancel()
+            job = scope.launch {
+                val level = measureRoom(context)
+                latest = level
+                message = if (level == null) {
+                    "Check unavailable"
+                } else if (calibratedDb == null) {
+                    "Room measured. Save it before comparing."
+                } else {
+                    val delta = level - calibratedDb
+                    when (AcousticHorizon.advice(delta)) {
+                        AcousticHorizon.Advice.MASKED -> "Room is louder than calibration (${formatDelta(delta)} dB). The chime may be masked."
+                        AcousticHorizon.Advice.STARTLE -> "Room is much quieter than calibration (${formatDelta(delta)} dB)."
+                        AcousticHorizon.Advice.UNCHANGED -> "Room is close to calibration (${formatDelta(delta)} dB)."
+                    }
+                }
+            }
+        }, Modifier.testTag("acoustic_horizon_check")) { Text("Check room") }
+        if (latest != null && calibratedDb == null) {
+            TextButton({ onSave(latest!!) }, Modifier.testTag("acoustic_horizon_save")) { Text("Save this room") }
+        }
+        if (message?.contains("masked") == true) {
+            TextButton({}, Modifier.testTag("acoustic_horizon_arm_unchanged")) { Text("Arm unchanged") }
+        }
+        if (message?.contains("quieter") == true) {
+            TextButton({ onTrim(-3) }, Modifier.testTag("acoustic_horizon_trim_3")) { Text("Whisper trim −3 dB") }
+            TextButton({ onTrim(-6) }, Modifier.testTag("acoustic_horizon_trim_6")) { Text("Whisper trim −6 dB") }
+        }
+    }
+}
+
+private fun formatDelta(delta: Double): String = "%+.0f".format(delta)
+
+internal suspend fun measureRoom(context: Context): Double? = withContext(Dispatchers.IO) {
+    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        return@withContext null
+    }
+    val rate = 16_000
+    val size = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+    if (size <= 0) return@withContext null
+    val record = AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size * 2)
+    if (record.state != AudioRecord.STATE_INITIALIZED) {
+        record.release()
+        return@withContext null
+    }
+    val pcm = ShortArray(rate * 2)
+    try {
+        record.startRecording()
+        var read = 0
+        while (read < pcm.size) {
+            val n = record.read(pcm, read, pcm.size - read)
+            if (n <= 0) break
+            read += n
+        }
+        if (read < rate) return@withContext null
+        val slice = pcm.copyOf(read)
+        val level = AcousticHorizon.bandRmsDbfs(slice, rate, 174.0, 792.0)
+        AcousticHorizon.wipe(slice)
+        level
+    } catch (_: SecurityException) {
+        null
+    } finally {
+        runCatching { record.stop() }
+        record.release()
+        AcousticHorizon.wipe(pcm)
+    }
+}

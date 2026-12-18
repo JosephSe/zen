@@ -18,6 +18,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -103,7 +107,10 @@ fun SequenceScore(
     onItemClick: ((String) -> Unit)? = null,
     expandedRepeatIds: Set<String> = emptySet(),
     onToggleRepeat: ((String) -> Unit)? = null,
+    bookend: Boolean = false,
 ) {
+    var unfolded by rememberSaveable(items.size) { mutableStateOf(false) }
+    val order = staveOrder(items.size, expanded = !bookend || unfolded)
     val maxTimedSeconds =
         items.filterIsInstance<ScoreItem.Timed>().maxOfOrNull { it.durationSeconds }?.coerceAtLeast(1L) ?: 1L
     val largeFont = isLargeFontScale()
@@ -115,7 +122,24 @@ fun SequenceScore(
         modifier = modifier.fillMaxWidth().testTag("sequence_score"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        items.forEachIndexed { index, item ->
+        order.forEach { index ->
+            if (index < 0) {
+                val hidden = items.size - 3
+                Text(
+                    "⋮  +$hidden inner stages",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable { unfolded = true }
+                        .padding(start = 32.dp, top = 8.dp, bottom = 8.dp)
+                        .semantics { contentDescription = "$hidden inner stages folded. Show them." }
+                        .testTag("stave_bookend"),
+                )
+                return@forEach
+            }
+            val item = items[index]
             val clickHandler: (() -> Unit)? =
                 when {
                     item is ScoreItem.Repeat && onToggleRepeat != null -> ({ onToggleRepeat(item.id) })
@@ -229,7 +253,7 @@ private fun ScoreRow(
             accentColor = accentColor,
             modifier =
             Modifier
-                .width(20.dp)
+                .width(24.dp)
                 .fillMaxHeight()
                 .defaultMinSize(minHeight = 24.dp),
         )

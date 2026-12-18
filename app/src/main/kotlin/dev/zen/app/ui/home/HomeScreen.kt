@@ -66,6 +66,7 @@ import dev.zen.core.designsystem.component.InstrumentAxis
 import dev.zen.core.designsystem.component.InstrumentCard
 import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.core.designsystem.component.PracticeStops
+import dev.zen.core.designsystem.component.ScoreItem
 import dev.zen.core.designsystem.component.SequenceScore
 import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.core.designsystem.theme.NightAmberColorScheme
@@ -73,13 +74,20 @@ import dev.zen.core.designsystem.theme.ZenTheme
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.domain.CalibrationMatch
 import dev.zen.feature.liminal.domain.PlacementMode
+import dev.zen.feature.liminal.ui.bedside.AcousticHorizonPanel
+import dev.zen.feature.liminal.ui.bedside.BedTurnPanel
 import dev.zen.feature.liminal.ui.setup.NightScore
 import dev.zen.feature.sequences.domain.MeditationSequence
+import dev.zen.feature.sequences.domain.RunPlan
 import dev.zen.feature.sequences.domain.SadhanaDepth
 import dev.zen.feature.sequences.domain.SadhanaScaler
 import dev.zen.feature.sequences.domain.SequenceId
+import dev.zen.feature.sequences.domain.SitFit
+import dev.zen.feature.sequences.domain.StageSpec
 import dev.zen.feature.sequences.domain.toScoreItems
 import dev.zen.feature.sequences.domain.truthfulSummaryLabel
+import dev.zen.feature.sequences.ui.rehearse.CrossingRehearsal
+import kotlin.time.Duration.Companion.minutes
 
 @Composable
 fun HomeRouteScreen(
@@ -137,6 +145,11 @@ fun HomeRouteScreen(
         onArmTonight = { viewModel.armTonight(it, onArmed = onOpenNight) },
         onChimeSlot = viewModel::selectChimeSlot,
         onNightLevel = viewModel::rememberNightLevel,
+        onListenCrossing = viewModel::previewCrossingBell,
+        onStopCrossing = viewModel::stopCrossingBell,
+        onNightstand = { viewModel.setPlacement(PlacementMode.NIGHTSTAND) },
+        onSaveRoom = viewModel::saveRoomFloor,
+        onWhisperTrim = viewModel::setWhisperTrim,
         onHoldStart = viewModel::onHoldStart,
         onHoldCancel = viewModel::onHoldCancel,
         onOpenCalibration = onOpenCalibration,
@@ -197,6 +210,11 @@ fun SanctumScreen(
     onHoldStart: () -> Unit,
     onHoldCancel: () -> Unit,
     onOpenCalibration: (Long) -> Unit,
+    onListenCrossing: () -> Unit = {},
+    onStopCrossing: () -> Unit = {},
+    onNightstand: () -> Unit = {},
+    onSaveRoom: (Double) -> Unit = {},
+    onWhisperTrim: (Int) -> Unit = {},
     onReleaseNightSafeLatch: () -> Unit,
     onKeepRecall: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -286,7 +304,7 @@ fun SanctumScreen(
                     }
                     PracticeLayout(
                         viewport = viewport,
-                        showLandscape = !night,
+                        showLandscape = false,
                         index = index,
                         amber = amber,
                         top = {
@@ -337,6 +355,7 @@ fun SanctumScreen(
                                     onNightLevel(it)
                                 }, { onArmTonight(budget.level) }, onChimeSlot,
                                 onHoldStart, onHoldCancel, onOpenNightSetup, onPreviewNight, onOpenCalibration,
+                                onNightstand, onSaveRoom, onWhisperTrim,
                             )
                             uiState.lastNight?.let { previous ->
                                 TextButton({ onKeepRecall(previous.id) }, Modifier.testTag("night_previous")) {
@@ -351,6 +370,8 @@ fun SanctumScreen(
                                 uiState.canStartSit,
                                 { onStartSequence(sequence.id, depth) },
                                 { onOpenSequenceEditor(sequence.id) },
+                                onListenCrossing,
+                                onStopCrossing,
                             )
                         } else {
                             StartPill(
@@ -462,42 +483,81 @@ private fun SitActions(
     enabled: Boolean,
     begin: () -> Unit,
     edit: () -> Unit,
+    listen: () -> Unit,
+    stopListen: () -> Unit,
 ) {
-    var reviewing by rememberSaveable(sequence.id.value) { mutableStateOf(false) }
+    var drawer by rememberSaveable(sequence.id.value) { mutableStateOf<String?>(null) }
+    var fitted by rememberSaveable(sequence.id.value, depth.name) { mutableStateOf<Int?>(null) }
+    var budgetMin by rememberSaveable(sequence.id.value) { mutableStateOf(12) }
+    val note = stringResource(R.string.sanctum_repeat_unchanged)
+    val score = remember(sequence, depth, note, fitted) {
+        sequence.toScoreItems(depth, note).map { item ->
+            if (item is ScoreItem.Repeat && fitted != null) {
+                item.copy(rounds = fitted!!, unchangedNote = "Today only")
+            } else {
+                item
+            }
+        }
+    }
+    SequenceScore(
+        items = score,
+        bookend = true,
+        onItemClick = { id ->
+            drawer = if (score.find { it.id == id } is ScoreItem.Repeat) "fit" else "rehearse"
+        },
+        modifier = Modifier.testTag("sanctum_stave"),
+    )
+    if (drawer == "fit") {
+        val preview = SitFit.preview(sequence, depth, budgetMin.minutes)
+        Column(Modifier.fillMaxWidth().testTag("fit_rounds"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Fit this sit · today only", style = PracticeHeading)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(8, 12, 20).forEach { minutes ->
+                    TextButton({ budgetMin = minutes }, Modifier.testTag("fit_budget_$minutes")) {
+                        Text(if (budgetMin == minutes) "$minutes min" else "$minutes")
+                    }
+                }
+            }
+            Text(
+                if (preview == null) {
+                    "That budget does not fit one whole round. The saved practice stays as it is."
+                } else {
+                    "Today · ${preview.rounds} of ${preview.saved} rounds · ${preview.usedMs / 60_000} min · ${preview.spareMs / 1000} s spare"
+                },
+                modifier = Modifier.testTag("fit_preview"),
+            )
+            if (preview != null) {
+                TextButton({
+                    fitted = preview.rounds
+                    drawer = null
+                }, Modifier.testTag("fit_approve")) { Text("Use for this sit") }
+            }
+            TextButton({
+                fitted = null
+                drawer = null
+            }) { Text("Leave the saved rounds") }
+        }
+    }
+    if (drawer == "rehearse") {
+        CrossingRehearsal(onDone = { drawer = null }, onListen = listen, onStopListen = stopListen)
+    }
     PracticeStops(
         labels = listOf(R.string.sanctum_depth_short, R.string.sanctum_depth_daily, R.string.sanctum_depth_deep),
         tags = SadhanaDepth.entries.map { "sanctum_depth_${it.name}" },
         selected = depth.ordinal,
     ) { change(SadhanaDepth.entries[it]) }
-    Row(
-        Modifier.widthIn(max = 320.dp).fillMaxWidth().testTag("sanctum_sit_face"),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StartPill(stringResource(R.string.sanctum_begin), begin, Modifier.weight(1f).testTag("sanctum_begin"), enabled)
-        RoundAction(Glyph.Tune, R.string.home_review, "sanctum_adjust_practice") { reviewing = true }
-    }
-    if (reviewing) {
-        val note = stringResource(R.string.sanctum_repeat_unchanged)
-        val score = remember(sequence, depth, note) { sequence.toScoreItems(depth, note) }
-        AlertDialog(
-            onDismissRequest = { reviewing = false },
-            title = { Text(sequence.name) },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) { SequenceScore(items = score) } },
-            confirmButton = {
-                TextButton({
-                    reviewing = false
-                    begin()
-                }, enabled = enabled) { Text(stringResource(R.string.sanctum_begin)) }
-            },
-            dismissButton = {
-                TextButton({
-                    reviewing = false
-                    edit()
-                }) { Text(stringResource(R.string.home_edit)) }
-            },
-        )
-    }
+    StartPill(
+        stringResource(R.string.sanctum_begin),
+        {
+            val stage = sequence.stages.firstOrNull { it.spec is StageSpec.Rounds }
+            val rounds = fitted
+            if (stage != null && rounds != null) RunPlan.arm(mapOf(stage.id.value to rounds))
+            begin()
+        },
+        Modifier.fillMaxWidth().testTag("sanctum_begin"),
+        enabled,
+    )
+    TextButton(edit, Modifier.testTag("sanctum_engrave")) { Text(stringResource(R.string.home_edit)) }
 }
 
 @Composable
@@ -532,6 +592,9 @@ private fun NightActions(
     review: () -> Unit,
     preview: () -> Unit,
     calibrate: (Long) -> Unit,
+    nightstand: () -> Unit,
+    saveRoom: (Double) -> Unit,
+    trim: (Int) -> Unit,
 ) {
     if (state.liminalSummary == null) {
         StartPill(stringResource(R.string.sanctum_review_tonight), review, Modifier.testTag("sanctum_review_tonight"))
@@ -558,6 +621,18 @@ private fun NightActions(
             singleChimeSlot = if (one) state.chimeSlot.coerceIn(0, 2) else null,
         )
     }
+    var rig by rememberSaveable { mutableStateOf(false) }
+    val place = profile.placement.name.lowercase().replace('_', ' ')
+    TextButton({ rig = !rig }, Modifier.testTag("tonight_rig")) {
+        Text("${if (quiet) "Quiet" else "Passive"} · $place · ${profile.totemName}")
+    }
+    if (rig) {
+        Column(Modifier.fillMaxWidth().testTag("tonight_rig_drawer"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(review, Modifier.testTag("sanctum_review_tonight")) { Text("Protocol and placement") }
+            BedTurnPanel(onNightstand = nightstand)
+            AcousticHorizonPanel(profile.bandRms?.toDouble(), onSave = saveRoom, onTrim = trim)
+        }
+    }
     val fits = if (plan != null) NightScore(plan, onSlot = onSlot) else true
     val matched = profile.calibrationMatch == CalibrationMatch.Matched
     if (state.captureOnly) {
@@ -583,25 +658,26 @@ private fun NightActions(
             selected = budget.level.ordinal,
         ) { select(NightLevel.entries[it]) }
     }
-    Row(
-        Modifier.widthIn(max = 340.dp).fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HoldToConfirmButton(
-            shape = RoundedCornerShape(50),
-            label = stringResource(R.string.sanctum_hold_to_arm),
-            onConfirm = arm,
-            enabled = state.canArmTonight && (quiet || matched) && fits,
-            onHoldStart = hold,
-            onHoldCancel = cancel,
-            containerColor = MaterialTheme.colorScheme.onBackground,
-            contentColor = MaterialTheme.colorScheme.background,
-            progressColor = MaterialTheme.colorScheme.background,
-            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 60.dp).testTag("sanctum_arm_tonight"),
+    val blocker = state.tonightExceptions.firstOrNull { it.severity == ReadinessSeverity.BLOCKING }
+    if (blocker != null || !fits) {
+        StartPill(
+            if (!fits) "That chime does not fit" else "Fix tonight",
+            review,
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = 60.dp).testTag("sanctum_fix_tonight"),
         )
-        RoundAction(Glyph.Tune, R.string.sanctum_review_tonight, "sanctum_review_tonight", review)
     }
+    HoldToConfirmButton(
+        shape = RoundedCornerShape(50),
+        label = stringResource(R.string.sanctum_hold_to_arm),
+        onConfirm = arm,
+        enabled = state.canArmTonight && (quiet || matched) && fits && blocker == null,
+        onHoldStart = hold,
+        onHoldCancel = cancel,
+        containerColor = MaterialTheme.colorScheme.onBackground,
+        contentColor = MaterialTheme.colorScheme.background,
+        progressColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 60.dp).testTag("sanctum_arm_tonight"),
+    )
 }
 
 @Composable

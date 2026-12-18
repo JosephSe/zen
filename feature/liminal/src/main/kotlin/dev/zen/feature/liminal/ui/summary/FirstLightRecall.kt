@@ -34,6 +34,7 @@ internal fun FirstLightRecall(
     onLater: () -> Unit,
     onUseDaytimeLight: () -> Unit,
     onShowEvidence: () -> Unit,
+    onArrange: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -81,6 +82,10 @@ internal fun FirstLightRecall(
                 Text(stringResource(R.string.recall_later))
             }
         }
+        TextButton(
+            onClick = onArrange,
+            modifier = Modifier.zenMinTouchTarget().testTag("recall_arrange"),
+        ) { Text("Arrange fragments") }
         TextButton(
             onClick = onShowEvidence,
             modifier = Modifier.zenMinTouchTarget().testTag("recall_show_evidence"),

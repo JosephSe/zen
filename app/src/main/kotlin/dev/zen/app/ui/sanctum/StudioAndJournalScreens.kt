@@ -49,7 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zen.app.R
+import dev.zen.core.common.CadenceDrift
 import dev.zen.core.common.DurationFormatter
+import dev.zen.core.designsystem.component.CadenceSparkline
 import dev.zen.core.designsystem.component.PracticeHeader
 import dev.zen.core.designsystem.component.PracticeHeading
 import dev.zen.core.designsystem.component.PracticeTitle
@@ -57,6 +59,7 @@ import dev.zen.core.designsystem.component.isLargeFontScale
 import dev.zen.feature.liminal.domain.NightRecord
 import dev.zen.feature.liminal.domain.RecallStatus
 import dev.zen.feature.liminal.ui.history.NightHistoryViewModel
+import dev.zen.feature.sequences.domain.CadenceTransfer
 import dev.zen.feature.sequences.domain.SessionOutcome
 import dev.zen.feature.sequences.domain.SessionRecord
 import dev.zen.feature.sequences.ui.history.HistoryViewModel
@@ -251,6 +254,19 @@ fun JournalRouteScreen(
                     )
                     Text(stringResource(R.string.journal_stages, sit.stagesCompleted, sit.stagesPlanned, sit.stagesSkipped))
                     Text(stringResource(R.string.journal_breaths, sit.totalBreathsCounted))
+                    val gaps = sit.cadenceDeciseconds?.let(CadenceDrift::unpack).orEmpty()
+                    val summary = CadenceDrift.summary(gaps)
+                    if (summary != null) {
+                        CadenceSparkline(gaps, summary)
+                        Text(summary, Modifier.testTag("journal_cadence_summary"))
+                        val finalMs = CadenceDrift.quartiles(gaps)?.finalMedianMs
+                        if (finalMs != null) {
+                            TextButton({
+                                CadenceTransfer.offer(finalMs)
+                                detailId = null
+                            }, Modifier.testTag("journal_use_cadence")) { Text("Use final rhythm in WaveSculptor") }
+                        }
+                    }
                 }
             },
             confirmButton = { TextButton({ detailId = null }) { Text(stringResource(android.R.string.ok)) } },

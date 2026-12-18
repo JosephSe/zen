@@ -220,7 +220,7 @@ Checked items are in the running app. Domain-only work stays unchecked. See [000
 
 - [x] Slice 0 delivery ledger. Solid marks require player-confirmed `EMITTED`. A later receipt replaces an earlier claim. Deferrals stay. Legacy rows do not merge on timestamp alone.
 - [x] Slice 1 vertical night stave and direct 1.5 s arm. First, Middle, and Last share one plan with Night Setup. An expired slot explains the blocker and does not keep the practice claim.
-- [ ] Slice 2 afterglow, shield, and whisper have Instrument or foreground entry points. Cadence packing and fit-rounds stay domain-only. Afterglow stays off until a physical listen.
-- [ ] Slice 3 Room v14 fragment tables and harmonic lock exist. `.zencapsule` seal/open is version 2 and tested. SAF restore and the dream arranger are not on a screen.
-- [ ] Slice 4 late-REM slot is armed from the stave. Bed-turn sampling and acoustic-horizon capture are not on a screen.
+- [x] Slice 2 Sit stave, bookend fold, today-only fit, crossing rehearsal, cadence sparkline, afterglow, shield, and whisper. Afterglow stays off until a physical listen.
+- [x] Slice 3 dream arranger on first-light and the night summary. Instrument seals and restores a `.zencapsule` only after the staged file verifies. Harmonic lock remains a Studio switch without a physical listen.
+- [x] Slice 4 Tonight rig opens the bed-turn check and Acoustic Horizon. The late-REM slot is armed from the stave. No mattress or room listen has been run.
 - [ ] Physical Pixel, Watch, mattress, and listening checks.

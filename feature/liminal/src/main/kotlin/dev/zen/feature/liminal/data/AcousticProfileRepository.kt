@@ -27,6 +27,9 @@ interface AcousticProfileRepository {
     /** Stores a calibration result together with the stream step it was measured at. */
     suspend fun saveCalibration(id: Long, whisperFloorDb: Float, streamStep: Int, fingerprint: String? = null)
 
+    /** Stores the Acoustic Horizon scalar. Does not change the chime gain. */
+    suspend fun saveBandRms(id: Long, rmsDbfs: Float)
+
     suspend fun delete(id: Long)
 }
 
@@ -62,6 +65,10 @@ constructor(
         )
     }
 
+    override suspend fun saveBandRms(id: Long, rmsDbfs: Float) {
+        dao.updateBandRms(id, rmsDbfs)
+    }
+
     override suspend fun delete(id: Long) {
         dao.deleteProfile(id)
     }
@@ -78,6 +85,7 @@ internal fun LiminalProfileEntity.toDomain(): AcousticProfile = AcousticProfile(
     cueBoostDb = AcousticLevels.clampBoost(cueBoostDb),
     calibratedStreamStep = calibratedStreamStep,
     audioOutput = AudioOutput.entries.firstOrNull { it.name == audioOutput } ?: AudioOutput.ALARM,
+    calibratedBandRms = calibratedBandRms,
 )
 
 internal fun AcousticProfile.toEntity(updatedAt: Long): LiminalProfileEntity = LiminalProfileEntity(
@@ -89,4 +97,5 @@ internal fun AcousticProfile.toEntity(updatedAt: Long): LiminalProfileEntity = L
     calibratedStreamStep = calibratedStreamStep,
     audioOutput = audioOutput.name,
     updatedAt = updatedAt,
+    calibratedBandRms = calibratedBandRms,
 )

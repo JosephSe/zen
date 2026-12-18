@@ -143,6 +143,24 @@ internal fun NightTracePanel(
                 modifier = Modifier.testTag("trace_uncertain"),
             )
         }
+        trace.facts.sortedBy { it.atWall }.forEach { fact ->
+            val mark = when (fact) {
+                is TraceFact.Output -> when (fact.kind) {
+                    OutputKind.EMITTED -> "●"
+                    OutputKind.DEFERRED, OutputKind.SKIPPED -> "○"
+                    OutputKind.UNCERTAIN -> "◌"
+                }
+
+                is TraceFact.Recall -> if (fact.hasMemo) "◈" else "◆"
+
+                else -> "·"
+            }
+            Text(
+                "$mark  ${clock(fact.atWall)}",
+                style = ZenTheme.typographyTokens.labelMono,
+                modifier = Modifier.testTag("evidence_fact"),
+            )
+        }
         TraceCanvas(
             trace = trace,
             viewStart = viewStart,

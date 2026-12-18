@@ -1,14 +1,18 @@
 package dev.zen.app.ui.settings
 
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.zen.core.audio.BellCatalog
 import dev.zen.core.audio.BellCue
 import dev.zen.core.audio.BellPlayer
 import dev.zen.core.common.AudioOutput
 import dev.zen.core.common.ThemeMode
+import dev.zen.core.database.ZenDatabase
 import dev.zen.core.datastore.SettingsRepository
 import dev.zen.core.datastore.ZenSettings
 import dev.zen.core.datastore.toBellPlayback
@@ -46,6 +50,8 @@ constructor(
     private val settingsRepository: SettingsRepository,
     private val bellPlayer: BellPlayer,
     private val reliabilityChecker: BackgroundReliabilityChecker,
+    private val database: ZenDatabase? = null,
+    @param:ApplicationContext private val appContext: Context? = null,
 ) : ViewModel() {
     private val reliability = MutableStateFlow<BackgroundReliability?>(null)
 
@@ -71,6 +77,49 @@ constructor(
     }
 
     fun fixIntent(fix: ReliabilityFix): Intent = reliabilityChecker.fixIntent(fix)
+
+    fun exportCapsule(passphrase: CharArray, destination: Uri, onResult: (String) -> Unit) {
+        val archive = archive()
+        if (archive == null) {
+            onResult("Archive is unavailable.")
+            return
+        }
+        viewModelScope.launch {
+            val message = runCatching {
+                archive.export(passphrase, destination)
+                "Sealed."
+            }
+                .getOrElse { "Could not seal the archive." }
+            passphrase.fill('\u0000')
+            onResult(message)
+        }
+    }
+
+    fun importCapsule(passphrase: CharArray, source: Uri, onResult: (String) -> Unit) {
+        val archive = archive()
+        if (archive == null) {
+            onResult("Archive is unavailable.")
+            return
+        }
+        viewModelScope.launch {
+            val restored = runCatching {
+                archive.restore(passphrase, source)
+                true
+            }.getOrElse { false }
+            if (!restored) {
+                onResult("The archive was not applied. Nothing live was replaced.")
+            } else {
+                onResult("Restored. Zen will reopen.")
+                archive.reopen()
+            }
+        }
+    }
+
+    private fun archive(): CapsuleArchive? {
+        val db = database ?: return null
+        val context = appContext ?: return null
+        return CapsuleArchive(context, db)
+    }
 
     fun onThemeSelected(
         theme: ThemeMode,

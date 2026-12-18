@@ -37,6 +37,8 @@ data class AcousticProfile(
     val calibratedStreamStep: Int = 1,
     val audioOutput: AudioOutput = AudioOutput.ALARM,
     val calibration: CalibrationFingerprint? = null,
+    /** Scalar room-floor band RMS in dBFS. Null until Acoustic Horizon saves one. */
+    val calibratedBandRms: Float? = null,
 ) {
     val calibratedPlacement: PlacementMode
         get() = PlacementMode.entries.find { it.name == calibration?.placementModeName } ?: PlacementMode.MATTRESS_PILLOW

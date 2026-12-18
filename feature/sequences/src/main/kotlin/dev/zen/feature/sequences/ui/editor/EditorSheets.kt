@@ -708,6 +708,17 @@ private fun PranicWaveEditor(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val transferred = dev.zen.feature.sequences.domain.CadenceTransfer.peek()
+        if (transferred != null) {
+            TextButton(
+                onClick = {
+                    val half = transferred.coerceIn(PranicWaveRules.BREATH_MS_MIN, PranicWaveRules.BREATH_MS_MAX)
+                    onWaveChange(wave.copy(inhaleMs = half / 2, exhaleMs = half / 2, crownHoldMs = 0L, rootHoldMs = 0L))
+                    dev.zen.feature.sequences.domain.CadenceTransfer.clear()
+                },
+                modifier = Modifier.testTag("wave_use_cadence"),
+            ) { Text("Use final rhythm") }
+        }
         WaveSculptorCanvas(
             timing = wave.toTiming(),
             linkInhaleExhale = linkInhaleExhale,

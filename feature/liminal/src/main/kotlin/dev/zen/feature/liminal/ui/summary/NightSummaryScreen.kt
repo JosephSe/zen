@@ -177,16 +177,22 @@ fun NightSummaryScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val record = state.record
+                var arrangingRecall by rememberSaveable { mutableStateOf(false) }
                 if (record != null && state.surface == JournalSurface.RECALL) {
-                    FirstLightRecall(
-                        note = state.noteInput,
-                        hasRecordings = state.memos.isNotEmpty() || record.voiceMemos.isNotEmpty(),
-                        onNoteChange = onNoteChange,
-                        onSave = onSaveRecall,
-                        onLater = onLater,
-                        onUseDaytimeLight = onUseDaytimeLight,
-                        onShowEvidence = onShowEvidence,
-                    )
+                    if (arrangingRecall) {
+                        dev.zen.feature.liminal.ui.dream.DreamArranger(record.id, onClose = { arrangingRecall = false })
+                    } else {
+                        FirstLightRecall(
+                            note = state.noteInput,
+                            hasRecordings = state.memos.isNotEmpty() || record.voiceMemos.isNotEmpty(),
+                            onNoteChange = onNoteChange,
+                            onSave = onSaveRecall,
+                            onLater = onLater,
+                            onUseDaytimeLight = onUseDaytimeLight,
+                            onShowEvidence = onShowEvidence,
+                            onArrange = { arrangingRecall = true },
+                        )
+                    }
                 } else if (record != null) {
                     Text(
                         text = stringResource(outcomeTitle(record.outcome)),
@@ -262,6 +268,13 @@ fun NightSummaryScreen(
                                 }
                             }
                         }
+                    }
+                    var arranging by rememberSaveable(record.id) { mutableStateOf(false) }
+                    TextButton({ arranging = !arranging }, Modifier.testTag("summary_arrange")) {
+                        Text(if (arranging) "Close fragments" else "Arrange fragments")
+                    }
+                    if (arranging) {
+                        dev.zen.feature.liminal.ui.dream.DreamArranger(record.id, onClose = { arranging = false })
                     }
                     if (state.trace != null) {
                         NightTracePanel(
@@ -545,20 +558,28 @@ private fun BookmarkContext(record: NightRecord, clock: (Long) -> String) {
 
 @Composable
 private fun EventList(record: NightRecord, spots: List<SweetSpot>, clock: (Long) -> String) {
-    val events = record.events.filter { it.kind != NightEventKind.CONDITIONING_PULSE }
+    val events = record.events.filter { it.kind != NightEventKind.CONDITIONING_PULSE }.sortedBy { it.atWall }
     if (events.isEmpty()) return
     val highlighted = spots.map { it.cue }.toSet()
     Text(stringResource(R.string.summary_events_heading), style = PracticeHeading)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         events.forEachIndexed { i, event ->
             Text(
-                text = clock(event.atWall) + "  " + eventLabel(event),
+                text = evidenceMark(event) + "  " + clock(event.atWall) + "  " + eventLabel(event),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (event in highlighted || event.kind == NightEventKind.USER_BOOKMARK) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("summary_event_$i"),
             )
         }
     }
+}
+
+private fun evidenceMark(event: NightLogEvent): String = when {
+    event.kind == NightEventKind.USER_BOOKMARK -> if (event.audioMemo != null) "◈" else "◆"
+    event.kind == NightEventKind.GHOST_CUE_DEFERRED -> "○"
+    event.deliveryStatus == "EMITTED" -> "●"
+    event.deliveryStatus == "SKIPPED" -> "○"
+    else -> "◌"
 }
 
 @Composable

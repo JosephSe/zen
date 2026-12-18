@@ -6,8 +6,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.zen.core.audio.AudioRouteInfo
 import dev.zen.core.audio.AudioRouteMonitor
 import dev.zen.core.audio.BellCatalog
+import dev.zen.core.audio.BellCue
+import dev.zen.core.audio.BellPlaybackSettings
 import dev.zen.core.audio.BellPlayer
 import dev.zen.core.audio.HapticCuePlayer
+import dev.zen.core.audio.SensoryArbiter
+import dev.zen.core.audio.SensoryPriority
 import dev.zen.core.audio.StreamStep
 import dev.zen.core.audio.StreamVolumes
 import dev.zen.core.common.ActivePracticeCoordinator
@@ -111,6 +115,7 @@ data class HubLiminalUi(
     val calibrationMatch: CalibrationMatch = CalibrationMatch.UnverifiedLegacy,
     val mode: LiminalMode = LiminalMode.PASSIVE_TLR,
     val placement: PlacementMode = PlacementMode.MATTRESS_PILLOW,
+    val bandRms: Float? = null,
 )
 
 enum class NightLevel { QUIET, ONE, STANDARD }
@@ -214,7 +219,7 @@ class HomeViewModel internal constructor(
     private val reliabilityChecker: BackgroundReliabilityChecker?,
     sequenceRepository: SequenceRepository?,
     sessionController: SessionController?,
-    acousticProfileRepository: AcousticProfileRepository?,
+    private val acousticProfileRepository: AcousticProfileRepository?,
     private val liminalController: LiminalController?,
     private val totemAudition: TotemAudition?,
     private val wristLink: WristLink?,
@@ -225,6 +230,7 @@ class HomeViewModel internal constructor(
     private val audioRouteMonitor: AudioRouteMonitor?,
     private val powerStatus: PowerStatus?,
     private val haptics: HapticCuePlayer?,
+    private val sensory: SensoryArbiter? = null,
     private val zonedDateTimeProvider: () -> ZonedDateTime,
     private val recallDrafts: RecallDraftStore? = null,
     history: NightHistoryRepository? = null,
@@ -247,6 +253,7 @@ class HomeViewModel internal constructor(
         audioRouteMonitor: AudioRouteMonitor,
         powerStatus: PowerStatus,
         haptics: HapticCuePlayer,
+        sensory: SensoryArbiter,
         recallDrafts: RecallDraftStore,
         history: NightHistoryRepository,
     ) : this(
@@ -266,6 +273,7 @@ class HomeViewModel internal constructor(
         audioRouteMonitor = audioRouteMonitor,
         powerStatus = powerStatus,
         haptics = haptics,
+        sensory = sensory,
         zonedDateTimeProvider = { ZonedDateTime.now() },
         recallDrafts = recallDrafts,
         history = history,
@@ -634,6 +642,7 @@ class HomeViewModel internal constructor(
                         routeLabel = env.route.label,
                         placement = p.calibratedPlacement,
                         calibrationMatch = calibrationMatch,
+                        bandRms = p.calibratedBandRms,
                     )
                 }
 
@@ -709,7 +718,13 @@ class HomeViewModel internal constructor(
      * Commits Tonight's night plan directly from Sanctum's 1.5 s hold (plan 0004 §2.1, §6.2).
      * Persists before confirming; failures stay in Night-safe with an explicit explanation.
      */
-    fun armTonight(level: NightLevel, onArmed: () -> Unit) {
+    private var whisperTrim: Int = 0
+
+    fun setWhisperTrim(db: Int) {
+        whisperTrim = db.coerceIn(-6, 0)
+    }
+
+    fun armTonight(level: NightLevel, onArmed: () -> Unit, trimDb: Int = whisperTrim) {
         val controller = liminalController ?: return
         val profile = latestProfile ?: return
         if (armingNight.value) return
@@ -725,7 +740,8 @@ class HomeViewModel internal constructor(
         }
 
         val slot = latestSettings.singleChimeSlot.coerceIn(0, 2)
-        val config = quickNightConfig(level, latestSettings, profile, wristLink?.transportAvailable == true, slot)
+        val trimmed = if (trimDb >= 0) profile else profile.copy(cueBoostDb = dev.zen.feature.liminal.domain.AcousticLevels.clampBoost(profile.cueBoostDb + trimDb))
+        val config = quickNightConfig(level, latestSettings, trimmed, wristLink?.transportAvailable == true, slot)
         val elapsed = clock?.elapsedRealtime()
         val wall = clock?.currentTimeMillis()
         if (elapsed != null && wall != null) {
@@ -741,7 +757,7 @@ class HomeViewModel internal constructor(
             try {
                 when (controller.start(config)) {
                     NightStartResult.STARTED -> {
-                        haptics?.beadTick()
+                        feel(SensoryPriority.USER_STOP) { it.covenantCommit() }
                         onArmed()
                     }
 
@@ -776,9 +792,34 @@ class HomeViewModel internal constructor(
         viewModelScope.launch { repo.update { it.copy(singleChimeSlot = chosen) } }
     }
 
-    fun onHoldStart() = haptics?.holdRamp()
+    fun onHoldStart() = feel(SensoryPriority.USER_STOP) { it.covenantRise() }
 
-    fun onHoldCancel() = haptics?.cancel()
+    fun onHoldCancel() = feel(SensoryPriority.USER_STOP) { it.covenantRelease() }
+
+    fun previewCrossingBell() {
+        val player = bellPlayer ?: return
+        player.launch(BellCue("bowl_soft"), BellPlaybackSettings(volumePct = latestSettings.bellVolumePct, output = latestSettings.audioOutput))
+    }
+
+    fun stopCrossingBell() = bellPlayer?.stop()
+
+    fun setPlacement(mode: PlacementMode) {
+        val repo = settingsRepository ?: return
+        viewModelScope.launch { repo.update { it.copy(liminalPlacement = mode.name) } }
+    }
+
+    fun saveRoomFloor(rmsDbfs: Double) {
+        val id = latestProfile?.id ?: return
+        val repo = acousticProfileRepository ?: return
+        viewModelScope.launch { repo.saveBandRms(id, rmsDbfs.toFloat()) }
+    }
+
+    private fun feel(priority: SensoryPriority, effect: (dev.zen.core.audio.HapticCuePlayer) -> Unit) {
+        val player = haptics ?: return
+        val arbiter = sensory
+        val now = clock?.elapsedRealtime() ?: 0L
+        if (arbiter == null) effect(player) else arbiter.request(priority, now, 1_600L, effect)
+    }
 
     fun exactAlarmSettings() = reliabilityChecker?.fixIntent(ReliabilityFix.EXACT_ALARMS)
 
