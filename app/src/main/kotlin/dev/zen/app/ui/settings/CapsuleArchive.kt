@@ -79,6 +79,10 @@ class CapsuleArchive(
 
     suspend fun restore(passphrase: CharArray, source: Uri) = withContext(io) {
         exclusive {
+            if (CapsuleRestoreJournal.journal(context).exists()) {
+                passphrase.fill('\u0000')
+                error("Restore recovery pending")
+            }
             val stage = File(context.cacheDir, "capsule-" + System.nanoTime()).apply { mkdirs() }
             try {
                 coroutineContext.ensureActive()
@@ -222,6 +226,7 @@ class CapsuleArchive(
         // rollback restores the same snapshot the open connection can already see.
         consistentVersion()
         CapsuleRestoreJournal.clear(context)
+        check(!CapsuleRestoreJournal.root(context).exists()) { "Could not remove the previous backup" }
         val live = context.getDatabasePath("zen.db")
         if (live.exists()) copyFile(live, CapsuleRestoreJournal.backupDatabase(context))
         val wal = File(live.path + "-wal")

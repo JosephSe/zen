@@ -35,6 +35,56 @@ class CapsuleRestoreTest {
     }
 
     @Test
+    fun pendingRecoveryBlocksAnotherRestoreWithoutReplayingItOverOpenRoom() = runTest {
+        val database = open()
+        try {
+            val night = exportThenEdit(database)
+            val journal = CapsuleRestoreJournal
+            journal.mark(context, journal.REPLACING_DATABASE)
+            journal.backupDatabase(context).writeText("pending")
+            val password = "correct horse".toCharArray()
+            val result = runCatching { CapsuleArchive(context, database).restore(password, archive) }
+            assertThat(result.exceptionOrNull()?.message).isEqualTo("Restore recovery pending")
+            assertThat(password.all { it == '\u0000' }).isTrue()
+            assertThat(journal.phase(context)).isEqualTo(journal.REPLACING_DATABASE)
+            assertThat(journal.backupDatabase(context).readText()).isEqualTo("pending")
+            assertNight(database, night, "changed", byteArrayOf(1))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun incompleteMemoRecoveryKeepsBackupUntilRetrySucceeds() {
+        val journal = CapsuleRestoreJournal
+        journal.mark(context, journal.MEMOS_REPLACED)
+        journal.backupDatabase(context).writeText("original")
+        val saved = journal.backupMemos(context)
+        val failure = runCatching { journal.rollbackIfNeeded(context) }
+        assertThat(failure.isFailure).isTrue()
+        assertThat(journal.phase(context)).isEqualTo(journal.MEMOS_REPLACED)
+        assertThat(journal.backupDatabase(context).readText()).isEqualTo("original")
+
+        saved.mkdirs()
+        File(saved, memo.name).writeText("private")
+        journal.rollbackIfNeeded(context)
+        assertThat(memo.readText()).isEqualTo("private")
+        assertThat(journal.root(context).exists()).isFalse()
+    }
+
+    @Test
+    fun startupRemovesAbandonedBackupWithoutChangingLiveData() {
+        val journal = CapsuleRestoreJournal
+        journal.root(context).mkdirs()
+        journal.backupDatabase(context).writeText("old")
+        memo.parentFile!!.mkdirs()
+        memo.writeText("live")
+        journal.rollbackIfNeeded(context)
+        assertThat(memo.readText()).isEqualTo("live")
+        assertThat(journal.root(context).exists()).isFalse()
+    }
+
+    @Test
     fun noMemoDirectory() = runTest {
         val db = open()
         exportThenEdit(db)
@@ -47,6 +97,7 @@ class CapsuleRestoreTest {
         val result = runCatching { capsule.restore("correct horse".toCharArray(), archive) }
         assertThat(result.exceptionOrNull()?.message).isEqualTo("stop")
         assertThat(memo.exists()).isFalse()
+        assertThat(CapsuleRestoreJournal.root(context).exists()).isFalse()
     }
 
     @Test
@@ -65,6 +116,8 @@ class CapsuleRestoreTest {
     fun journalPhaseSurvivesTheSyncAndAMarkedReplaceRollsBackOnNextOpen() = runTest {
         CapsuleRestoreJournal.mark(context, CapsuleRestoreJournal.BACKED_UP)
         assertThat(CapsuleRestoreJournal.phase(context)).isEqualTo(CapsuleRestoreJournal.BACKED_UP)
+        CapsuleRestoreJournal.rollbackIfNeeded(context)
+        assertThat(CapsuleRestoreJournal.root(context).exists()).isFalse()
         val database = open()
         val night = exportThenEdit(database)
         val capsule = CapsuleArchive(context, database, faults = ArchiveFaults(beforeLiveBytes = { error("die") }))
@@ -143,7 +196,7 @@ class CapsuleRestoreTest {
     }
 
     private suspend fun assertReopenedNight(night: Long, notes: String, audio: ByteArray) {
-        assertThat(CapsuleRestoreJournal.journal(context).exists()).isFalse()
+        assertThat(CapsuleRestoreJournal.root(context).exists()).isFalse()
         val reopened = open()
         try {
             assertNight(reopened, night, notes, audio)

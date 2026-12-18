@@ -709,7 +709,7 @@ private fun NightBody(
     var rig by rememberSaveable { mutableStateOf(false) }
     val place = profile.placement.name.lowercase().replace('_', ' ')
     val sounds = scheduledSounds(plan, quiet, one, budget)
-    TextButton({ rig = !rig }, Modifier.testTag("tonight_rig")) {
+    TextButton({ rig = !rig }, Modifier.testTag("tonight_rig"), shape = RoundedCornerShape(12.dp)) {
         Text("${if (quiet) "Quiet" else "Passive"} · $place · ${profile.totemName} · ${dev.zen.feature.liminal.domain.SoundBudget.sentence(sounds)}")
     }
     if (rig) {

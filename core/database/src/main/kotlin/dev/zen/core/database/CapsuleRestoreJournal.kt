@@ -65,61 +65,57 @@ object CapsuleRestoreJournal {
      * The journal and backups stay in place when a copy fails.
      */
     fun rollbackIfNeeded(context: Context) {
-        val mark = journal(context)
-        if (!mark.isFile) return
-        val step = mark.readText().trim().ifEmpty { "unknown" }
-        if (step == BACKED_UP) {
-            mark.delete()
-            return
+        val step = phase(context)
+        // Unmarked files are abandoned copies or leftovers from interrupted cleanup.
+        if (step != null && step != BACKED_UP) {
+            restoreDatabase(context)
+            if (step != REPLACING_DATABASE && step != DATABASE_REPLACED) restoreMemos(context)
         }
-        val databaseOk = restoreDatabase(context)
-        val memosOk = if (step == REPLACING_MEMOS || step == MEMOS_REPLACED || step == "unknown") {
-            restoreMemos(context)
-        } else {
-            true
-        }
-        if (databaseOk && memosOk) mark.delete()
+        clear(context)
     }
 
     fun clear(context: Context) {
+        // Retire the marker first. A restart during cleanup must never replay a partial backup.
+        val mark = journal(context)
+        check(!mark.exists() || mark.delete()) { "Could not retire the restore journal" }
+        // Once retired, cleanup is retried at startup. The live replacement is already committed.
         root(context).deleteRecursively()
     }
 
-    private fun restoreDatabase(context: Context): Boolean {
+    private fun restoreDatabase(context: Context) {
         val backup = backupDatabase(context)
-        if (!backup.exists()) return false
+        check(backup.isFile) { "Missing database backup" }
         val live = context.getDatabasePath("zen.db")
         live.parentFile?.mkdirs()
         copySynced(backup, live)
         restoreSidecar(backupWal(context), File(live.path + "-wal"))
         restoreSidecar(backupShm(context), File(live.path + "-shm"))
-        return true
     }
 
-    private fun restoreMemos(context: Context): Boolean {
+    private fun restoreMemos(context: Context) {
         val live = File(context.filesDir, "liminal_memos")
         val holding = File(context.filesDir, "liminal_memos.replacing")
         if (memosWereAbsent(context)) {
-            live.deleteRecursively()
-            holding.deleteRecursively()
-            return true
+            check(live.deleteRecursively())
+            check(holding.deleteRecursively())
+            return
         }
         val saved = backupMemos(context)
-        if (!saved.exists()) return true
+        check(saved.isDirectory) { "Missing recording backup" }
         val staged = File(context.filesDir, "liminal_memos.restore")
-        staged.deleteRecursively()
+        check(staged.deleteRecursively())
         saved.copyRecursively(staged, overwrite = true)
-        live.deleteRecursively()
+        check(live.deleteRecursively())
         if (!staged.renameTo(live)) {
             staged.copyRecursively(live, overwrite = true)
-            staged.deleteRecursively()
+            check(staged.deleteRecursively())
         }
-        holding.deleteRecursively()
-        return live.exists()
+        check(holding.deleteRecursively())
+        check(live.isDirectory)
     }
 
     private fun restoreSidecar(backup: File, live: File) {
-        if (backup.exists()) copySynced(backup, live) else live.delete()
+        if (backup.exists()) copySynced(backup, live) else check(!live.exists() || live.delete())
     }
 
     private fun copySynced(from: File, to: File) {
