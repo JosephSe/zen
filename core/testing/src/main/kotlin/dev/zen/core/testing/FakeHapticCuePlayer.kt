@@ -6,6 +6,22 @@ import dev.zen.core.common.PhenomenonTag
 /** Records haptic cues by name: `bead`, `milestone`, `hold`, `pulse`, `swell`, `wave_up`, `wave_down`, `cancel`. */
 class FakeHapticCuePlayer : HapticCuePlayer {
     val calls = mutableListOf<String>()
+    override fun receipt() {
+        calls += "receipt"
+    }
+
+    override fun apertureOpen() {
+        calls += "open"
+    }
+
+    override fun apertureSeal() {
+        calls += "seal"
+    }
+
+    override fun detent() {
+        calls += "detent"
+    }
+
     override fun glyph(tag: PhenomenonTag) {
         calls += tag.name
     }

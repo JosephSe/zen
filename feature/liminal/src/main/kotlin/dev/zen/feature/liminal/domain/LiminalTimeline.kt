@@ -419,10 +419,10 @@ object LiminalTimeline {
      * Links voice memo [name] to the bookmark made at [bookmarkElapsed]. Unchanged when that
      * bookmark is gone or already has a memo. Only annotates the log, so `transitionSeq` stays.
      */
-    fun attachMemo(runtime: NightRuntime, bookmarkElapsed: Long, name: String): NightRuntime {
+    fun attachMemo(runtime: NightRuntime, bookmarkElapsed: Long, name: String, eventUuid: String? = null): NightRuntime {
         val index =
             runtime.events.indexOfFirst {
-                it.kind == NightEventKind.USER_BOOKMARK && it.atElapsed == bookmarkElapsed && it.audioMemo == null
+                it.kind == NightEventKind.USER_BOOKMARK && it.atElapsed == bookmarkElapsed && it.eventUuid == eventUuid && it.audioMemo == null
             }
         if (index < 0) return runtime
         val events = runtime.events.toMutableList()

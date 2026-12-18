@@ -39,6 +39,7 @@ data class NightLogEvent(
     val deliveryStatus: String? = null,
     val suppressionReason: String? = null,
     val cueUuid: String? = null,
+    val rowId: Long = 0L,
 )
 
 /** A finished night as read back from `liminal_sessions` + `liminal_events`. */

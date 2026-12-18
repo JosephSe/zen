@@ -59,6 +59,7 @@ import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import dev.zen.core.common.BuildConfig as Trials
 
 @Singleton
 class SessionControllerImpl
@@ -302,7 +303,7 @@ constructor(
         when (feedback) {
             TapFeedback.Bead ->
                 if (feelOnPhone) {
-                    sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = tapAt) { it.beadTick() }
+                    sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = tapAt) { it.receipt() }
                 }
 
             TapFeedback.Milestone ->
@@ -385,7 +386,7 @@ constructor(
             when (feedback) {
                 TapFeedback.Bead ->
                     if (feelOnPhone) {
-                        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = nowElapsed) { it.beadTick() }
+                        sensoryArbiter.request(SensoryPriority.CAPTURE_ACK, createdAtElapsed = nowElapsed) { it.receipt() }
                     }
 
                 TapFeedback.Milestone ->
@@ -690,7 +691,7 @@ constructor(
             if (waveState?.running == true) return@withLock
             val playback = settingsRepository.settings.first().toBellPlayback()
             val bellId = cursor?.let { runtime.plan.endBellFor(it.index).soundId }
-            val locked = if (wave.harmonicLock && bellId != null) {
+            val locked = if (Trials.HARMONIC && wave.harmonicLock && bellId != null) {
                 dev.zen.core.audio.HarmonicLock.nearest(dev.zen.core.audio.BellCatalog.fundamentalHz(bellId))
             } else {
                 null

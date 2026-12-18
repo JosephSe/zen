@@ -76,6 +76,7 @@ import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.core.scheduling.ReliabilityFix
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import dev.zen.core.common.BuildConfig as Trials
 
 private val DimDelayOptionsSeconds = listOf(2, 5, 10, 15, 30)
 
@@ -436,13 +437,15 @@ fun SettingsScreen(
                         onCheckedChange = onPostBellAfterglowChanged,
                         switchTestTag = "post_bell_afterglow_switch",
                     )
-                    SettingsSwitchRow(
-                        title = "Feel my place",
-                        subtitle = "A half-second hold on a counted sit answers with soft pulses and leaves the screen black.",
-                        checked = settings.feelMyPlace,
-                        onCheckedChange = onFeelMyPlaceChanged,
-                        switchTestTag = "feel_my_place_switch",
-                    )
+                    if (Trials.WHISPER) {
+                        SettingsSwitchRow(
+                            title = "Feel my place",
+                            subtitle = "A half-second hold on a counted sit answers with soft pulses and leaves the screen black.",
+                            checked = settings.feelMyPlace,
+                            onCheckedChange = onFeelMyPlaceChanged,
+                            switchTestTag = "feel_my_place_switch",
+                        )
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = stringResource(R.string.settings_dim_after_title),

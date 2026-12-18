@@ -85,6 +85,7 @@ import dev.zen.feature.liminal.ui.insights.hitRateText
 import dev.zen.feature.liminal.ui.openHealthConnectSettings
 import dev.zen.feature.liminal.ui.rememberHealthPermissionRequest
 import java.util.Date
+import dev.zen.core.common.BuildConfig as Trials
 import java.text.DateFormat as JavaDateFormat
 
 @Composable
@@ -138,7 +139,7 @@ fun NightSummaryScreen(
     modifier: Modifier = Modifier,
     onToggleMemo: (String) -> Unit = {},
     onSeekMemo: (String, Long) -> Unit = { _, _ -> },
-    onDeleteMemo: (String) -> Unit = {},
+    onDeleteMemo: (Long) -> Unit = {},
     onUndoMemoDelete: (Long) -> Unit = {},
     onMemoDeleteTimeout: (Long) -> Unit = {},
     onSyncWearable: () -> Unit = {},
@@ -158,7 +159,7 @@ fun NightSummaryScreen(
     val clock: (Long) -> String = { time.format(Date(it)) }
     val snackbar = remember { SnackbarHostState() }
     DeletedRecordSnackbar(
-        key = state.pendingMemoDelete?.atWall,
+        key = state.pendingMemoDelete?.eventId,
         name = state.pendingMemoDelete?.let { stringResource(R.string.summary_memo_name, clock(it.atWall)) }.orEmpty(),
         hostState = snackbar,
         onUndo = onUndoMemoDelete,
@@ -177,10 +178,25 @@ fun NightSummaryScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val record = state.record
+                val evidence: @Composable () -> Unit = {
+                    if (record != null) {
+                        if (state.trace != null) {
+                            NightTracePanel(
+                                trace = state.trace,
+                                onChooseOrigin = onChooseOrigin,
+                                onCompare = onCompare,
+                                clock = clock,
+                                sleepReadAtWall = state.sleepReadAtWall,
+                            )
+                        } else {
+                            HypnogramChart(record, state.sweetSpots, state.sleepStages.orEmpty(), canvasTestTag = "summary_timeline")
+                        }
+                    }
+                }
                 var arrangingRecall by rememberSaveable { mutableStateOf(false) }
                 if (record != null && state.surface == JournalSurface.RECALL) {
-                    if (arrangingRecall) {
-                        dev.zen.feature.liminal.ui.dream.DreamArranger(record.id, onClose = { arrangingRecall = false })
+                    if (Trials.DREAMS && arrangingRecall) {
+                        dev.zen.feature.liminal.ui.dream.DreamArranger(record.id, evidence = evidence, onClose = { arrangingRecall = false })
                     } else {
                         FirstLightRecall(
                             note = state.noteInput,
@@ -270,23 +286,15 @@ fun NightSummaryScreen(
                         }
                     }
                     var arranging by rememberSaveable(record.id) { mutableStateOf(false) }
-                    TextButton({ arranging = !arranging }, Modifier.testTag("summary_arrange")) {
-                        Text(if (arranging) "Close fragments" else "Arrange fragments")
+                    if (Trials.DREAMS) {
+                        TextButton({ arranging = !arranging }, Modifier.testTag("summary_arrange")) {
+                            Text(if (arranging) "Close fragments" else "Arrange fragments")
+                        }
                     }
-                    if (arranging) {
-                        dev.zen.feature.liminal.ui.dream.DreamArranger(record.id, onClose = { arranging = false })
+                    if (Trials.DREAMS && arranging) {
+                        dev.zen.feature.liminal.ui.dream.DreamArranger(record.id, evidence = evidence, onClose = { arranging = false })
                     }
-                    if (state.trace != null) {
-                        NightTracePanel(
-                            trace = state.trace,
-                            onChooseOrigin = onChooseOrigin,
-                            onCompare = onCompare,
-                            clock = clock,
-                            sleepReadAtWall = state.sleepReadAtWall,
-                        )
-                    } else {
-                        HypnogramChart(record, state.sweetSpots, state.sleepStages.orEmpty(), canvasTestTag = "summary_timeline")
-                    }
+                    if (!Trials.DREAMS || !arranging) evidence()
                     WearableSection(state, clock, onSyncWearable, onOpenHealthConnect)
                     SweetSpotSection(state, clock, onAdopt)
                     if (state.trace == null) EventList(record, state.sweetSpots, clock)
@@ -437,7 +445,7 @@ private fun VoiceMemoSection(
     clock: (Long) -> String,
     onToggle: (String) -> Unit,
     onSeek: (String, Long) -> Unit,
-    onDelete: (String) -> Unit,
+    onDelete: (Long) -> Unit,
 ) {
     if (state.memos.isEmpty()) return
     Text(stringResource(R.string.summary_memos_heading), style = PracticeHeading)
@@ -453,7 +461,7 @@ private fun VoiceMemoSection(
         modifier = Modifier.testTag("summary_memo_route"),
     )
     state.memos.forEach { memo ->
-        key(memo.name) {
+        key(memo.eventId) {
             val playback = state.playback?.takeIf { it.name == memo.name }
             VoiceMemoRow(memo, playback, clock, onToggle, onSeek, onDelete)
         }
@@ -467,13 +475,13 @@ private fun VoiceMemoRow(
     clock: (Long) -> String,
     onToggle: (String) -> Unit,
     onSeek: (String, Long) -> Unit,
-    onDelete: (String) -> Unit,
+    onDelete: (Long) -> Unit,
 ) {
     val time = clock(memo.atWall)
     val deleteLabel = stringResource(R.string.summary_memo_delete, time)
     // No swipe-to-delete: it would take over the scrubber's horizontal drag.
     InstrumentCard(
-        modifier = Modifier.testTag("summary_memo_${memo.atWall}"),
+        modifier = Modifier.testTag("summary_memo_${memo.eventId}"),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -489,7 +497,7 @@ private fun VoiceMemoRow(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 borderColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.testTag("summary_memo_play_${memo.atWall}"),
+                modifier = Modifier.testTag("summary_memo_play_${memo.eventId}"),
             )
             Column(Modifier.weight(1f)) {
                 val length = memo.durationMs
@@ -509,11 +517,11 @@ private fun VoiceMemoRow(
                         value = position.coerceIn(0L, length).toFloat(),
                         onValueChange = { onSeek(memo.name, it.toLong()) },
                         valueRange = 0f..length.toFloat(),
-                        modifier = Modifier.fillMaxWidth().testTag("summary_memo_scrub_${memo.atWall}"),
+                        modifier = Modifier.fillMaxWidth().testTag("summary_memo_scrub_${memo.eventId}"),
                     )
                 }
             }
-            IconButton(onClick = { onDelete(memo.name) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_memo_delete_${memo.atWall}")) {
+            IconButton(onClick = { onDelete(memo.eventId) }, modifier = Modifier.zenMinTouchTarget().testTag("summary_memo_delete_${memo.eventId}")) {
                 Icon(Icons.Rounded.Delete, contentDescription = deleteLabel, tint = MaterialTheme.colorScheme.outline)
             }
         }

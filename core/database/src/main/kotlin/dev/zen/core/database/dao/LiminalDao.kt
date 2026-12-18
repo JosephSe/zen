@@ -201,16 +201,16 @@ interface LiminalDao {
     suspend fun allMemoPaths(): List<String>
 
     /** Unlinks a deleted voice memo; the bookmark itself stays. */
-    @Query("UPDATE liminal_events SET audio_memo_path = NULL WHERE audio_memo_path = :path")
-    suspend fun clearMemoPath(path: String)
+    @Query("UPDATE liminal_events SET audio_memo_path = NULL WHERE id = :eventId AND audio_memo_path = :path")
+    suspend fun clearMemoPath(eventId: Long, path: String): Int
 
-    /**
-     * Links [path] to the bookmark at [atWall] of the night that started at [startedAt]; for a memo
-     * that finished after its night was already logged. Returns the rows changed.
-     */
+    @Query("SELECT EXISTS(SELECT 1 FROM liminal_events WHERE audio_memo_path = :path)")
+    suspend fun referencesMemo(path: String): Boolean
+
+    /** A late recording belongs to one durable bookmark, even when wall times collide. */
     @Query(
-        "UPDATE liminal_events SET audio_memo_path = :path WHERE kind = 'USER_BOOKMARK' AND at_wall = :atWall " +
-            "AND session_id = (SELECT id FROM liminal_sessions WHERE started_at = :startedAt ORDER BY id DESC LIMIT 1)",
+        "UPDATE liminal_events SET audio_memo_path = :path WHERE kind = 'USER_BOOKMARK' " +
+            "AND event_uuid = :eventUuid AND audio_memo_path IS NULL",
     )
-    suspend fun attachMemoPath(startedAt: Long, atWall: Long, path: String): Int
+    suspend fun attachMemoPath(eventUuid: String, path: String): Int
 }

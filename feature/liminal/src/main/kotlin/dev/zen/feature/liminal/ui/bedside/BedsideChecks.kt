@@ -26,12 +26,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.zen.core.common.AcousticHorizon
 import dev.zen.core.common.BedTurnCheck
 import dev.zen.core.wrist.AccelSample
@@ -39,13 +39,24 @@ import dev.zen.core.wrist.StillnessDetector
 import dev.zen.feature.liminal.data.MicrophoneLease
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.coroutineContext
+import dev.zen.core.common.BuildConfig as Trials
 
 private val bedTurnBusy = AtomicBoolean(false)
+
+// Runs independently of the sensor callback, including when no first sample arrives.
+internal suspend fun awaitBedStall(now: () -> Long, last: () -> Long) {
+    while (true) {
+        val remaining = 1_000L - (now() - last())
+        if (remaining <= 0L) return
+        delay(remaining)
+    }
+}
 
 @Composable
 fun BedTurnPanel(
@@ -56,6 +67,7 @@ fun BedTurnPanel(
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf("Ready") }
     var verdict by remember { mutableStateOf<String?>(null) }
@@ -88,16 +100,19 @@ fun BedTurnPanel(
         val detector = StillnessDetector()
         var origin = 0L
         var lastSample = 0L
+        var lastArrival = android.os.SystemClock.elapsedRealtime()
+        var watchdog: Job? = null
         var pinged = false
         var stopped = false
         val listener = object : SensorEventListener {
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
             override fun onSensorChanged(event: SensorEvent) {
-                if (stopped) return
+                if (stopped || !running) return
+                lastArrival = android.os.SystemClock.elapsedRealtime()
                 val at = event.timestamp / 1_000_000L
                 if (origin == 0L) origin = at
                 val t = at - origin
-                if (lastSample != 0L && at - lastSample > 1_000L) {
+                if (lastSample != 0L && at - lastSample >= 1_000L) {
                     finish(manager, this, "Check unavailable")
                     return
                 }
@@ -121,25 +136,33 @@ fun BedTurnPanel(
                             BedTurnCheck.Verdict.UNAVAILABLE -> "Check unavailable"
                         },
                     )
+                    if (result != BedTurnCheck.Verdict.UNAVAILABLE) onPing()
                 }
             }
 
-            private fun finish(manager: SensorManager, listener: SensorEventListener, text: String) {
+            fun finish(manager: SensorManager, listener: SensorEventListener, text: String) {
                 if (stopped) return
                 stopped = true
+                watchdog?.cancel()
                 manager.unregisterListener(listener)
                 verdict = text
                 running = false
             }
         }
         val ok = manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
-        if (!ok) {
+        if (ok) {
+            watchdog = scope.launch {
+                awaitBedStall(android.os.SystemClock::elapsedRealtime) { lastArrival }
+                listener.finish(manager, listener, "Check unavailable")
+            }
+        } else {
             verdict = "Check unavailable"
             running = false
             bedTurnBusy.set(false)
         }
         onDispose {
             stopped = true
+            watchdog?.cancel()
             manager.unregisterListener(listener)
             bedTurnBusy.set(false)
         }
@@ -242,7 +265,7 @@ private fun roomCopy(reading: AcousticHorizon.RoomReading): String = when (readi
 private fun formatDelta(delta: Double): String = "%+.0f".format(delta)
 
 internal suspend fun measureRoom(context: Context, lowHz: Double, highHz: Double): Double? = withContext(Dispatchers.IO) {
-    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+    if (!Trials.HORIZON || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
         return@withContext null
     }
     if (!MicrophoneLease.tryAcquire()) return@withContext null

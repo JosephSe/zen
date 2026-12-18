@@ -847,6 +847,10 @@ class HomeViewModel internal constructor(
         viewModelScope.launch { repo.update { it.copy(singleChimeSlot = chosen) } }
     }
 
+    fun detent() {
+        sensory?.request(SensoryPriority.PREVIEW, clock?.elapsedRealtime() ?: return, 40L) { it.detent() }
+    }
+
     fun onHoldStart() = feel(SensoryPriority.USER_STOP) { it.covenantRise() }
 
     fun onHoldCancel() {

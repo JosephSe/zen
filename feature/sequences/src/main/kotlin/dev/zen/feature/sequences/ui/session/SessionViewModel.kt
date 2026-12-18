@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import dev.zen.core.common.BuildConfig as Trials
 
 data class SessionUiState(
     /** `false` until a possible restore after process death has finished. */
@@ -141,7 +142,7 @@ constructor(
         veilEnabled = settings.zeroPhotonVeil,
         dimAfterSeconds = settings.dimAfterSeconds,
         keepScreenOn = settings.keepScreenOn,
-        feelMyPlace = settings.feelMyPlace,
+        feelMyPlace = Trials.WHISPER && settings.feelMyPlace,
     )
 
     private fun countStageRunning(active: ActiveSession?): Boolean {

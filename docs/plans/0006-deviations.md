@@ -49,6 +49,25 @@ An isolated Android 15 emulator (`zen0006tmp`, google_apis arm64, Pixel 7 skin) 
 | Journal evidence | One downward stave. Deferred and skipped stay distinct. Selection uses object identity. |
 | 0007 Hypnagogic Drop Catcher | Intentionally deferred by the original plan. |
 
+## Local rollback and recovery
+
+The eight trials are enabled in the default build. Disable any subset with the comma-separated Gradle property `zen.disabledTrials`, for example `./gradlew -Pzen.disabledTrials=BED_TURN,HORIZON :app:assembleDebug`. Unknown keys fail configuration. This is a local build setting and requires no network or new permissions.
+
+| Key | Effect when disabled |
+|---|---|
+| A · `REHEARSE` | Hide crossing practice. |
+| B · `FIT` | Hide fitting and ignore restored fit previews. |
+| C · `WHISPER` | Hide Feel my place and disable the hold gesture. |
+| D · `BED_TURN` | Hide the coupling check. |
+| E · `LATE_CHIME` | New One nights use First. Already armed nights keep the frozen slot and schedule. |
+| F · `DREAMS` | Hide both arranger entry points and retain saved groups. |
+| G · `HORIZON` | Hide room checks and skip calibration microphone sampling. |
+| J · `HARMONIC` | Hide the lock and use the original carrier without rewriting saved waves. |
+
+Restore checks the staged archive before taking exclusive access to recording mutations and the microphone. Room closes before the rollback copy is made. A failed swap restores the last committed note and recording. Memo attachment uses the event UUID. Delete and Undo use the Room event ID, and a shared recording survives until its last reference is removed.
+
+The dream arranger uses the same Evidence Stave as Journal. A missing first accelerometer sample or a stalled stream stops the bed check after one second. A completed check gives a second ping. Phone detents, manual receipts and memo open/seal cues use the sensory arbiter.
+
 ## Still open
 
 - Pixel overnight recovery, Wear OS on a watch, mattress coupling, OLED black and LTPO, T60 listening, harmonic handoff listening, Acoustic Horizon in a real room, Doze, reboot, route disconnect, and muted-stream behavior.

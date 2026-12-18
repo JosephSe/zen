@@ -29,6 +29,7 @@ import dev.zen.feature.liminal.domain.LiminalMode
 import dev.zen.feature.liminal.domain.LiminalTimeline
 import dev.zen.feature.liminal.domain.SoundBudget
 import java.util.Date
+import dev.zen.core.common.BuildConfig as Trials
 
 /** Same wall clock, conditioning and window spacing as the armed plan. */
 fun projectNight(config: LiminalConfig, now: Long): NightPlanPreview {
@@ -70,7 +71,7 @@ fun NightScore(config: LiminalConfig, now: Long = System.currentTimeMillis(), on
         Text(label, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, color = ink)
         val names = listOf("First", "Middle", "Last")
         val one = config.singleChimeSlot != null
-        val slots: List<Pair<Int, Long?>> = if (one) {
+        val slots: List<Pair<Int, Long?>> = if (one && Trials.LATE_CHIME) {
             LiminalTimeline.chimeSlots(config, 0L, now).mapIndexed { index, at -> index to at?.let { now + it } }
         } else {
             plan.cueWalls.mapIndexed { index, at -> index to at }
@@ -78,7 +79,7 @@ fun NightScore(config: LiminalConfig, now: Long = System.currentTimeMillis(), on
         Column(Modifier.fillMaxWidth().testTag("night_stave"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Arm", style = mono, color = ink)
             slots.forEach { (index, at) ->
-                val enabled = one && at != null && at < plan.cutoffWall && !quiet
+                val enabled = Trials.LATE_CHIME && one && at != null && at < plan.cutoffWall && !quiet
                 val sounded = at != null && at < plan.cutoffWall && !quiet && (!one || config.singleChimeSlot == index)
                 val chosen = !one || config.singleChimeSlot == index
                 val label = if (at == null) "after cutoff" else time(at)

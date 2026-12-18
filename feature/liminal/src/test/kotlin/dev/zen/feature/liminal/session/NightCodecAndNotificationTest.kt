@@ -25,6 +25,15 @@ class NightCodecAndNotificationTest {
         )
 
     @Test
+    fun restoringAnArmedNightNeverReappliesNewNightTrialFlags() {
+        val armed = config.copy(mode = LiminalMode.PASSIVE_TLR, singleChimeSlot = 2, cueWindowCount = 1, ladderPulsesPerWindow = 1)
+        val runtime = LiminalTimeline.start(armed, 1_000L, 1_700_000_000_000L)
+        val restored = requireNotNull(NightRuntimeCodec.decode(NightRuntimeCodec.encode(runtime)))
+        assertThat(restored.config.singleChimeSlot).isEqualTo(2)
+        assertThat(restored.pendingCues).isEqualTo(runtime.pendingCues)
+    }
+
+    @Test
     fun codec_roundTripsAMidNightRuntimeExactly() {
         val start = LiminalTimeline.start(config, 1_000L, 1_700_000_000_000L)
         val wakeAt = start.pendingCues.first().atElapsed

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -50,7 +51,7 @@ interface NightHistoryRepository {
     suspend fun saveRecall(id: Long, notes: String, status: RecallStatus)
 
     /** Deletes a voice memo's file and unlinks it; its bookmark stays. */
-    suspend fun deleteMemo(name: String)
+    suspend fun deleteMemo(eventId: Long, name: String)
 
     /** Deletes a night, its events and its voice memo files. */
     suspend fun deleteNight(id: Long)
@@ -92,15 +93,15 @@ constructor(
         dao.updateRecall(id, notes, status.name)
     }
 
-    override suspend fun deleteMemo(name: String) {
-        dao.clearMemoPath(name)
-        memos.delete(name)
+    override suspend fun deleteMemo(eventId: Long, name: String) = VoiceMemoStore.mutations.withLock {
+        if (dao.clearMemoPath(eventId, name) == 1 && !dao.referencesMemo(name)) memos.delete(name)
+        Unit
     }
 
-    override suspend fun deleteNight(id: Long) {
+    override suspend fun deleteNight(id: Long) = VoiceMemoStore.mutations.withLock {
         val names = dao.memoPathsFor(id)
         dao.deleteSession(id)
-        names.forEach { memos.delete(it) }
+        names.forEach { if (!dao.referencesMemo(it)) memos.delete(it) }
         drafts.clearNight(id)
     }
 
@@ -141,6 +142,6 @@ internal fun LiminalSessionEntity.toRecord(
     events =
     events.mapNotNull { event ->
         val kind = NightEventKind.entries.firstOrNull { it.name == event.kind } ?: return@mapNotNull null
-        NightLogEvent(kind, event.atWall, event.levelDb, event.windowIndex, event.pulseIndex, event.audioMemoPath?.takeIf(memoExists), event.eventUuid, event.phenomenonTag, event.originalTag, event.inputSource, event.captureUncertaintyMs, event.editedAtWall, event.eventDetail, event.deliveryStatus, event.suppressionReason, event.cueUuid)
+        NightLogEvent(kind, event.atWall, event.levelDb, event.windowIndex, event.pulseIndex, event.audioMemoPath?.takeIf(memoExists), event.eventUuid, event.phenomenonTag, event.originalTag, event.inputSource, event.captureUncertaintyMs, event.editedAtWall, event.eventDetail, event.deliveryStatus, event.suppressionReason, event.cueUuid, event.id)
     },
 )

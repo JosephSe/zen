@@ -10,6 +10,8 @@ import dev.zen.core.common.ZenCapsule
 import dev.zen.core.database.CapsuleRestoreJournal
 import dev.zen.core.database.ZenDatabase
 import dev.zen.core.database.ZenMigrations
+import dev.zen.feature.liminal.data.MicrophoneLease
+import dev.zen.feature.liminal.data.VoiceMemoStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -83,6 +85,8 @@ class CapsuleArchive(
                 passphrase.fill('\u0000')
                 error("Restore recovery pending")
             }
+            var ownsFiles = false
+            var ownsMic = false
             val stage = File(context.cacheDir, "capsule-" + System.nanoTime()).apply { mkdirs() }
             try {
                 coroutineContext.ensureActive()
@@ -116,9 +120,19 @@ class CapsuleArchive(
                 val stagedMemos = File(unpacked, "memos")
                 val migrated = migrateAndVerify(stagedDb, stagedMemos, current)
                 requireSpace(migrated, stagedMemos)
+                faults.beforeDatabaseReplace()
+                coroutineContext.ensureActive()
+                ownsFiles = VoiceMemoStore.mutations.tryLock()
+                check(ownsFiles) { "Recording files are busy" }
+                ownsMic = MicrophoneLease.tryAcquire()
+                check(ownsMic) { "Microphone in use" }
+                consistentVersion()
+                // Drain Room writers before copying any bytes. A final commit can still
+                // land in the WAL between checkpoint and close, so keep sidecars too.
+                database.close()
+                requiresRelaunch = true
                 backupLive()
                 CapsuleRestoreJournal.mark(context, CapsuleRestoreJournal.BACKED_UP)
-                faults.beforeDatabaseReplace()
                 coroutineContext.ensureActive()
                 replaceDatabase(migrated)
                 CapsuleRestoreJournal.mark(context, CapsuleRestoreJournal.DATABASE_REPLACED)
@@ -133,6 +147,8 @@ class CapsuleArchive(
                 CapsuleRestoreJournal.rollbackIfNeeded(context)
                 throw thrown
             } finally {
+                if (ownsMic) MicrophoneLease.release()
+                if (ownsFiles) VoiceMemoStore.mutations.unlock()
                 stage.deleteRecursively()
                 passphrase.fill('\u0000')
                 context.getDatabasePath("zen-restore-probe.db").delete()
@@ -222,13 +238,10 @@ class CapsuleArchive(
     }
 
     private fun backupLive() {
-        // Committed rows can still sit in the WAL. Fold them in, then keep the WAL pair so a
-        // rollback restores the same snapshot the open connection can already see.
-        consistentVersion()
         CapsuleRestoreJournal.clear(context)
         check(!CapsuleRestoreJournal.root(context).exists()) { "Could not remove the previous backup" }
         val live = context.getDatabasePath("zen.db")
-        if (live.exists()) copyFile(live, CapsuleRestoreJournal.backupDatabase(context))
+        copyFile(live, CapsuleRestoreJournal.backupDatabase(context))
         val wal = File(live.path + "-wal")
         val shm = File(live.path + "-shm")
         if (wal.exists()) copyFile(wal, CapsuleRestoreJournal.backupWal(context))
@@ -244,8 +257,6 @@ class CapsuleArchive(
     }
 
     private fun replaceDatabase(migrated: File) {
-        database.close()
-        requiresRelaunch = true
         CapsuleRestoreJournal.mark(context, CapsuleRestoreJournal.REPLACING_DATABASE)
         faults.beforeLiveBytes()
         val live = context.getDatabasePath("zen.db")

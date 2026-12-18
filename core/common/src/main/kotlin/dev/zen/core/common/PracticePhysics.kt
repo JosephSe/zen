@@ -182,7 +182,7 @@ object BedTurnCheck {
     fun evaluate(samples: List<Pair<Long, Float>>, threshold: Float): Verdict {
         if (samples.size < 2) return Verdict.UNAVAILABLE
         val gaps = samples.zipWithNext { a, b -> b.first - a.first }
-        if (gaps.any { it > 1_000L } || samples.last().first < TOTAL_MS - 1_000L) return Verdict.UNAVAILABLE
+        if (gaps.any { it >= 1_000L } || samples.last().first < TOTAL_MS - 1_000L) return Verdict.UNAVAILABLE
         fun crossed(from: Long, until: Long) = samples.any { (t, v) -> t in from until until && v >= threshold }
         val stillA = crossed(STILL_A_START, PING)
         val turn = crossed(TURN_START, TURN_END)

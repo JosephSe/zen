@@ -2,6 +2,7 @@ package dev.zen.feature.liminal.domain
 
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import dev.zen.core.common.BuildConfig as Trials
 
 /**
  * The only night-plan constructor (plan 0006 §1). Sanctum and Night Setup both call [build]
@@ -9,6 +10,9 @@ import kotlin.time.Duration.Companion.minutes
  * cannot drift apart.
  */
 object NightPlans {
+    /** Apply trial policy only when creating a plan. Restored runtimes keep their saved slot. */
+    fun slotForNewNight(slot: Int): Int = if (Trials.LATE_CHIME) slot.coerceIn(0, 2) else 0
+
     fun build(
         mode: LiminalMode,
         profile: AcousticProfile,
@@ -53,7 +57,7 @@ object NightPlans {
             ladderPulsesPerWindow = if (silent || one) 1 else pulses.coerceIn(1, 3),
             runBedtimeConditioning = !silent && !one && conditioning && mode == LiminalMode.PASSIVE_TLR,
             contract = contract,
-            singleChimeSlot = if (one) chimeSlot.coerceIn(0, 2) else null,
+            singleChimeSlot = if (one) slotForNewNight(chimeSlot) else null,
             returnPolicy = if (mode == LiminalMode.WBTB_CANWILD) returnPolicy else ReturnAnchorPolicy(),
             bridge = bridge,
         )

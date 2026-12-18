@@ -68,6 +68,7 @@ data class VoiceMemoItem(
     val name: String,
     val atWall: Long,
     val durationMs: Long?,
+    val eventId: Long,
 )
 
 /** The memo loaded in the player. */
@@ -241,7 +242,7 @@ constructor(
 
     // The recording is only unlinked once Undo is no longer offered, on the app scope so the
     // delete still lands after the screen closes.
-    private val deletion = PendingDeletion(appScope) { atWall -> deletedNames[atWall]?.let { history.deleteMemo(it) } }
+    private val deletion = PendingDeletion(appScope) { id -> deletedNames.remove(id)?.let { history.deleteMemo(id, it) } }
 
     private val record: StateFlow<Loaded?> =
         source()
@@ -264,7 +265,7 @@ constructor(
             } else {
                 val memos =
                     night?.voiceMemos.orEmpty().mapNotNull { event ->
-                        event.audioMemo?.let { VoiceMemoItem(it, event.atWall, extra.memo.durations[it]) }
+                        event.audioMemo?.let { VoiceMemoItem(it, event.atWall, extra.memo.durations[it], event.rowId) }
                     }
                 NightSummaryUiState(
                     loading = false,
@@ -279,9 +280,9 @@ constructor(
                         else -> night?.notes.orEmpty()
                     },
                     adoptedCues = adoptedCues,
-                    memos = memos.filterNot { it.atWall in extra.memo.hidden },
+                    memos = memos.filterNot { it.eventId in extra.memo.hidden },
                     playback = extra.memo.playback,
-                    pendingMemoDelete = memos.firstOrNull { it.atWall == extra.memo.pending },
+                    pendingMemoDelete = memos.firstOrNull { it.eventId == extra.memo.pending },
                     health = extra.health,
                     healthDenied = extra.healthDenied,
                     sleepStages = extra.stages,
@@ -418,21 +419,21 @@ constructor(
     }
 
     /** Hides the memo and offers Undo; the file goes only when that offer does. Its bookmark stays. */
-    fun deleteMemo(name: String) {
-        val atWall = record.value?.record?.voiceMemos?.firstOrNull { it.audioMemo == name }?.atWall ?: return
+    fun deleteMemo(id: Long) {
+        val name = record.value?.record?.voiceMemos?.firstOrNull { it.rowId == id }?.audioMemo ?: return
         if (playback.value?.name == name) {
             haltPlayback()
             player.release()
             playback.value = null
         }
-        deletedNames[atWall] = name
-        deletion.request(atWall)
+        deletedNames[id] = name
+        deletion.request(id)
     }
 
-    fun undoDeleteMemo(atWall: Long) = deletion.undo(atWall)
+    fun undoDeleteMemo(eventId: Long) = deletion.undo(eventId)
 
-    /** The Undo snackbar for the memo recorded at [atWall] went away without Undo. */
-    fun commitDeleteMemo(atWall: Long) = deletion.commitPending(atWall)
+    /** The Undo snackbar for the memo with [eventId] went away without Undo. */
+    fun commitDeleteMemo(eventId: Long) = deletion.commitPending(eventId)
 
     fun onTagToggled(tag: NightTag) {
         val night = record.value?.record ?: return

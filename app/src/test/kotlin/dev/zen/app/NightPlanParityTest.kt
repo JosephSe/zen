@@ -42,7 +42,7 @@ class NightPlanParityTest {
             wristAllowed = true,
         )
         assertThat(setup).isEqualTo(home)
-        assertThat(home.singleChimeSlot).isEqualTo(2)
+        assertThat(home.singleChimeSlot).isEqualTo(if (dev.zen.core.common.BuildConfig.LATE_CHIME) 2 else 0)
         assertThat(home.cueWindowCount).isEqualTo(1)
         assertThat(home.runBedtimeConditioning).isFalse()
         assertThat(home.placementMode).isEqualTo(PlacementMode.MATTRESS_PILLOW)

@@ -19,6 +19,7 @@ import dev.zen.core.designsystem.component.PracticeButton
 import dev.zen.core.designsystem.component.PracticeTitle
 import dev.zen.core.designsystem.theme.zenMinTouchTarget
 import dev.zen.feature.liminal.R
+import dev.zen.core.common.BuildConfig as Trials
 
 /**
  * First light (plan 0004 §6.5, U4.1). Words and kept recordings only.
@@ -82,10 +83,12 @@ internal fun FirstLightRecall(
                 Text(stringResource(R.string.recall_later))
             }
         }
-        TextButton(
-            onClick = onArrange,
-            modifier = Modifier.zenMinTouchTarget().testTag("recall_arrange"),
-        ) { Text("Arrange fragments") }
+        if (Trials.DREAMS) {
+            TextButton(
+                onClick = onArrange,
+                modifier = Modifier.zenMinTouchTarget().testTag("recall_arrange"),
+            ) { Text("Arrange fragments") }
+        }
         TextButton(
             onClick = onShowEvidence,
             modifier = Modifier.zenMinTouchTarget().testTag("recall_show_evidence"),

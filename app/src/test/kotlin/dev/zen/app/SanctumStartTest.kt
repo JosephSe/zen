@@ -80,8 +80,14 @@ class SanctumStartTest {
                 calibrationMatch = if (saved) CalibrationMatch.Matched else CalibrationMatch.UnverifiedLegacy,
             ),
         )
-        showSanctum(state, onArm = { armed += it })
-        if (!saved) compose.onNodeWithTag("night_QUIET").performScrollTo().performClick()
+        var detents = 0
+        showSanctum(state, onArm = { armed += it }, onDetent = { detents++ })
+        if (!saved) {
+            val quiet = compose.onNodeWithTag("night_QUIET")
+            quiet.performScrollTo().performClick()
+            quiet.performScrollTo().performClick()
+            compose.runOnIdle { assertThat(detents).isEqualTo(1) }
+        }
         compose.onNodeWithTag("sanctum_arm_tonight").assertIsEnabled().performSemanticsAction(SemanticsActions.OnLongClick)
         assertThat(armed).containsExactly(NightLevel.QUIET)
     }
@@ -156,6 +162,7 @@ class SanctumStartTest {
     private fun showSanctum(
         state: HomeUiState,
         onArm: (NightLevel) -> Unit = {},
+        onDetent: () -> Unit = {},
         onStart: (SequenceId, SadhanaDepth) -> Unit = { _, _ -> },
     ) {
         restoration.setContent {
@@ -173,6 +180,7 @@ class SanctumStartTest {
                     onOpenJournal = {},
                     onOpenNightSetup = {},
                     onArmTonight = onArm,
+                    onDetent = onDetent,
                     onHoldStart = {},
                     onHoldCancel = {},
                     onOpenCalibration = {},

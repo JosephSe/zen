@@ -461,7 +461,7 @@ class LiminalControllerImplTest {
 
         assertThat(controller.tap()).isEqualTo(NightTapKind.BOOKMARKED)
 
-        assertThat(haptics.calls).containsExactly("bead")
+        assertThat(haptics.calls).containsExactly("receipt")
         val runtime = requireNotNull(controller.night.value).runtime
         assertThat(runtime.pulsesCancelled).isEqualTo(2)
         assertThat(alarms.armed?.seq).isEqualTo(runtime.transitionSeq)
@@ -873,7 +873,7 @@ class LiminalControllerImplTest {
 
         assertThat(controller.startVoiceMemo()).isTrue()
         assertThat(controller.recordingMemo.value).isTrue()
-        assertThat(haptics.calls).containsExactly("milestone")
+        assertThat(haptics.calls).containsExactly("open")
         val runtime = controller.night.value?.runtime ?: error("no night")
         assertThat(runtime.count(NightEventKind.USER_BOOKMARK)).isEqualTo(1)
         assertThat(recorder.recording?.name).isEqualTo("night_${wall0}_$holdWall.m4a")
@@ -882,7 +882,7 @@ class LiminalControllerImplTest {
         controller.stopVoiceMemo()
 
         assertThat(controller.recordingMemo.value).isFalse()
-        assertThat(haptics.calls).containsExactly("milestone", "bead").inOrder()
+        assertThat(haptics.calls).containsExactly("open", "seal").inOrder()
         val linked = controller.night.value?.runtime?.events?.single { it.kind == NightEventKind.USER_BOOKMARK }
         assertThat(linked?.audioMemo).isEqualTo("night_${wall0}_$holdWall.m4a")
         assertThat(NightRuntimeCodec.decode(snapshots.state.value?.payloadJson.orEmpty())?.events?.last()?.audioMemo).isEqualTo(linked?.audioMemo)
@@ -913,7 +913,7 @@ class LiminalControllerImplTest {
         assertThat(wake.night.value?.runtime?.phase).isEqualTo(NightPhase.WBTB_WAKE)
 
         assertThat(recorder.started).isEmpty()
-        assertThat(haptics.calls).doesNotContain("milestone")
+        assertThat(haptics.calls).doesNotContain("open")
     }
 
     @Test
@@ -929,7 +929,7 @@ class LiminalControllerImplTest {
         assertThat(file.exists()).isFalse()
         val bookmark = controller.night.value?.runtime?.events?.single { it.kind == NightEventKind.USER_BOOKMARK }
         assertThat(bookmark?.audioMemo).isNull()
-        assertThat(haptics.calls).doesNotContain("bead")
+        assertThat(haptics.calls).doesNotContain("seal")
     }
 
     @Test
@@ -945,7 +945,7 @@ class LiminalControllerImplTest {
         assertThat(controller.night.value?.runtime?.count(NightEventKind.USER_BOOKMARK)).isEqualTo(1)
         assertThat(memoDir.list()?.toList().orEmpty()).isEmpty()
         // One tick for the bookmark, never the "listening" pulse.
-        assertThat(haptics.calls).containsExactly("bead")
+        assertThat(haptics.calls).containsExactly("receipt")
     }
 
     @Test
@@ -988,7 +988,7 @@ class LiminalControllerImplTest {
         controller.startVoiceMemo()
 
         assertThat(feltWhileOpening).isEmpty()
-        assertThat(haptics.calls).containsExactly("milestone")
+        assertThat(haptics.calls).containsExactly("open")
     }
 
     @Test

@@ -91,6 +91,7 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import dev.zen.core.common.BuildConfig as Trials
 
 @Composable
 internal fun specChipLabel(spec: StageSpec): String {
@@ -888,13 +889,15 @@ private fun PranicWaveEditor(
             },
             optionModifier = { Modifier.testTag("wave_modality_${it.name}") },
         )
-        SwitchRow(
-            title = "Harmonic lock",
-            subtitle = "Snap the breath tone to this stage’s closing bowl.",
-            checked = wave.harmonicLock,
-            onCheckedChange = { onWaveChange(wave.copy(harmonicLock = it)) },
-            modifier = Modifier.testTag("wave_harmonic_lock"),
-        )
+        if (Trials.HARMONIC) {
+            SwitchRow(
+                title = "Harmonic lock",
+                subtitle = "Snap the breath tone to this stage’s closing bowl.",
+                checked = wave.harmonicLock,
+                onCheckedChange = { onWaveChange(wave.copy(harmonicLock = it)) },
+                modifier = Modifier.testTag("wave_harmonic_lock"),
+            )
+        }
 
         if (spec is StageSpec.Count) {
             SectionLabel(stringResource(R.string.wave_count_authority_label))

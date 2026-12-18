@@ -35,6 +35,44 @@ class CapsuleRestoreTest {
     }
 
     @Test
+    fun committedEditDuringBackupSurvivesRollback() = runTest {
+        val db = open()
+        val id = exportThenEdit(db)
+        val faults = ArchiveFaults(
+            beforeDatabaseReplace = {
+                kotlinx.coroutines.runBlocking { db.liminalDao().updateJournal(id, "late edit", "") }
+                memo.writeBytes(byteArrayOf(8, 9))
+            },
+            beforeLiveBytes = { assertThat(db.isOpen).isFalse() },
+            beforeCommit = { error("stop") },
+        )
+        val result = runCatching { CapsuleArchive(context, db, faults = faults).restore("correct horse".toCharArray(), archive) }
+        assertThat(result.exceptionOrNull()?.message).isEqualTo("stop")
+        assertReopenedNight(id, "late edit", byteArrayOf(8, 9))
+    }
+
+    @Test
+    fun recordingBlocksRestoreWithoutClosingRoom() = runTest {
+        val db = open()
+        val lease = dev.zen.feature.liminal.data.MicrophoneLease
+        try {
+            val id = exportThenEdit(db)
+            val archiveManager = CapsuleArchive(context, db)
+            check(lease.tryAcquire())
+            try {
+                val result = runCatching { archiveManager.restore("correct horse".toCharArray(), archive) }
+                assertThat(result.exceptionOrNull()?.message).isEqualTo("Microphone in use")
+                assertThat(archiveManager.requiresRelaunch).isFalse()
+                assertNight(db, id, "changed", byteArrayOf(1))
+            } finally {
+                lease.release()
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun pendingRecoveryBlocksAnotherRestoreWithoutReplayingItOverOpenRoom() = runTest {
         val database = open()
         try {

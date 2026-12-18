@@ -82,6 +82,8 @@ class PracticePhysicsTest {
     fun bedTurnIgnoresThePingAndNamesACleanTurn() {
         val quiet = (0L..20_400L step 200L).map { it to 0.1f }
         assertThat(BedTurnCheck.evaluate(quiet, 1f)).isEqualTo(BedTurnCheck.Verdict.NO_TURN)
+        val gap = quiet.filterNot { it.first in 200L..800L }
+        assertThat(BedTurnCheck.evaluate(gap, 1f)).isEqualTo(BedTurnCheck.Verdict.UNAVAILABLE)
         val turn = quiet.map { (t, v) -> if (t in 11_000L..12_000L) t to 2f else t to v }
         assertThat(BedTurnCheck.evaluate(turn, 1f)).isEqualTo(BedTurnCheck.Verdict.MOVEMENT_REGISTERED)
         val ping = quiet.map { (t, v) -> if (t in 10_000L..10_300L) t to 3f else t to v }

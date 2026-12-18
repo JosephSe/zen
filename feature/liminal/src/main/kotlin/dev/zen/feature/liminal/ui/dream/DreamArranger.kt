@@ -1,6 +1,5 @@
 package dev.zen.feature.liminal.ui.dream
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -31,7 +29,6 @@ import dev.zen.feature.liminal.data.VoiceMemoPlayer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.Date
 import javax.inject.Inject
 
 data class DreamSlip(
@@ -50,7 +47,7 @@ data class DreamArrangerState(
     val order: List<Long> = emptyList(),
     val title: String = "",
     val saved: Boolean = false,
-    val showClock: Boolean = false,
+    val showEvidence: Boolean = false,
     val message: String? = null,
     val canUndo: Boolean = false,
 )
@@ -122,8 +119,8 @@ class DreamArrangerViewModel @Inject constructor(
         )
     }
 
-    fun showClock(on: Boolean) {
-        _state.value = _state.value.copy(showClock = on)
+    fun showEvidence(on: Boolean) {
+        _state.value = _state.value.copy(showEvidence = on)
     }
 
     fun play(memo: String) {
@@ -185,13 +182,11 @@ class DreamArrangerViewModel @Inject constructor(
 }
 
 @Composable
-fun DreamArranger(nightId: Long, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun DreamArranger(nightId: Long, onClose: () -> Unit, modifier: Modifier = Modifier, evidence: @Composable () -> Unit) {
     val model = hiltViewModel<DreamArrangerViewModel>()
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(nightId) { model.load(nightId) }
     val byId = state.slips.associateBy { it.eventId }
-    val context = LocalContext.current
-    val clock = DateFormat.getTimeFormat(context)
     Column(modifier.fillMaxWidth().testTag("dream_arranger"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Arrange fragments", style = MaterialTheme.typography.headlineSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -238,15 +233,10 @@ fun DreamArranger(nightId: Long, onClose: () -> Unit, modifier: Modifier = Modif
                 }
             }
         }
-        if (state.showClock) {
-            Text("Clock order", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("dream_clock_order"))
-            state.slips.sortedBy { it.atWall }.forEach { slip ->
-                Text("${clock.format(Date(slip.atWall))}  ${slip.preview}", Modifier.testTag("dream_clock_${slip.eventId}"))
-            }
-        }
+        if (state.showEvidence) evidence()
         state.message?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("dream_message")) }
-        TextButton({ model.showClock(!state.showClock) }, Modifier.testTag("dream_evidence")) {
-            Text(if (state.showClock) "Hide the clock" else "Show evidence")
+        TextButton({ model.showEvidence(!state.showEvidence) }, Modifier.testTag("dream_evidence")) {
+            Text(if (state.showEvidence) "Hide evidence" else "Show evidence")
         }
         TextButton(model::save, Modifier.testTag("dream_save")) { Text("Save order") }
         if (state.groupId != null) {

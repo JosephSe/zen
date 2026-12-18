@@ -574,7 +574,7 @@ class NightScreensTest {
     @Test
     fun summary_voiceMemos_playScrubAndDelete() {
         val events = mutableListOf<String>()
-        val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a")
+        val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a", rowId = 71L)
         val night = record(events = listOf(chime(300), memo))
         composeTestRule.setContent {
             ZenTheme {
@@ -585,7 +585,7 @@ class NightScreensTest {
                         record = night,
                         profile = profile,
                         evidenceRequested = true,
-                        memos = listOf(VoiceMemoItem("night_1_2.m4a", memo.atWall, 42_000L)),
+                        memos = listOf(VoiceMemoItem("night_1_2.m4a", memo.atWall, 42_000L, memo.rowId)),
                         playback = MemoPlayback("night_1_2.m4a", 5_000L, playing = true),
                     ),
                     onDone = {},
@@ -598,7 +598,7 @@ class NightScreensTest {
                 )
             }
         }
-        val tag = memo.atWall
+        val tag = memo.rowId
         composeTestRule.onNodeWithTag("summary_memo_$tag").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("00:05 / 00:42", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("summary_memo_play_$tag").performClick()
@@ -609,12 +609,12 @@ class NightScreensTest {
         assertThat(events.filter { it.startsWith("delete") }).isEmpty()
         composeTestRule.onNodeWithTag("summary_memo_delete_$tag").performClick()
 
-        assertThat(events.distinct()).containsExactly("toggle:night_1_2.m4a", "seek:night_1_2.m4a", "delete:night_1_2.m4a").inOrder()
+        assertThat(events.distinct()).containsExactly("toggle:night_1_2.m4a", "seek:night_1_2.m4a", "delete:71").inOrder()
     }
 
     @Test
     fun summary_leavingTheApp_pausesTheMemo() {
-        val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a")
+        val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a", rowId = 71L)
         val player = FakeVoiceMemoPlayer(mapOf("night_1_2.m4a" to 42_000L))
         val viewModel =
             NightSummaryViewModel(
@@ -639,7 +639,7 @@ class NightScreensTest {
                 }
             }
         }
-        composeTestRule.onNodeWithTag("summary_memo_play_${memo.atWall}").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("summary_memo_play_${memo.rowId}").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertThat(player.playing).isTrue()
 
@@ -651,7 +651,7 @@ class NightScreensTest {
 
     @Test
     fun summary_deletingAMemoThenUndo_keepsTheRecording() {
-        val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a")
+        val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a", rowId = 71L)
         val history = FakeNightHistoryRepository(listOf(record(id = 3L, events = listOf(memo), recallStatus = RecallStatus.COMPLETE)))
         val viewModel =
             NightSummaryViewModel(
@@ -669,9 +669,9 @@ class NightScreensTest {
                 NightSummaryRouteScreen(viewModel = viewModel, onDone = {})
             }
         }
-        val row = "summary_memo_${memo.atWall}"
+        val row = "summary_memo_${memo.rowId}"
 
-        composeTestRule.onNodeWithTag("summary_memo_delete_${memo.atWall}").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("summary_memo_delete_${memo.rowId}").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag(row).assertDoesNotExist()
         composeTestRule.onNodeWithText("Undo").performClick()
@@ -837,7 +837,7 @@ class NightScreensTest {
 
     @Test
     fun summary_firstLight_hidesTheChartUntilEvidenceIsRequested() {
-        val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a")
+        val memo = bookmark(304).copy(audioMemo = "night_1_2.m4a", rowId = 71L)
         val night = record(events = listOf(chime(300), memo)).copy(
             observation = NightAnchorObservation("q", 1L, 10L, 20L, 120_020L, 120_020L, "MOTION_QUIET", "QUIET", "MATTRESS", 1),
         )
@@ -845,7 +845,7 @@ class NightScreensTest {
             NightSummaryUiState(
                 loading = false,
                 record = night,
-                memos = listOf(VoiceMemoItem("night_1_2.m4a", memo.atWall, 1_000L)),
+                memos = listOf(VoiceMemoItem("night_1_2.m4a", memo.atWall, 1_000L, memo.rowId)),
             ),
         )
         val events = mutableListOf<String>()
@@ -866,7 +866,7 @@ class NightScreensTest {
         }
         composeTestRule.onNodeWithTag("summary_timeline").assertDoesNotExist()
         composeTestRule.onNodeWithTag("summary_done").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("summary_memo_${memo.atWall}").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("summary_memo_${memo.rowId}").assertDoesNotExist()
         composeTestRule.onNodeWithText("Return anchor").assertDoesNotExist()
         composeTestRule.onNodeWithTag("recall_keep_recordings").assertIsDisplayed()
         composeTestRule.onNodeWithTag("recall_save").performScrollTo().performClick()

@@ -88,6 +88,7 @@ import dev.zen.feature.sequences.domain.toScoreItems
 import dev.zen.feature.sequences.domain.truthfulSummaryLabel
 import dev.zen.feature.sequences.ui.rehearse.CrossingRehearsal
 import kotlin.time.Duration.Companion.minutes
+import dev.zen.core.common.BuildConfig as Trials
 
 @Composable
 fun HomeRouteScreen(
@@ -143,6 +144,7 @@ fun HomeRouteScreen(
         onOpenNightSetup = onOpenNightSetup,
         onPreviewNight = viewModel::previewTotem,
         onArmTonight = { viewModel.armTonight(it, onArmed = onOpenNight) },
+        onDetent = viewModel::detent,
         onChimeSlot = viewModel::selectChimeSlot,
         onNightLevel = viewModel::rememberNightLevel,
         onListenCrossing = viewModel::previewCrossingBell,
@@ -228,6 +230,7 @@ fun SanctumScreen(
     onAlarmSettings: () -> Unit = onOpenSettings,
     onSoundSettings: () -> Unit = onOpenSettings,
     onPreviewNight: () -> Unit = {},
+    onDetent: () -> Unit = {},
 ) {
     val night = uiState.selectedFace == SanctumFace.TONIGHT
     val protected = ZenTheme.lightPolicy != LightPolicy.DAY
@@ -354,9 +357,15 @@ fun SanctumScreen(
                         if (night) {
                             NightBody(
                                 uiState, budget, {
+                                    if (level != it) onDetent()
                                     level = it
                                     onNightLevel(it)
-                                }, onChimeSlot, onOpenNightSetup, onPreviewNight, onOpenCalibration,
+                                }, { slot ->
+                                    if (uiState.chimeSlot != slot) {
+                                        onDetent()
+                                        onChimeSlot(slot)
+                                    }
+                                }, onOpenNightSetup, onPreviewNight, onOpenCalibration,
                                 onNightstand, onMattress, onPing, onSaveRoom, onWhisperTrim, onArmUnchanged,
                             )
                             uiState.lastNight?.let { previous ->
@@ -368,11 +377,14 @@ fun SanctumScreen(
                             SitBody(
                                 sequence,
                                 depth,
-                                { depth = it },
+                                {
+                                    if (depth != it) onDetent()
+                                    depth = it
+                                },
                                 uiState.activePractice != ActivePracticeType.NONE,
                                 onListenCrossing,
                                 onStopCrossing,
-                                fittedRounds,
+                                fittedRounds.takeIf { Trials.FIT },
                                 { fittedRounds = it },
                                 fittedSaved,
                                 { fittedSaved = it },
@@ -400,7 +412,7 @@ fun SanctumScreen(
                         SitGround(
                             sequence,
                             uiState.canStartSit,
-                            fittedRounds,
+                            fittedRounds.takeIf { Trials.FIT },
                             fittedSaved,
                             fittedUsed,
                             fittedSpare,
@@ -537,12 +549,13 @@ private fun SitBody(
     SequenceScore(
         items = score,
         bookend = true,
+        canOpen = { if (it is ScoreItem.Repeat) Trials.FIT else Trials.REHEARSE },
         onItemClick = { id ->
             drawer = if (score.find { it.id == id } is ScoreItem.Repeat) "fit" else "rehearse:$id"
         },
         modifier = Modifier.testTag("sanctum_stave"),
     )
-    if (drawer == "fit") {
+    if (Trials.FIT && drawer == "fit") {
         val preview = SitFit.preview(sequence, depth, budgetMin.minutes)
         Column(Modifier.fillMaxWidth().testTag("fit_rounds"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Fit this sit · today only", style = PracticeHeading)
@@ -592,7 +605,7 @@ private fun SitBody(
         }
     }
     val rehearseId = drawer?.removePrefix("rehearse:")?.takeIf { drawer?.startsWith("rehearse:") == true }
-    if (rehearseId != null) {
+    if (Trials.REHEARSE && rehearseId != null) {
         val index = sequence.stages.indexOfFirst { stage ->
             val id = if (stage.id.isNew) "stage-${sequence.stages.indexOf(stage)}" else "stage-${stage.id.value}"
             id == rehearseId
@@ -702,7 +715,7 @@ private fun NightBody(
             runBedtimeConditioning = if (one) false else budget.conditioning,
             cueWindowCount = if (one) 1 else state.nightWindows.coerceIn(1, 3),
             ladderPulsesPerWindow = if (one) 1 else budget.pulses.coerceAtLeast(1),
-            singleChimeSlot = if (one) state.chimeSlot.coerceIn(0, 2) else null,
+            singleChimeSlot = if (one) dev.zen.feature.liminal.domain.NightPlans.slotForNewNight(state.chimeSlot) else null,
             profile = it.profile.withRunTrim(state.whisperTrimDb),
         )
     }
@@ -717,7 +730,7 @@ private fun NightBody(
             TextButton(review, Modifier.testTag("sanctum_review_tonight")) { Text("Protocol and placement") }
             TextButton(nightstand, Modifier.testTag("rig_nightstand")) { Text("Nightstand") }
             TextButton(mattress, Modifier.testTag("rig_mattress")) { Text("Mattress") }
-            BedTurnPanel(onNightstand = nightstand, onMattress = mattress, onPing = ping)
+            if (Trials.BED_TURN) BedTurnPanel(onNightstand = nightstand, onMattress = mattress, onPing = ping)
             val band = dev.zen.core.common.AcousticHorizon.bandHz(dev.zen.core.audio.BellCatalog.fundamentalHz(profile.totemSoundId))
             val choices = listOf(-3, -6).mapNotNull { requested ->
                 val achieved = dev.zen.feature.liminal.domain.AcousticLevels.achievedTrimDb(
@@ -727,16 +740,18 @@ private fun NightBody(
                 )
                 if (achieved == 0) null else requested to "Whisper trim $achieved dB"
             }
-            AcousticHorizonPanel(
-                calibratedDb = profile.bandRms?.toDouble(),
-                lowHz = band.first,
-                highHz = band.second,
-                trimChoices = choices,
-                onSave = saveRoom,
-                onTrim = trim,
-                onArmUnchanged = armUnchanged,
-                onRecalibrate = { calibrate(profile.profileId) },
-            )
+            if (Trials.HORIZON) {
+                AcousticHorizonPanel(
+                    calibratedDb = profile.bandRms?.toDouble(),
+                    lowHz = band.first,
+                    highHz = band.second,
+                    trimChoices = choices,
+                    onSave = saveRoom,
+                    onTrim = trim,
+                    onArmUnchanged = armUnchanged,
+                    onRecalibrate = { calibrate(profile.profileId) },
+                )
+            }
         }
     }
     if (plan != null) NightScore(plan, onSlot = onSlot)
@@ -793,7 +808,7 @@ private fun NightGround(
         runBedtimeConditioning = if (one) false else budget.conditioning,
         cueWindowCount = if (one) 1 else state.nightWindows.coerceIn(1, 3),
         ladderPulsesPerWindow = if (one) 1 else budget.pulses.coerceAtLeast(1),
-        singleChimeSlot = if (one) state.chimeSlot.coerceIn(0, 2) else null,
+        singleChimeSlot = if (one) dev.zen.feature.liminal.domain.NightPlans.slotForNewNight(state.chimeSlot) else null,
     )
     val fits = plan?.let { nightScoreFits(it) } ?: true
     val matched = profile.calibrationMatch == CalibrationMatch.Matched

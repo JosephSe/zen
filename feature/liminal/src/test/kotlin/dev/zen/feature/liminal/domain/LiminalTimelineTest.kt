@@ -136,6 +136,17 @@ class LiminalTimelineTest {
     }
 
     @Test
+    fun voiceMemoTargetsItsUuidEvenWithAnotherBookmarkAtTheSameInstant() {
+        val (night, _) = runUntil(start(), t0 + ms(1.hours))
+        val at = t0 + ms(1.hours)
+        val mark = LiminalTimeline.tap(night, at).runtime.events.last()
+        val pair = night.copy(events = listOf(mark.copy(eventUuid = "first"), mark.copy(eventUuid = "second")))
+        val linked = LiminalTimeline.attachMemo(pair, at, "clip.m4a", "second")
+        assertThat(linked.events.map { it.audioMemo }).containsExactly(null, "clip.m4a").inOrder()
+        assertThat(LiminalTimeline.attachMemo(pair, at, "clip.m4a", "missing")).isSameInstanceAs(pair)
+    }
+
+    @Test
     fun attachMemo_linksTheBookmarkMadeAtThatMoment_once() {
         val (night, _) = runUntil(start(), t0 + ms(1.hours))
         val bookmarked = LiminalTimeline.tap(night, t0 + ms(1.hours)).runtime

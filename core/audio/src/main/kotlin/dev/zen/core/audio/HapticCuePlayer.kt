@@ -53,12 +53,12 @@ interface HapticCuePlayer {
     fun detent() = Unit
 
     /** After a durable write. Distinct from [beadTick]. */
-    fun receipt() = Unit
+    fun receipt() = beadTick()
 
     /** Memo open, then seal. */
-    fun apertureOpen() = Unit
+    fun apertureOpen() = memoListening()
 
-    fun apertureSeal() = Unit
+    fun apertureSeal() = memoRetained()
 
     /** 1.5 s hold: rise, commit click, or early release. */
     fun covenantRise() = holdRamp()
@@ -161,10 +161,16 @@ constructor(
 
     override fun detent() = primitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.35f)
 
-    override fun receipt() = primitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.58f)
+    override fun receipt() {
+        if (supports(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
+            primitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.58f)
+        } else {
+            beadTick()
+        }
+    }
 
     override fun apertureOpen() {
-        if (!supportsLowTick) return
+        if (!supports(VibrationEffect.Composition.PRIMITIVE_TICK)) return memoListening()
         vibrateTouch(
             VibrationEffect.startComposition()
                 .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.50f, 0)
@@ -173,7 +179,7 @@ constructor(
         )
     }
 
-    override fun apertureSeal() = primitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.65f)
+    override fun apertureSeal() = if (supportsLowTick) primitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.65f) else memoRetained()
 
     override fun covenantRise() = primitive(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE, 0.45f)
 

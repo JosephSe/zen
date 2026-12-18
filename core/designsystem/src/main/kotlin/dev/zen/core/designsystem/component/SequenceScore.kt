@@ -109,6 +109,7 @@ fun SequenceScore(
     expandedRepeatIds: Set<String> = emptySet(),
     onToggleRepeat: ((String) -> Unit)? = null,
     bookend: Boolean = false,
+    canOpen: (ScoreItem) -> Boolean = { true },
 ) {
     var unfolded by rememberSaveable(items.size) { mutableStateOf(false) }
     val order = staveOrder(items.size, expanded = !bookend || unfolded)
@@ -160,7 +161,7 @@ fun SequenceScore(
                 val clickHandler: (() -> Unit)? =
                     when {
                         item is ScoreItem.Repeat && onToggleRepeat != null -> ({ onToggleRepeat(item.id) })
-                        onItemClick != null -> ({ onItemClick(item.id) })
+                        onItemClick != null && canOpen(item) -> ({ onItemClick(item.id) })
                         else -> null
                     }
                 val isRepeatExpanded = item is ScoreItem.Repeat && item.id in expandedRepeatIds

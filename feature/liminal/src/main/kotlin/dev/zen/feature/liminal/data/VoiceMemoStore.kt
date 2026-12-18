@@ -1,6 +1,7 @@
 package dev.zen.feature.liminal.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -13,7 +14,11 @@ class VoiceMemoStore(
     private val dir: File,
 ) {
     /** A new memo of the night that started at [nightStartedWall], recorded at [nowWall]. */
-    fun newName(nightStartedWall: Long, nowWall: Long): String = "night_${nightStartedWall}_$nowWall.m4a"
+    fun newName(nightStartedWall: Long, nowWall: Long): String {
+        var suffix = nowWall
+        while (exists("night_${nightStartedWall}_$suffix.m4a")) suffix++
+        return "night_${nightStartedWall}_$suffix.m4a"
+    }
 
     /** The file for [name], creating the folder; `null` for a name this store did not make. */
     fun fileFor(name: String): File? {
@@ -34,6 +39,8 @@ class VoiceMemoStore(
     }
 
     companion object {
+        // Serializes archive swaps with deletion of both the row and its file.
+        val mutations = Mutex()
         const val DIR = "liminal_memos"
         private val NAME = Regex("""night_\d+_\d+\.m4a""")
     }
